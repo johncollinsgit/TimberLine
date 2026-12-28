@@ -110,6 +110,10 @@
         @if($followMaker)
             <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
         @endif
+        @php($makerEntry = $role === 'maker' && !$makerClaim && !$pendingProvider && ($joining || !$accessMode) && empty($context['security']) && !$resumingPayouts)
+        @if($makerEntry)
+            @include('marketplace.partials.maker-login', ['entry' => $joining ? 'signup' : 'signin', 'context' => $context])
+        @endif
         @if($joining)
             @if($pendingProvider)<p class="account-entry-note">Continue with {{ ucfirst($pendingProvider) }} to finish joining as a {{ $role === 'customer' ? 'Shopper' : ($role === 'market' ? 'market organizer' : 'Maker') }}.</p>@endif
             @if($role === 'customer' && !$pendingProvider && \App\Services\Marketplace\CommunityLogin::available('facebook'))
@@ -131,7 +135,9 @@
                         <small>Use the link within 15 minutes to set a password.</small>
                     @endunless
                 @endunless
-                @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => $pendingProvider, 'hideFacebook' => $role === 'customer' && !$pendingProvider])
+                @unless($makerEntry)
+                    @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => $pendingProvider, 'hideFacebook' => $role === 'customer' && !$pendingProvider])
+                @endunless
             </form>
         @elseif($accessMode)
             <p>{{ $accessMode === 'reset' ? 'We’ll email you a link to choose a password for your market account.' : 'Your link works once and expires in 15 minutes.' }}</p>
@@ -152,7 +158,7 @@
                 </div>
                 <button class="button">{{ $followMaker ? 'Sign in and follow' : 'Sign in' }}</button>
             </form>
-            @include('marketplace.partials.social-login', ['signIn' => true])
+            @unless($makerEntry)@include('marketplace.partials.social-login', ['signIn' => true])@endunless
         @endif
         <nav @class(['account-entry-links', 'join-options' => $joining && !$pendingProvider]) aria-label="More ways to visit">
             @if($joining && !$makerInvitation)<a href="{{ route('marketplace.public.join', ['provider'=>$pendingProvider]) }}">Change role</a>@endif
@@ -240,7 +246,13 @@
                     <button type="submit" class="button">Save profile</button>
                 </form>
             </details>
-            <a href="{{ route('marketplace.public.account.home') }}">Switch workspace <small>Home · {{ $memberHome->label }}</small></a>
+            @if($memberHome->canSwitch())
+                <a class="home-setting" data-home-settings href="{{ route('marketplace.public.account.home') }}" aria-haspopup="dialog">
+                    @include('marketplace.partials.maker-glyph', ['glyph' => 'home'])
+                    <span>Home on this device<small>{{ $memberHome->needsChoice ? 'Choose where to start' : $memberHome->label }}</small></span>
+                    <strong>Change</strong>
+                </a>
+            @endif
             <nav class="role-picker" aria-label="Workspace links">
                 <a href="{{ route('marketplace.public.stories') }}">Shopper community</a>
                 <a href="{{ $makerHome }}">{{ $shops->isEmpty() ? 'Set up a maker shop' : 'Maker workspace' }}</a>

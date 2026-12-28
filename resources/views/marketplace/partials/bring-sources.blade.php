@@ -46,7 +46,7 @@
                 <input type="hidden" name="revision" value="{{ $sourceRevision }}">
                 <input type="hidden" name="source" value="{{ Str::before($source,'-') }}">
                 @if($source === 'website')
-                    <p>Preview products from a link. USD prices only.</p>
+                    <p>Paste a public page to preview product photos and USD prices. Choose what to copy once. Stock won’t sync.</p>
                     <label>{{ $platform === 'Website' ? 'Product or collection link' : $platform.' address' }}<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ is_string(old('website', $url)) ? old('website', $url) : $url }}" @if($errors->has('website')) aria-invalid="true" @endif></label>
                     <label class="check"><input type="checkbox" name="permission" value="1" required>I manage this shop and can use its content.</label>
                 @elseif($source === 'csv')
@@ -88,7 +88,7 @@
     @endforeach
 </div>
 <div class="bring-connections">
-    @if($stores->isEmpty())<a class="button secondary" href="{{ route('marketplace.public.channel.setup', $maker->id) }}">Connect Shopify</a>@endif
+    @if($stores->isEmpty())<a class="button secondary" href="{{ route('marketplace.public.channel.setup', $maker->id) }}" aria-label="Connect Shopify">@include('marketplace.partials.shopify-label', ['verb' => 'Connect'])</a>@endif
     @unless($site)<a class="button secondary" href="/maker/{{ $maker->id }}?tab=connection">{{ $maker->tenant_id ? 'Manage Everbranch' : 'Connect Everbranch' }}</a>@endunless
     @if($maker->status === 'approved')<a class="button secondary" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage Shopify connection</a>@endif
     @unless($draft)

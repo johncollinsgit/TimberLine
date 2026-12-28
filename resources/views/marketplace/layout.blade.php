@@ -6,7 +6,7 @@
         && request()->routeIs('marketplace.public.home', 'marketplace.public.markets', 'marketplace.public.makers', 'marketplace.public.shop', 'marketplace.public.shop.category', 'marketplace.public.stories', 'marketplace.public.our-story')
         && app(\App\Services\Marketplace\OpeningAnnouncement::class)->visible();
     $marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'), '/');
-    $homeHref = $memberHome?->url ?? $marketRoot.'/';
+    $homeHref = $memberHome?->homeLink ?? $marketRoot.'/';
     $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
 <!doctype html>
@@ -101,11 +101,6 @@
     </nav>
     @endif
     <div class="header-actions">
-        @if($memberHome?->canSwitch())
-            <a class="member-switch" data-home-switch href="{{ route('marketplace.public.account.home') }}" aria-label="Switch role or shop, Home is {{ $memberHome->label }}">
-                <strong>{{ $memberHome->label }}</strong><small>Switch</small>
-            </a>
-        @endif
         @if($homeSearch)
             <a href="{{ $marketRoot }}/account/favorites?view=saved" class="home-bookmark" aria-label="Saved finds" title="Saved finds">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h14v18l-7-4-7 4z"/></svg>
@@ -127,14 +122,8 @@
         @include('marketplace.partials.mobile-navigation', ['desktopMenu' => true])
     </div>
 </header>
-@if($memberHome?->canSwitch())
-    <nav class="member-shortcuts" aria-label="Your Home">
-        <a href="{{ $homeHref }}" data-member-home aria-label="Home, {{ $memberHome->label }}">
-            @include('marketplace.partials.header-icon', ['icon' => 'home'])<strong>{{ $memberHome->label }}</strong>
-        </a>
-        <a data-home-switch href="{{ route('marketplace.public.account.home') }}" aria-label="Switch role or shop">Switch</a>
-        <a data-home-community href="{{ route('marketplace.public.stories') }}">Community</a>
-    </nav>
+@if($memberHome?->needsChoice && request()->routeIs('marketplace.public.home') && !request()->query())
+    <span data-first-home hidden></span>
 @endif
 @yield('masthead')
 </div>

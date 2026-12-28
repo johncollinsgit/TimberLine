@@ -1,0 +1,162 @@
+const film = document.querySelector('[data-maker-arrival]');
+if (film?.showModal) {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const key = 'mm:arrival:v1:' + film.dataset.makerArrival;
+    const chapters = [...film.querySelectorAll('[data-scene]')];
+    const steps = [...film.querySelectorAll('[data-scene-go]')];
+    const play = film.querySelector('[data-arrival-play]');
+    const next = film.querySelector('[data-arrival-next]');
+    const replay = document.querySelectorAll('[data-welcome-replay]');
+    const skip = film.querySelector('.ma-top button');
+    const last = chapters.length - 1;
+    const restart = film.querySelector('[data-arrival-restart]');
+    const preview = film.querySelector('[data-arrival-preview]');
+    const lengths = [3900, 4900, 4400, 4600, 3600, 5000, 3300];
+    let position = 0, paused = false, timer, remaining, since, celebrated = false;
+    let storage;
+    try { storage = localStorage; } catch { /* Storage disabled. Replay is still available. */ }
+
+    function celebrate() {
+        if (navigator.connection?.saveData || !film.hasAttribute('data-import-success') || celebrated || reduced.matches || !Element.prototype.animate) return;
+        celebrated = true;
+        const layer = document.createElement('div');
+        layer.className = 'ma-confetti';
+        layer.setAttribute('aria-hidden', 'true');
+        (film.open ? film : document.body).append(layer);
+        for (let i = 0; i < 42; i++) {
+            const flake = document.createElement('i');
+            layer.append(flake);
+            const x = (Math.random() - .5) * 78;
+            const y = 12 + Math.random() * 65;
+            flake.animate([
+                {transform:'translate(0,0)', opacity:0},
+                {transform:'translate(' + x * .53 + 'vw, -10vh) rotate(130deg)', opacity:1,offset:.35},
+                {transform:'translate(' + x + 'vw,' + y + 'vh) rotate(525deg)', opacity:0},
+            ], {duration:1200 + Math.random() * 850, delay:Math.random()*220, easing:'ease-out', fill:'both'});
+        }
+        setTimeout(() => layer.remove(), 2500);
+    }
+
+    function prepare(i) {
+        const scene = chapters[i];
+        if (!scene) return;
+        if (!scene.dataset.film) return;
+        const clip = scene.querySelector('video');
+        const url = '/images/marketplace/films/' + scene.dataset.film;
+        clip.poster ||= url + '.webp';
+        const photo = scene.querySelector('[data-arrival-photo]');
+        if (photo && !photo.hasAttribute('src') && matchMedia('(min-width:880px), (max-width:720px) and (min-height:720px)').matches) {
+            photo.addEventListener('error', () => { photo.closest('figure').hidden = true; }, {once:true});
+            photo.src = photo.dataset.arrivalPhoto;
+        }
+        if (!reduced.matches && !navigator.connection?.saveData && !clip.getAttribute('src')) {
+            clip.muted = true;
+            clip.src = url + (matchMedia('(orientation:portrait)').matches ? '-portrait' : '') + '.mp4';
+        }
+    }
+
+    function suspend() {
+        clearTimeout(timer);
+        if (since) remaining = Math.max(0, remaining - (performance.now() - since));
+        since = 0;
+        for (const clip of film.querySelectorAll('video[src]')) clip.pause();
+        film.classList.remove('ma-leaving');
+    }
+
+    function run() {
+        suspend();
+        if (!film.open) return;
+        const manual = reduced.matches || navigator.connection?.saveData;
+        const active = !manual && !paused && !document.hidden;
+        film.toggleAttribute('data-paused', paused || !!manual);
+        play.hidden = manual;
+        play.textContent = paused ? 'Play' : 'Pause';
+        if (!active) return;
+        const clip = chapters[position].querySelector('video');
+        clip?.play().catch(() => { /* Keep the poster and chapter controls. */ });
+        since = performance.now();
+        timer = setTimeout(advance, remaining);
+    }
+
+    function advance() {
+        if (position !== last) return show(position + 1);
+        if (film.hasAttribute('data-paused')) return film.close();
+        clearTimeout(timer);
+        film.classList.add('ma-leaving');
+        timer = setTimeout(() => film.close(), 920);
+    }
+
+    function show(i) {
+        suspend();
+        position = i;
+        remaining = lengths[i];
+        if (i >= last - 2 && preview.isConnected) preview.replaceWith(preview.content);
+        film.classList.toggle('ma-ending', i === last);
+        if (i === last && !paused && !reduced.matches && document.activeElement !== film && !document.activeElement?.matches(':focus-visible')) film.focus({preventScroll:true});
+        restart.hidden = i !== last;
+        prepare(i);
+        chapters.forEach((chapter, index) => {
+            const here = i === index;
+            chapter.inert = !here;
+            chapter.setAttribute('aria-hidden', String(!here));
+            steps[index].setAttribute('aria-current', String(here));
+            const clip = chapter.querySelector('video');
+            if (here && clip?.readyState) clip.currentTime = 0;
+        });
+        skip.textContent = i === last ? 'Close' : 'Skip intro';
+        next.firstChild.textContent = i === last ? 'Enter ' : 'Next ';
+        if (i === last - 2) {
+            setTimeout(() => { if (film.open && position === last - 2 && !paused) celebrate(); }, 800);
+        }
+        run();
+    }
+
+    let quietTimer;
+    function showControls() {
+        film.classList.remove('ma-quiet');
+        clearTimeout(quietTimer);
+        quietTimer = setTimeout(() => film.classList.add('ma-quiet'), 2200);
+    }
+    for (const event of ['pointermove','pointerdown','keydown']) film.addEventListener(event, showControls);
+
+    function start() {
+        if (film.open) return;
+        paused = false;
+        showControls();
+        film.showModal();
+        film.focus({preventScroll:true});
+        if (!film.matches(':modal')) return;
+        show(0);
+        try { storage?.setItem(key, 'seen'); } catch { /* Do not block the workspace. */ }
+    }
+
+    for (const button of replay) {
+        button.hidden = false;
+        button.addEventListener('click', start);
+    }
+    steps.forEach((button, i) => button.addEventListener('click', () => show(i)));
+    next.addEventListener('click', advance);
+    restart.addEventListener('click', () => { paused = false; show(0); });
+    for (const button of film.querySelectorAll('[data-arrival-close]')) button.addEventListener('click', () => film.close());
+    play.addEventListener('click', () => { paused = !paused; run(); });
+    film.addEventListener('close', () => {
+        clearTimeout(quietTimer);
+        suspend();
+        for (const clip of film.querySelectorAll('video[src]')) {
+            clip.removeAttribute('src');
+            clip.load();
+        }
+        celebrate();
+    });
+    document.addEventListener('visibilitychange', run);
+    reduced.addEventListener('change', () => {
+        if (!film.open) return;
+        prepare(position);
+        run();
+    });
+    window.addEventListener('pagehide', () => { if (film.open) film.close(); });
+    let seen = true;
+    try { seen = !storage || !!storage.getItem(key); } catch { /* Use the replay button. */ }
+    if (!seen && film.hasAttribute('data-first-arrival') && !location.hash && !document.querySelector('dialog[open]')) start();
+    else if (!document.querySelector('dialog[open]')) celebrate();
+}

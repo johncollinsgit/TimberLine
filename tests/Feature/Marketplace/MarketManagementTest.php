@@ -1059,9 +1059,34 @@ test('export maker Shopify onboarding browser fixtures', function () {
         file_put_contents($directory.'/onboarding-'.$name.'.html', $this->get($host.$path)->assertOk()->getContent());
     };
     marketAdminFixture();
+    config(['services.google.client_id' => 'fixture', 'services.google.client_secret' => 'fixture',
+        'services.google.redirect' => 'https://app.theeverbranch.test/auth/google/callback',
+        'marketplace.studio_meta.id' => 'fixture', 'marketplace.studio_meta.secret' => 'fixture']);
+    $record('login', '/account?role=maker');
+    $record('join', '/join/maker');
+    $record('welcome', '/sell');
     $owner = Identity::create(['email' => 'new@market.example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $owner->id]);
     $record('sell', '/sell');
+    $items = [];
+    $files = app(\App\Services\Marketplace\ShopImportFile::class);
+    foreach (['Clay cup' => 'ceramics', 'Fir candle' => 'candles', 'Woven napkin' => 'handwoven', 'Garden print' => 'art-prints',
+        'Pressed flowers' => 'flowers', 'Silver ring' => 'jewelry', 'Fir garland' => 'holiday', 'Market box' => 'vegetables'] as $title => $image) {
+        foreach (['Small' => '12.00', 'Large' => '20.00'] as $option => $price) {
+            $item = $files->item($title, $option, $price, 'Handmade', '', '', '');
+            $item['photo'] = '/images/marketplace/categories/'.$image.'.jpg';
+            $items[] = $item;
+        }
+    }
+    $url = 'https://river.example.test';
+    $token = app(\App\Services\Marketplace\ShopIntake::class)->preview($owner, [
+        'type' => 'website', 'url' => $url, 'label' => 'river.example.test', 'platform' => 'Shopify',
+        'profile' => ['name' => 'River Clay', 'logo' => null], 'items' => $items,
+    ]);
+    $this->withSession(['_old_input' => ['shop_preview' => $token, 'website' => $url, 'name' => 'River Clay',
+        'city' => 'Easley', 'story' => 'Handmade home goods.']]);
+    $record('website', '/sell');
+    $this->session(['_old_input' => []]);
     $signing = Str::random(56);
     cache()->put('mm-shopify-handoff:'.hash('sha256', $signing), ['domain' => 'river-clay.myshopify.com', 'staff' => 'fixture'], 60);
     $this->get($host.'/shopify/connect/'.$signing)->assertRedirect($host.'/sell');
@@ -1114,6 +1139,24 @@ test('export maker Shopify onboarding browser fixtures', function () {
                 'seller_reference' => ChannelVariant::sealedReference(['sellableOnlineQuantity' => 2], ['shopify-1' => 'Pottery', 'shopify-2' => 'Gifts'])]]);
     }
     $record('collection', $base.'/bring');
+
+    // The welcome opens over the maker's real dashboard. The imported shop stays private.
+    $new = Identity::create(['email' => 'first-shop@example.test', 'preferred_workspace' => 'maker', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $new->id, 'mm_shopify_link' => null]);
+    $source = ['type' => 'website', 'url' => $url, 'label' => 'river.example.test', 'platform' => 'Shopify',
+        'profile' => ['name' => 'River & Pine', 'logo' => null], 'items' => $items];
+    $token = app(\App\Services\Marketplace\ShopIntake::class)->preview($new, $source);
+    $arrival = $this->post($host.'/sell', ['name' => 'River & Pine', 'city' => 'Greenville',
+        'story' => 'Small-batch ceramics, textiles and candles for the everyday table.',
+        'shop_preview' => $token, 'website' => $url, 'selected' => array_column(array_slice($items, 0, 7, true), 'key'),
+        'maker_promise' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $newShop = Maker::where('name', 'River & Pine')->sole();
+    $path = '/maker/'.$newShop->id;
+    $arrival->assertRedirect($host.$path);
+    $record('arrival', $path);
+    $record('workspace', $path);
+    $record('storefront', $path.'/shop-preview');
+    $record('business', $path.'/profile');
     expect(ChannelVariant::where('maker_id', $maker->id)->where('visible', true)->exists())->toBeFalse();
 });
 
@@ -1140,6 +1183,13 @@ test('one account can return to a chosen shop or an urgent organizer date from W
     $this->withSession(['marketplace_identity' => $owner->id]);
     $host = 'https://marketsandmakers.test';
     $shop = '/maker/'.$f['maker']->id;
+    if ($export) {
+        $dir = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        foreach (['start' => '/shop', 'first' => '/account/home?first=1', 'setting' => '/account', 'root' => '/'] as $name => $path) {
+            file_put_contents($dir.'/home-'.$name.'.html', $this->get($host.$path)->assertOk()->getContent());
+        }
+    }
     foreach (['maker' => $shop, 'market' => '/organizer', 'customer' => '/stories'] as $role => $path) {
         $choice = ['role' => $role] + ($role === 'maker' ? ['maker_id' => $f['maker']->id] : []);
         $switch = $this->post($host.'/account/home', $choice)->assertRedirect($host.$path);

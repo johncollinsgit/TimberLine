@@ -44,7 +44,7 @@
         <section data-guide-step="email" @if($first !== 'email') hidden @endif>
             @include('marketplace.partials.guide-progress', ['number' => 1, 'back' => 'welcome'])
             <h1>Let’s get you started.</h1>
-            <p>We’ll email a link to verify your address. Then you can bring in your shop or start from scratch.</p>
+            @include('marketplace.partials.maker-login', ['entry' => 'signup', 'context' => $marketReturn ?? []])
             <form action="{{ route('marketplace.public.join.submit', 'maker') }}" method="post">
                 @csrf
                 <input type="hidden" name="entry" value="signup">
@@ -53,9 +53,7 @@
                 @if($marketReturn)<input type="hidden" name="market" value="{{ $marketReturn['market'] }}">@endif
                 <label>Email address<input type="email" name="email" placeholder="you@example.com" autocomplete="email" value="{{ old('email') }}" required maxlength="254"></label>
                 <button class="guide-primary" type="submit">Email me a link</button>
-                @if(\App\Services\Marketplace\CommunityLogin::available('google') || \App\Services\Marketplace\CommunityLogin::available('facebook'))
-                    @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'availableOnly' => true])
-                @endif
+
             </form>
             <div class="guide-cost">Already have an account? <a class="account-sign-in" href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Sign in</a></div>
         </section>
@@ -107,7 +105,7 @@
                     @csrf
                     @error('store')<small role="alert">{{ $message }}</small>@enderror
                     <small>Check that you’re in the right store in Shopify. Then open Markets &amp; Makers and choose <strong>Connect my maker profile</strong>.</small>
-                    <button class="guide-primary" type="submit">Continue to Shopify</button>
+                    <button class="guide-primary guide-shopify" type="submit" aria-label="Continue to Shopify">@include('marketplace.partials.shopify-label', ['verb' => 'Continue to'])</button>
                 </form>
                 <button class="button secondary guide-skip" type="button" data-guide-go="profile" data-connect-shopify data-skip-website>Apply first, then connect</button>
             </section>
@@ -124,33 +122,51 @@
             @endif
             <section data-guide-step="website">
                 @include('marketplace.partials.guide-progress', ['number' => 2, 'back' => $returning ? 'shops' : null])
-                <h1>Set up your maker page.</h1>
-                <button type="button" class="guide-primary" data-guide-go="profile" data-skip-website>Enter details by hand</button>
-                @if($canConnectShopify)
-                    <button type="button" class="guide-primary guide-shopify" data-guide-go="shopify" data-skip-website data-connect-shopify>
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg>
-                        Connect Shopify
-                    </button>
-                @endif
+                <h1>Bring your shop online</h1>
+                <div @class(['guide-sources', 'guide-has-shopify' => $canConnectShopify])>
+                    <div class="guide-source">
+                        <img src="/images/marketplace/categories/ceramics.jpg" width="640" height="320" alt="">
+                        <div>
+                            <h2>Import from a website</h2>
+                            <p id="website-help">Paste a shop, collection or product link. Choose which photos, prices and options to copy.</p>
+                        </div>
+                        <label for="shop-page" class="guide-source-url">Shop website</label>
+                        <input id="shop-page" name="website" value="{{ old('website') }}" aria-describedby="website-help" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com">
+                        <button type="submit" class="guide-primary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
+                    </div>
+                    @if($canConnectShopify)
+                        <div class="guide-source">
+                            <img src="/images/marketplace/retail.jpg" width="640" height="320" alt="">
+                            <div>
+                                <h2>Keep inventory in sync</h2>
+                                <p id="guide-stock">Choose products from Shopify and keep stock updated as you sell.</p>
+                            </div>
+                            <button type="button" class="guide-primary guide-shopify" data-guide-go="shopify" data-skip-website data-connect-shopify aria-label="Connect Shopify" aria-describedby="guide-stock">
+                                @include('marketplace.partials.shopify-label', ['verb' => 'Connect'])
+                            </button>
+                        </div>
+                    @endif
+                </div>
+                <button type="button" class="guide-primary guide-website guide-manual" data-guide-go="profile" data-skip-website>
+                    @include('marketplace.partials.maker-glyph', ['glyph'=>'pen']) Enter details by hand
+                </button>
+                @if(!$canConnectShopify)<small class="guide-sync">Shopify setup is paused. You can connect later.</small>@endif
                 @if($canConnectSquarespace)
                     <button type="button" class="guide-primary guide-website" data-guide-go="profile" data-skip-website data-connect-squarespace>
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 15l6-6M13 6l1-1a4.24 4.24 0 0 1 6 6l-3 3a4.24 4.24 0 0 1-6 0M11 18l-1 1a4.24 4.24 0 0 1-6-6l3-3a4.24 4.24 0 0 1 6 0"/></svg>
                         Connect Squarespace
                     </button>
                 @endif
-                @if(!$canConnectShopify)<small class="guide-sync">Shopify setup is paused. You can connect later.</small>@endif
-                <div class="guide-divider">or</div>
-                <label>Shop website <small>(optional)</small><input name="website" value="{{ old('website') }}" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com"></label>
                 <details class="guide-upload" @if($errors->has('file')) open @endif>
                     <summary>Import a product CSV</summary>
                     <label>Product file (up to 5 MB)<input name="file" type="file" accept=".csv,text/csv"></label>
+                    <button type="submit" class="guide-primary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1" data-guide-csv hidden>Preview products</button>
                 </details>
-                <button type="submit" class="guide-primary guide-website" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
-                <small>Only copy products you have permission to use.</small>
+                <small class="guide-copy-note">Only copy products you have permission to use.</small>
             </section>
             <section data-guide-step="profile">
                 @include('marketplace.partials.guide-progress', ['number' => 3, 'back' => 'website'])
-                <h1>Tell us about your work.</h1>
+                <h1>{{ !empty($preview['items']) ? 'Review your shop' : 'Tell us about your work.' }}</h1>
                 <p class="guide-connection" data-shopify-next hidden>Shopify selected · {{ $shopifyDomain ?? 'Connect after you submit this page.' }}</p>
                 @if($canConnectSquarespace)<p class="guide-connection" data-squarespace-next hidden>Squarespace · Connect after you apply.</p>@endif
                 @if($preview)
@@ -161,41 +177,24 @@
                             @if(count($preview['items'])) · {{ count($preview['items']) }} product options.@endif
                             Private preview for 20 minutes.
                         </small>
+                        @if(empty($preview['items']))
+                            <p>We found your shop details, but no products with USD prices. Try a product link{{ $canConnectShopify ? ' or connect Shopify' : '' }}.</p>
+                            <button type="button" class="guide-link" data-guide-go="website">Try another import</button>
+                        @elseif(!empty($preview['partial']))
+                            <p>{{ $preview['scope'] === 'page' ? 'Only the products on this page were available.' : 'This is a partial catalog.' }} Try a smaller collection{{ $canConnectShopify ? ' or connect Shopify' : '' }} for more.</p>
+                            <button type="button" class="guide-link" data-guide-go="website">Change import</button>
+                        @endif
                     </div>
                 @endif
+                <div class="guide-profile-fields">
                 <label>Business or maker name<input name="name" value="{{ old('name') }}" required maxlength="160" autocomplete="organization"></label>
                 <label>Town or city<input name="city" value="{{ old('city') }}" required maxlength="100" autocomplete="address-level2"></label>
                 <label>What do you make?<textarea name="story" required rows="2" maxlength="5000" placeholder="One sentence is enough.">{{ old('story') }}</textarea></label>
+                </div>
                 <details data-import-category @if($quickLink) hidden @endif @if(old('category') || $errors->has('category')) open @endif>
                     <summary>Default product category (optional)</summary>
                     <label>Category for imports without one<input name="category" value="{{ old('category') }}" maxlength="80" placeholder="Pottery, jewelry, woodwork…"></label>
                 </details>
-                @if(!empty($preview['items']))
-                    <div data-product-picker>
-                        <strong>Choose products</strong><br>
-                        <small>Only checked options become private drafts. You can choose later.</small>
-                        @if(!empty($preview['skipped']))<small>{{ $preview['skipped'] }} rows skipped. Check visibility, prices and duplicates.</small>@endif
-                        <div class="guide-options">
-                            @foreach(collect($preview['items'])->groupBy('product') as $options)
-                                <details @if($loop->count === 1) open @endif>
-                                    <summary>
-                                        @if($options->first()['photo'])<img src="{{ $options->first()['photo'] }}" width="44" height="44" loading="lazy" referrerpolicy="no-referrer" alt="">@endif
-                                        <span>{{ $options->first()['title'] }} ({{ $options->count() }})</span>
-                                    </summary>
-                                    @if($options->count() > 1)<button type="button" class="guide-link" data-select-group>Select all options</button>@endif
-                                    @foreach($options as $item)
-                                        <label>
-                                            <input type="checkbox" name="selected[]" value="{{ $item['key'] }}" @checked(in_array($item['key'], (array)old('selected', []), true))>
-                                            <span>{{ filled($item['option']) ? $item['option'] : $item['title'] }}@if(($item['reference']['quantity'] ?? null) === 0) · 0 in stock @endif</span>
-                                            <b>${{ number_format($item['price']/100,2) }}</b>
-                                        </label>
-                                    @endforeach
-                                </details>
-                            @endforeach
-                        </div>
-                        <small data-selection-count aria-live="polite"></small>
-                    </div>
-                @endif
                 @if($quickLink)
                     <fieldset data-quick-link class="maker-promise">
                         <legend>Connect your shop</legend>
@@ -206,7 +205,13 @@
                         <small>Next, choose products privately.</small>
                     </fieldset>
                 @endif
-                <button type="button" class="guide-primary" data-guide-go="review" @if($quickLink) hidden @endif>Review my page</button>
+                <div class="guide-next-action">
+                    @if(!empty($preview['items']))<span data-selection-count aria-live="polite"></span>@endif
+                    <button type="button" class="guide-primary" data-guide-go="review" @if($quickLink) hidden @endif>Review my page</button>
+                </div>
+                @if(!empty($preview['items']))
+                    @include('marketplace.partials.guide-products')
+                @endif
             </section>
             <section data-guide-step="review">
                 @include('marketplace.partials.guide-progress', ['number' => 4, 'back' => 'profile'])

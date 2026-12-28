@@ -1,12 +1,13 @@
 @php
-    $providers = array_filter(['google' => 'Google', 'facebook' => 'Facebook'], fn ($key) =>
+    $choices = !empty($makerFirst) ? ['facebook' => 'Facebook', 'google' => 'Google'] : ['google' => 'Google', 'facebook' => 'Facebook'];
+    $providers = array_filter($choices, fn ($key) =>
         (empty($onlyProvider) || $key === $onlyProvider) && (empty($hideFacebook) || $key !== 'facebook')
         && \App\Services\Marketplace\CommunityLogin::available($key), ARRAY_FILTER_USE_KEY);
 @endphp
 @if($providers)
-    @empty($onlyProvider)
+    @if(empty($onlyProvider) && empty($makerFirst))
         <details class="more-login"><summary>More ways to sign in</summary>
-    @endempty
+    @endif
     <div class="social-login" aria-label="{{ ($signup ?? false) ? 'Sign up with a provider' : 'Social sign-in' }}">
     @foreach($providers as $provider => $name)
         @php($label = ($signup ?? false) ? 'Sign up with '.$name : (($signIn ?? false) ? 'Sign in with '.$name : 'Continue with '.$name))
@@ -22,5 +23,5 @@
         @endif
     @endforeach
     </div>
-    @empty($onlyProvider)</details>@endempty
+    @if(empty($onlyProvider) && empty($makerFirst))</details>@endif
 @endif

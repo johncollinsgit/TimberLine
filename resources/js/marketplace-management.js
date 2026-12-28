@@ -1,5 +1,8 @@
+import './marketplace-pickup-drafts.js';
+import './marketplace-maker-arrival.js';
 import { orderThread } from './marketplace-order-thread.js';
 import { recordDialogs } from './marketplace-record-dialog.js';
+import './marketplace-home-picker.js';
 import './marketplace-notice-counts.js';
 import './marketplace-reward-guide.js';
 import './marketplace-application-dialog.js';

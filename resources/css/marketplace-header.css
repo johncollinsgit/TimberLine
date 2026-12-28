@@ -205,39 +205,9 @@
 .market-public-site .market-masthead .site-header .market-phone-menu-links .market-profile-links a + a:hover,
 .market-public-site .account-shortcuts a.account-create-post:hover { background:#193421 }
 
-/* Only members with another workspace need a switch next to Home. */
-.site-header .header-actions > a.member-switch {
-    display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
-    gap: 2px; max-width: clamp(110px, 11vw, 168px); min-height: 44px; padding: 4px 13px;
-    color: inherit; border: 1px solid currentColor; border-radius: 14px; line-height: 1.2;
-}
-.member-switch strong, .menu-switch strong, .member-shortcuts strong, .mh-member-bar .mh-switch strong {
-    display: block; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.member-switch small, .mh-member-bar .mh-switch small { font-size: 13px; font-weight: 600; }
-.market-phone-menu .market-phone-menu-links a.menu-switch {
-    grid-column: 1/-1; gap: 12px; justify-content: space-between; background: var(--mb-sage, var(--cream));
-    color: var(--mb-olive, var(--leaf));
-}
-.member-shortcuts { display: none; }
-@media (max-width: 1099px) {
-    .site-header .header-actions > a.member-switch { display: none; }
-    .member-shortcuts {
-        display: flex; align-items: center; gap: 4px; padding-inline: max(6px, 2vw);
-        background: var(--mb-white, var(--white)); color: var(--mb-olive, var(--leaf));
-        border-bottom: 1px solid var(--mb-line, var(--line)); font-size: 14px; font-weight: 600;
-    }
-    .member-shortcuts a {
-        display: inline-flex; min-height: 44px; align-items: center; gap: 7px; padding: 4px 8px;
-        white-space: nowrap;
-    }
-    .member-shortcuts a:first-child { min-width: 0; }
-    .member-shortcuts a:last-child { margin-left: auto; }
-    .member-shortcuts svg { width: 19px; height: 19px; flex: none; }
-    .member-shortcuts [data-home-switch], .member-shortcuts a:hover { text-decoration: underline; text-underline-offset: 3px; }
-}
+.mh-member-bar .mh-switch strong { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.mh-member-bar .mh-switch small { font-size:13px; font-weight:600; }
 @media (min-width: 701px) {
-    body:not(.workspace-screen) .site-header:has(.market-tabs) + .member-shortcuts [data-home-community] { display: none; }
     .workspace-screen .site-header .market-tabs > a[data-home-community] { display: inline-flex; flex: none; padding-inline: 10px; }
 }
 

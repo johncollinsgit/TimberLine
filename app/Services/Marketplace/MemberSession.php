@@ -265,7 +265,7 @@ class MemberSession
     {
         app(MarketplacePilotAccess::class)->endSession($request);
         $request->session()->forget([SignupAttribution::LANDING, SignupAttribution::PROMPT, ApplicationHandoff::SESSION, self::MAKER_PLUS_RETURN, 'marketplace_identity', 'marketplace_factor_version', 'marketplace_authenticated_at',
-            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider']);
+            'marketplace_challenge', 'marketplace_enrollment', 'marketplace_password_setup', 'marketplace_oauth', 'marketplace_facebook_email', 'marketplace_link_provider', 'mm_shopify_signin']);
         $request->session()->regenerate(true);
     }
 

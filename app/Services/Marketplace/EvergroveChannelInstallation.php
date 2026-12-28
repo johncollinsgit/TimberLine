@@ -9,6 +9,7 @@ use App\Models\Marketplace\Setting;
 use App\Models\ShopifyStore;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -273,6 +274,75 @@ class EvergroveChannelInstallation
         if ($id) {
             \App\Jobs\SyncDirectShopifyCatalog::dispatch($id);
         }
+    }
+
+    /** Only an explicit owner sign-in can mint a login proof. Catalog links never authenticate anyone. */
+    public function ownerLogin(string $sessionToken): array
+    {
+        $claims = $this->sessionClaims($sessionToken);
+        $response = Http::withoutRedirecting()->acceptJson()->asForm()->connectTimeout(4)->timeout(10)
+            ->post('https://'.$claims->shop.'/admin/oauth/access_token', [
+                'client_id' => config('evergrove_channel.client_id'),
+                'client_secret' => config('evergrove_channel.client_secret'),
+                'grant_type' => 'urn:ietf:params:oauth:grant-type:token-exchange',
+                'subject_token' => $sessionToken,
+                'subject_token_type' => 'urn:ietf:params:oauth:token-type:id_token',
+                'requested_token_type' => 'urn:shopify:params:oauth:token-type:online-access-token',
+            ]);
+        $user = $response->json('associated_user');
+        $email = is_string($user['email'] ?? null) ? strtolower(trim($user['email'])) : '';
+        abort_unless($response->successful() && filled($response->json('access_token')) && $response->json('expires_in') > 0
+            && ($user['account_owner'] ?? false) === true && ($user['email_verified'] ?? false) === true
+            && ($user['collaborator'] ?? false) === false && (string) ($user['id'] ?? '') === $claims->staff
+            && strlen($email) <= 254 && filter_var($email, FILTER_VALIDATE_EMAIL), 403);
+
+        // Never persist an admin token. A change of store, staff ID or verified address requires a new confirmation.
+        $handle = $this->startFromShopify($sessionToken);
+        $proof = Str::random(64);
+        $subject = hash('sha256', implode('|', [config('evergrove_channel.client_id'), $claims->shop, $claims->staff, $email]));
+        $key = 'mm-shopify-login:'.hash('sha256', $handle.$proof);
+        abort_unless(cache()->put($key, Crypt::encrypt(compact('subject', 'email')), now()->addMinutes(2)), 503);
+
+        return compact('handle', 'proof');
+    }
+
+    public function consumeLogin(string $handle, string $proof): ?array
+    {
+        if (! $this->enabled() || ! preg_match('/^[a-zA-Z0-9]{64}$/D', $proof)) {
+            return null;
+        }
+        $key = 'mm-shopify-login:'.hash('sha256', $handle.$proof);
+        if (! cache()->has('mm-shopify-handoff:'.hash('sha256', $handle)) || ! cache()->has($key)
+            || ! cache()->add($key.':used', true, now()->addMinutes(3))) {
+            return null;
+        }
+        $sealed = cache()->pull($key);
+
+        return $sealed ? Crypt::decrypt($sealed) : null;
+    }
+
+    /** An existing usable connection goes straight to its own catalog, never to another owned shop. */
+    public function picker(string $domain, int $owner): ?string
+    {
+        $row = $this->installation($domain)->first();
+        if (! $row || ! in_array($this->state($domain), ['preview', 'connected'], true)
+            || ($row->payload['domain'] ?? null) !== $domain || ($row->payload['owner_id'] ?? null) !== $owner) {
+            return null;
+        }
+        $maker = Maker::whereIn('status', ['approved', 'pending'])->find($row->payload['maker_id'] ?? 0);
+        if (! $maker || ! $maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')->exists()) {
+            return null;
+        }
+        if ($row->kind === 'mm_direct_store_install'
+            && app(DirectShopifyCatalog::class)->connections($maker, $owner)->whereKey($row->id)->exists()) {
+            return route('marketplace.public.bring', ['id' => $maker->id, 'store' => $row->id]);
+        }
+        if ($row->kind === 'mm_hosted_store_install' && $maker->status === 'approved'
+            && $maker->tenant_id && ($row->payload['tenant_id'] ?? null) === $maker->tenant_id) {
+            return route('marketplace.public.selected-catalog', $maker->id);
+        }
+
+        return null;
     }
 
     public function startFromShopify(string $sessionToken): string

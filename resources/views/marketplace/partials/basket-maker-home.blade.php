@@ -31,7 +31,7 @@
             @if($next['note'])<span class="mb-maker-label">{{ $next['note'] }}</span>@endif
             <h2 id="mb-next-title">{{ $next['title'] }}</h2>
             @if($next['detail'])<p>{{ $next['detail'] }}</p>@endif
-            <a class="mb-maker-btn" href="{{ $next['url'] }}" tabindex="0">{{ $next['button'] }}</a>
+            <a class="mb-maker-btn" href="{{ $next['url'] }}" tabindex="0">@if($next['button'] === 'Connect Shopify')@include('marketplace.partials.shopify-label', ['verb' => 'Connect'])@else{{ $next['button'] }}@endif</a>
         </div>
     </section>
     @if($home['secondary'])
@@ -86,6 +86,13 @@
     @endif
 </div>
 @if($approved || $draft)
+    @if($canPlanMarkets && \App\Services\Marketplace\MemberHome::current()?->shops->contains('id', $maker->id))
+        @include('marketplace.partials.maker-showcase', [
+            'shopPreview' => $approved
+                ? route('marketplace.public.maker', ['slug' => $maker->slug, 'visitor' => 1])
+                : route('marketplace.public.maker.shop-preview', $maker->id),
+        ])
+    @endif
     <div @class(['mb-maker-desk', 'mb-maker-with-dates' => $showDates])>
         @if($showDates) @include('marketplace.partials.maker-schedule') @endif
         <section>

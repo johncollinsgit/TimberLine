@@ -24,7 +24,7 @@ for (const role of ['maker', 'market', 'customer'] as const) {
         await expect(page).toHaveURL(url => home.test(url.pathname) && !url.search);
         await page.evaluate(() => document.fonts.ready);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-        await expect(page.locator('[data-home-switch]:visible').first()).toBeVisible();
+        await expect(page.locator('[data-home-switch], [data-home-dialog]')).toHaveCount(0);
         if (role === 'customer') {
             await expect(page.locator('[data-maker-next], [data-organizer-home]')).toHaveCount(0);
             return;
@@ -43,3 +43,38 @@ for (const role of ['maker', 'market', 'customer'] as const) {
         await expect(page.locator('main').first()).toContainText(role === 'market' ? 'Willow Studio' : 'MM-REPORT');
     });
 }
+
+test('first Home opens the role picker, and settings can reopen it later', async ({page, baseURL}) => {
+    const origin = new URL(baseURL!).origin;
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
+        const screen = ({
+            '/qa/start':'start', '/qa/settings':'setting', '/qa/root':'root', '/account/home':'first',
+        } as Record<string,string>)[url.pathname];
+        if (!screen) return route.continue();
+        const html = readFileSync('storage/framework/testing/marketplace-console/home-' + screen + '.html', 'utf8')
+            .replaceAll('https://marketsandmakers.test',origin).replaceAll('http://localhost',origin);
+        return route.fulfill({contentType:'text/html', body:html});
+    });
+    await page.goto('/qa/start');
+    const trigger = page.locator('a[data-member-home][href*="first=1"]:visible').first();
+    await trigger.click();
+    const picker = page.locator('dialog[data-home-dialog]');
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('[data-home-choice=maker]')).toHaveCount(2);
+    await expect(picker.locator('[data-home-choice=market]')).toBeVisible();
+    await expect(picker.locator('[data-home-choice=customer]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    await page.goto('/qa/root');
+    await expect(picker).toBeVisible();
+    await picker.locator('[data-home-close]').click();
+    await expect(page).toHaveURL('/qa/root');
+    await page.goto('/qa/settings#settings');
+    await page.locator('a[data-home-settings]').click();
+    await expect(picker).toBeVisible();
+    await expect(picker.locator('form').first()).toHaveAttribute('method',/post/i);
+    await expect(page).toHaveURL('/qa/settings#settings');
+});

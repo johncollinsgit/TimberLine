@@ -94,7 +94,9 @@
                             @endif
                             <form class="ms-approve" method="post" action="{{ route('marketplace.public.channel.prepare', $maker->id) }}">@csrf
                                 @include('marketplace.partials.channel-consent')
-                                <button class="button" type="submit" name="connect" value="1">{{ in_array($channel,['prepared','expired'],true) ? 'Retry in Shopify' : 'Connect Shopify' }}</button>
+                                <button class="button secondary" type="submit" name="connect" value="1" aria-label="{{ in_array($channel,['prepared','expired'],true) ? 'Retry in Shopify' : 'Connect Shopify' }}">
+                                    @include('marketplace.partials.shopify-label', ['verb' => in_array($channel,['prepared','expired'],true) ? 'Retry in' : 'Connect'])
+                                </button>
                             </form>
                         @endif
                     </details>

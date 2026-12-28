@@ -76,6 +76,7 @@
         @if($enabled && $canChat)
             <form method="post" class="stack">@csrf
                 <input type="hidden" name="request_id" value="{{ Str::uuid() }}">
+                @include('marketplace.partials.pickup-drafts')
                 <label>In-app message<textarea name="body" required maxlength="1500" rows="3" placeholder="Write about this order…"></textarea></label>
                 <button class="button" name="action" value="message">Send in app</button>
             </form>

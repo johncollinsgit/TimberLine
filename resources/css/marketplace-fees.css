@@ -1,3 +1,4 @@
+@import './marketplace-shop-preview.css';
 /* The illustration stays in place while the question changes. */
 .market-public-site body:has(.market-masthead.market-masthead-sell) {
     display: flex; flex-direction: column; min-height: 100svh;
@@ -172,3 +173,41 @@
 .market-public-site .shopify-signup .panel > .button { margin:0; }
 .bring[data-review] > .panel > .button.secondary { margin-top:10px; }
 .bring[data-review] > .panel .notice { margin:0; }
+
+/* The two ways to bring a shop in share one step. Manual setup stays a single action. */
+.market-public-site .maker-guide:has(.guide-sources.guide-has-shopify):has([data-guide-step="website"]:not([hidden])) {
+    width: min(100%, 46rem);
+}
+.maker-guide .guide-sources { display: grid; gap: 12px; }
+.maker-guide .guide-source {
+    display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr;
+    gap: 10px; align-items: start; padding: 0 17px 17px; min-width: 0;
+    border: 1px solid #dedccc; background: #fffefa; border-radius: 19px; overflow: hidden;
+    box-shadow: 0 4px 13px #35321809;
+}
+.market-public-site .maker-guide .guide-source > img {
+    display: block; margin: 0 -17px 5px; width: calc(100% + 34px); max-width: none;
+    height: clamp(116px,17vh,168px); object-fit: cover; object-position: 50% 53%;
+}
+.market-public-site .guide-source h2 { font: 600 1.16rem/1.25 var(--sans); margin: 0 0 6px; letter-spacing: -.025em; }
+.market-public-site .guide-source p { color: #425748; font-size: .94rem; line-height: 1.4; margin: 0; text-wrap: pretty; max-width: none; }
+.market-public-site .maker-guide .guide-source .guide-primary { margin: 0; min-height: 48px; border-radius: 13px; }
+.market-public-site .maker-guide .guide-source-url { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.market-public-site .maker-guide .guide-source input { margin: 0; width: 100%; min-width: 0; }
+.market-public-site .maker-guide .guide-manual { margin-inline: auto; max-width: 25rem; background: #fffefa; }
+.maker-guide .guide-manual svg { width: 19px; height: 19px; }
+.market-public-site .maker-guide .guide-upload { max-width: 25rem; margin: 4px auto 0; }
+.market-public-site .maker-guide .guide-upload summary { justify-content: center; }
+.market-public-site .maker-guide .guide-copy-note { margin: 0; font-size: .82rem; text-align: center; }
+@media (min-width: 760px) {
+    .guide-sources.guide-has-shopify { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; }
+    .market-public-site .maker-guide:has(.guide-sources) [data-guide-step="website"] .guide-progress { max-width: 46rem; }
+}
+@media (max-width: 759px) {
+    .market-public-site .maker-guide:has(.guide-sources.guide-has-shopify):has([data-guide-step="website"]:not([hidden])) { width: min(100%, 29rem); }
+    .market-public-site .maker-guide .guide-source { grid-template-columns: 26% minmax(0,1fr); grid-template-rows: auto; gap: 10px 12px; align-items: center; padding: 12px; }
+    .market-public-site .maker-guide .guide-source > img { width: 100%; height: 100%; min-height: 88px; max-height: 126px; margin: 0; border-radius: 12px; }
+    .market-public-site .guide-source h2 { font-size: 1.02rem; margin-bottom: .28rem; }
+    .market-public-site .guide-source p { font-size: .89rem; line-height: 1.34; }
+    .market-public-site .maker-guide .guide-source :is(input,button) { grid-column: 1/-1; }
+}

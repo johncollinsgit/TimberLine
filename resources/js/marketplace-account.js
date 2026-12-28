@@ -1,5 +1,18 @@
 import '../css/marketplace-account.css';
 
+// Keep the single-use code out of query strings and history. Never sign in on a GET.
+const shopifyLogin = document.querySelector('[data-shopify-login]');
+if (location.pathname.startsWith('/shopify/connect/') && /^#[a-zA-Z0-9]{64}$/.test(location.hash)) {
+    const proof = location.hash.slice(1);
+    history.replaceState(history.state, '', location.pathname + location.search);
+    if (shopifyLogin) {
+        shopifyLogin.elements.namedItem('proof').value = proof;
+        shopifyLogin.hidden = false;
+        document.querySelector('[data-shopify-alternative]').textContent = 'Or use a different account';
+        shopifyLogin.addEventListener('submit', () => { shopifyLogin.querySelector('button').disabled = true; });
+    }
+}
+
 for (const toggle of document.querySelectorAll('[data-password-toggle]')) {
     const inputs = [...toggle.form.querySelectorAll('input[type=password]')];
     toggle.hidden = false;

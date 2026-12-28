@@ -25,6 +25,10 @@
         } }}</h1>
         <p class="domain">{{ $shop }}</p>
     </div>
+    @if(in_array($state, [null, 'preview', 'connected', 'expired', 'revoked'], true))
+        <s-button id="maker-login">Sign in and import products</s-button>
+        <a id="maker-login-next" target="_top" rel="noreferrer" hidden>Continue to Markets &amp; Makers</a>
+    @endif
     @if(!$connected && empty($privatePreview))
         <s-banner tone="info" heading="Who can connect">
             Your Shopify store needs an active US market and USD as its store currency. You can prepare products privately while we review your maker profile.
@@ -125,7 +129,7 @@
                     <s-banner tone="info">Shopify hasn’t confirmed all product updates. We’ll retry at the next catalog sync.</s-banner>
                 @endif
                 <s-stack direction="inline" gap="small">
-                    <s-button variant="primary" href="{{ $pickerUrl }}" target="_blank">Choose products</s-button>
+                    <s-button variant="primary" id="connected-picker" href="{{ $pickerUrl }}" target="_blank">Choose products</s-button>
                     <s-button id="refresh">Refresh products</s-button>
                     <span hidden><s-button id="bulk-edit" target="_blank">Bulk edit published products</s-button></span>
                     <span hidden><s-button id="next-page">Next products</s-button></span>

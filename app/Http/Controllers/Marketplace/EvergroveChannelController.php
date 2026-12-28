@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Identity;
 use App\Models\ShopifyPrivacyWebhookEvent;
 use App\Services\Marketplace\ChannelAgreement;
 use App\Services\Marketplace\EvergroveChannelInstallation;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MemberSession;
 use App\Services\Shopify\ShopifyHmacVerifier;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class EvergroveChannelController extends Controller
@@ -59,6 +62,61 @@ class EvergroveChannelController extends Controller
         return redirect()->away($install->prepare($maker, $identity->id, $request->only(['data_agreement', 'agreement_store', 'agreement_digest'])));
     }
 
+    public function beginSignIn(Request $request, EvergroveChannelInstallation $install, MarketplaceAccess $access)
+    {
+        abort_if($access->identity($request), 403);
+        $data = $request->validate(['entry' => 'required|in:signup,signin', 'market' => 'nullable|integer|min:1']);
+        if ($install->enabled()) {
+            $request->session()->forget(['mm_shopify_link', 'marketplace_link_provider']);
+            $request->session()->put('mm_shopify_signin', [...$data, 'expires' => now()->addMinutes(30)->timestamp]);
+        }
+
+        return $this->openShopify($install);
+    }
+
+    /** Called inside Shopify Admin with a fresh App Bridge ID token. */
+    public function signIn(Request $request, EvergroveChannelInstallation $install)
+    {
+        abort_unless($request->getHost() === parse_url((string) config('app.url'), PHP_URL_HOST) && config('marketplace.enabled'), 404);
+        try {
+            $login = $install->ownerLogin((string) $request->bearerToken());
+        } catch (ConnectionException) {
+            abort(503, 'Shopify is unavailable. Try again shortly.');
+        }
+
+        // The one-use proof stays out of server request URLs, logs and referrers.
+        return response()->json(['url' => route('marketplace.public.channel.link', $login['handle']).'#'.$login['proof']])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function finishSignIn(Request $request, string $handle, EvergroveChannelInstallation $install, MarketplaceAccess $access, MemberSession $sessions, AccountController $accounts)
+    {
+        abort_if($access->identity($request), 403);
+        $intent = $request->session()->get('mm_shopify_signin');
+        if (($intent['expires'] ?? 0) <= now()->timestamp || $request->session()->get('mm_shopify_link') !== $handle
+            || ! is_string($request->input('proof')) || ! ($login = $install->consumeLogin($handle, $request->input('proof')))) {
+            return redirect()->route('marketplace.public.account', ['role' => 'maker'])
+                ->withErrors(['store' => 'Shopify sign-in expired. Open the app in Shopify again, or sign in below.']);
+        }
+        $request->session()->forget('mm_shopify_signin');
+        $binding = ['provider' => 'shopify', 'subject' => $login['subject']];
+        $id = DB::table('marketplace_social_logins')->where($binding)->value('identity_id');
+        if ($id) {
+            $identity = Identity::where('active', true)->where('email', $login['email'])->find($id);
+            abort_unless($identity, 403);
+
+            return $sessions->afterPrimary($request, $identity, null, [
+                'role' => 'maker', 'maker' => null, 'follow_id' => null, 'security' => false,
+                'remember_workspace' => $intent['entry'] === 'signup', ...MemberSession::marketIntent($intent),
+            ]);
+        }
+
+        // First use must prove the mailbox in this same browser before a login can be bound.
+        $request->replace(['role' => 'maker', 'entry' => $intent['entry'], ...MemberSession::marketIntent($intent)]);
+
+        return $accounts->sendLink($request, $login['email'], $binding);
+    }
+
     public function signup(Request $request, EvergroveChannelInstallation $install, MarketplaceAccess $access)
     {
         abort_unless($access->identity($request), 403);
@@ -104,6 +162,11 @@ class EvergroveChannelController extends Controller
         $domain = $install->handoff($handle)['domain'];
         $request->session()->put('mm_shopify_link', $handle);
         $identity = $access->identity($request);
+        if ($identity && ($url = $install->picker($domain, $identity->id))) {
+            $request->session()->forget('mm_shopify_link');
+
+            return redirect()->to($url)->header('Referrer-Policy', 'no-referrer');
+        }
         $shops = $identity?->memberships()->where('active', true)->where('role', 'owner')->with('maker')->get()->pluck('maker')->filter() ?? collect();
 
         if ($identity && $shops->isEmpty()) {
@@ -111,6 +174,7 @@ class EvergroveChannelController extends Controller
         }
 
         return response()->view('marketplace.shopify-link', compact('domain', 'identity', 'shops', 'handle'))
+            ->header('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'")
             ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
     }
 

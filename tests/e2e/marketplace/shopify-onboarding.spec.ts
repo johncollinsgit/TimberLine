@@ -231,3 +231,108 @@ test('the setup and picker stay within a narrow phone or tablet', async ({page, 
     for (const screen of ['sell', 'setup', 'agreement', 'picker', 'review', 'approved']) await open(screen);
     expect(errors).toEqual([]);
 });
+
+test('website selection stays in place while filtering, editing options and reviewing', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('website');
+    const picker = page.locator('[data-product-picker]');
+    const actions = page.locator('.guide-next-action');
+    await expect(actions.getByRole('button', {name:'Choose products later'})).toBeVisible();
+    if (page.viewportSize()!.width >= 900) {
+        const first = await picker.boundingBox();
+        const box = await actions.boundingBox();
+        expect(box!.y + box!.height).toBeLessThan(first!.y);
+    }
+    const search = picker.locator('[data-filter-products]');
+    await search.fill('fir');
+    await expect(picker.locator('.guide-product:visible')).toHaveCount(2);
+    await picker.getByRole('button', {name:'Select shown'}).click();
+    await expect(actions).toContainText('2 products · 4 options');
+    await search.clear();
+    const cup = picker.locator('.guide-product').filter({hasText: 'Clay cup'});
+    await cup.locator('summary').click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await dialog.locator('label').first().click();
+    await dialog.getByRole('button', {name:'Done'}).click();
+    await expect(cup.locator('[data-select-group]')).toHaveAttribute('aria-pressed','mixed');
+    await expect(actions).toContainText('3 products · 5 options');
+    await actions.getByRole('button', {name:'Review my page'}).click();
+    const review = page.locator('[data-guide-step="review"]');
+    await expect(review.locator('[data-review-count]')).toHaveText('3 products · 5 options');
+    expect(await page.locator('[data-maker-form]').evaluate((form: HTMLFormElement) =>
+        new FormData(form).getAll('selected[]').length)).toBe(5);
+    await review.getByRole('button', {name:'Back', exact:true}).click();
+    await expect(actions).toContainText('3 products · 5 options');
+    await picker.getByRole('button', {name:'Select all', exact:true}).click();
+    await expect(actions).toContainText('8 products · 16 options');
+    expect(errors).toEqual([]);
+});
+
+test('the first welcome fills the screen, then the same shop can be previewed or replayed', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await page.emulateMedia({ reducedMotion:'no-preference' });
+    await open('arrival');
+    const film = page.locator('[data-maker-arrival]');
+    await expect(film).toBeVisible();
+    const watermark = film.locator('.ma-watermark');
+    await expect(watermark).toHaveAttribute('src', '/images/marketplace/tent/cream.svg');
+    await expect.poll(() => watermark.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const mark = (await watermark.boundingBox())!;
+    const skip = (await film.locator('[data-arrival-close]').boundingBox())!;
+    expect(mark.x + mark.width).toBeLessThan(skip.x);
+    expect(mark.y).toBeLessThan(100);
+    const box = await film.boundingBox();
+    const screen = page.viewportSize()!;
+    expect(Math.abs(box!.width - screen.width)).toBeLessThan(1);
+    expect(Math.abs(box!.height - screen.height)).toBeLessThan(1);
+    await film.getByRole('button', {name:'Pause', exact:true}).click();
+    await expect(film.locator('video').first()).toHaveJSProperty('paused',true);
+    await film.locator('[data-arrival-next]').click();
+    await expect(film.locator('[data-scene]').nth(1)).toHaveAttribute('aria-hidden','false');
+    await film.getByRole('button', {name:'Skip intro'}).click();
+    await expect(film).toBeHidden();
+    await open('workspace');
+    await expect(film).toBeHidden();
+    const showcase = page.locator('.maker-showcase');
+    await expect(showcase).toContainText('River & Pine');
+    const preview = await showcase.locator('.mb-maker-btn').first().getAttribute('href');
+    expect(preview).toMatch(/\/maker\/\d+\/shop-preview$/);
+    await page.locator('[data-welcome-replay]:visible').first().click();
+    await film.locator('[data-scene-go="4"]').click();
+    await expect(film.locator('.ma-sign h2')).toHaveText('River & Pine');
+    await film.locator('[data-scene-go="5"]').click();
+    await expect(film.locator('.ma-shop h2')).toHaveText('What shoppers will see');
+    await expect(film.locator('.ma-shop .mm-profile-name')).toContainText('River & Pine');
+    await expect(film.locator('.ma-shop li').first()).toContainText('Garden print');
+    await expect(film.locator('.ma-shop :is(a,button,form)')).toHaveCount(0);
+    await film.locator('[data-scene-go="6"]').click();
+    await expect(film.locator('.ma-create h2')).toHaveText('Let’s Create.');
+    await expect(film).toBeHidden({timeout:6500});
+    await expect(page.locator('.maker-showcase')).toBeVisible();
+    await expect(page).toHaveURL('/qa/onboarding-workspace');
+    await open('storefront');
+    await expect(page.locator('[data-private-shop] h1')).toHaveText('River & Pine');
+    await expect(page.locator('.maker-shop-products')).toContainText('Clay cup');
+    await expect(page.locator('[data-private-shop] form')).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
+test('motion-sensitive makers can move between stills without downloading video', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await page.emulateMedia({ reducedMotion:'reduce' });
+    await open('arrival');
+    const film = page.locator('[data-maker-arrival]');
+    await expect(film).toBeVisible();
+    await expect(film.locator('[data-arrival-play]')).toBeHidden();
+    await film.locator('[data-scene-go="4"]').click();
+    await expect(film.locator('.ma-sign')).toBeInViewport();
+    await expect(film.locator('video[src]')).toHaveCount(0);
+    await film.locator('[data-scene-go="6"]').click();
+    await expect(film.locator('.ma-create')).toBeVisible();
+    await film.getByRole('button', {name:'Replay', exact:true}).click();
+    await expect(film.locator('[data-scene]').first()).toHaveAttribute('aria-hidden','false');
+    await page.keyboard.press('Escape');
+    await expect(film).toBeHidden();
+    expect(errors).toEqual([]);
+});

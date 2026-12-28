@@ -76,7 +76,8 @@ if (guide) {
             for (const field of ['name', 'city', 'story']) {
                 review.querySelector('[data-guide-' + field + ']').textContent = application.elements.namedItem(field).value.trim();
             }
-            review.querySelector('[data-review-count]').textContent = application.querySelector('[data-selection-count]')?.textContent ?? '';
+            const selection = application.querySelector('[data-selection-count]');
+            review.querySelector('[data-review-count]').textContent = !selection ? '' : application.querySelector('[name="selected[]"]:checked') ? selection.textContent : 'Add products later';
             review.hidden = false;
         }
         if (focus) {
@@ -136,6 +137,10 @@ if (guide) {
             application.elements.namedItem('website').value = '';
             application.elements.namedItem('file').value = '';
             application.querySelector('[data-product-picker]')?.remove();
+            application.querySelector('[data-selection-count]')?.remove();
+            application.querySelector('[data-guide-csv]').hidden = true;
+            application.querySelector('[name=permission]').hidden = false;
+            panels.get('profile').querySelector('h1').textContent = 'Tell us about your work.';
             application.querySelector('[data-website-preview]')?.remove();
         }
         go(next === 'return' ? previous : next);
@@ -144,6 +149,7 @@ if (guide) {
         if (event.key === 'Escape' && step === 'fees') go(previous);
         if (step === 'profile' && event.key === 'Enter' && !event.isComposing && event.target.matches('input')) {
             event.preventDefault();
+            if (event.target.matches('[type=search], [type=checkbox]')) return;
             if (!quick || quick.hidden) {
                 if (profileValid()) go('review');
             } else if (profileValid()) {
@@ -160,14 +166,16 @@ if (guide) {
         application.elements.namedItem('website').addEventListener('input', () => {
             if (file.files.length) {
                 file.value = '';
-                application.querySelector('[name=permission]').textContent = 'Fill from my website';
+                application.querySelector('[name=permission]').hidden = false;
+                application.querySelector('[data-guide-csv]').hidden = true;
             }
         });
         file.addEventListener('change', () => {
             const url = application.elements.namedItem('website');
             url.setCustomValidity('');
             if (file.files.length) url.value = '';
-            application.querySelector('[name=permission]').textContent = file.files.length ? 'Preview products' : 'Fill from my website';
+            application.querySelector('[name=permission]').hidden = !!file.files.length;
+            application.querySelector('[data-guide-csv]').hidden = !file.files.length;
         });
         const picker = application.querySelector('[data-product-picker]');
         if (picker) {
@@ -175,21 +183,86 @@ if (guide) {
                 if (photo.complete && !photo.naturalWidth && photo.loading !== 'lazy') photo.hidden = true;
                 photo.addEventListener('error', () => {photo.hidden = true;});
             }
+            const search = picker.querySelector('[data-filter-products]');
+            const all = picker.querySelector('[data-select-visible]');
+            const tally = application.querySelector('[data-selection-count]');
+            const groups = [...picker.querySelectorAll('.guide-product')].map(card => ({
+                card, check: card.querySelector('[data-select-group]'),
+                rows: card.querySelector('.guide-option-rows'),
+                inputs: [...card.querySelectorAll('input[name="selected[]"]')],
+                label: card.querySelector('[data-option-label]'),
+                options: card.querySelector('[data-select-options]'),
+                words: [...card.querySelectorAll('strong, label span')].map(el => el.textContent.trim().toLowerCase()).join(' '),
+            }));
+            const visible = () => groups.filter(group => !group.card.hidden);
             const refresh = () => {
-                const count = picker.querySelectorAll('input:checked').length;
-                picker.querySelector('[data-selection-count]').textContent = count ? count + ' selected for private drafts' : 'Choose products later';
-                for (const button of picker.querySelectorAll('[data-select-group]')) {
-                    button.textContent = button.closest('details').querySelector('input:not(:checked)') ? 'Select all options' : 'Clear selection';
+                let products = 0, options = 0;
+                for (const group of groups) {
+                    const n = group.inputs.filter(item => item.checked).length;
+                    if (n) products++;
+                    options += n;
+                    const total = group.inputs.length;
+                    group.check.setAttribute('aria-pressed', n === total ? 'true' : n ? 'mixed' : 'false');
+                    group.label.textContent = n ? n + ' of ' + total + ' chosen' : total + (total === 1 ? ' option' : ' options');
+                    if (group.options) group.options.textContent = n === total ? 'Clear selection' : 'Select all options';
+                }
+                const count = products + (products === 1 ? ' product' : ' products') + ' · ' + options + (options === 1 ? ' option' : ' options');
+                tally.textContent = products ? count : '';
+                tally.hidden = !products;
+                const review = tally.parentElement.querySelector('[data-guide-go="review"]');
+                review.textContent = products ? 'Review my page' : 'Choose products later';
+                review.classList.toggle('guide-later', !products);
+                const end = picker.querySelector('.guide-grid-end');
+                if (end) {
+                    end.hidden = visible().length < 7 || !products;
+                    end.querySelector('[data-end-count]').textContent = count;
+                }
+                const shown = visible();
+                picker.querySelector('[data-match-count]').textContent = shown.length;
+                picker.querySelector('[data-no-products]').hidden = !!shown.length;
+                if (all) {
+                    all.disabled = !shown.length;
+                    const clear = shown.length && shown.every(group => group.inputs.every(item => item.checked));
+                    all.textContent = shown.length < groups.length ? (clear ? 'Clear shown' : 'Select shown') : (clear ? 'Clear all' : 'Select all');
                 }
             };
-            picker.addEventListener('change', refresh);
-            picker.addEventListener('click', event => {
-                const group = event.target.closest('[data-select-group]')?.closest('details');
-                if (!group) return;
-                const check = !!group.querySelector('input:not(:checked)');
-                for (const input of group.querySelectorAll('input')) input.checked = check;
+            const toggle = set => {
+                const inputs = set.flatMap(group => group.inputs);
+                const check = inputs.some(item => !item.checked);
+                for (const item of inputs) item.checked = check;
+                refresh();
+            };
+            search?.addEventListener('input', () => {
+                const words = search.value.trim().toLowerCase().split(/\s+/);
+                for (const group of groups) group.card.hidden = !words.every(word => group.words.includes(word));
                 refresh();
             });
+            all?.addEventListener('click', () => toggle(visible()));
+            // Blurring search can fire change between pointerdown and click in WebKit.
+            // Replacing the button text there cancels the maker's first tap.
+            picker.addEventListener('change', event => {
+                if (event.target.matches('input[name="selected[]"]')) refresh();
+            });
+            for (const group of groups) {
+                group.check.addEventListener('click', () => toggle([group]));
+                group.options?.addEventListener('click', () => toggle([group]));
+                const dialog = group.card.querySelector('dialog');
+                if (!dialog.showModal) continue;
+                const details = group.card.querySelector('details');
+                const summary = details.querySelector('summary');
+                const done = dialog.querySelector('[data-done-options]');
+                summary.setAttribute('aria-haspopup', 'dialog');
+                summary.addEventListener('click', event => {
+                    event.preventDefault();
+                    dialog.insertBefore(group.rows, done);
+                    dialog.showModal();
+                });
+                done.addEventListener('click', () => dialog.close());
+                dialog.addEventListener('close', () => {
+                    details.append(group.rows);
+                    summary.focus({preventScroll: true});
+                });
+            }
             refresh();
         }
         application.addEventListener('input', event => event.target.setCustomValidity?.(''));
