@@ -357,6 +357,16 @@ class ShopImportWebsite
         return $this->fetch($url, 'application/json', min(4000, $milliseconds));
     }
 
+    /** A single public blank form, requested explicitly. Never send query strings or cookies. */
+    public function blankApplication(string $url): string
+    {
+        if (self::url($url) !== $url || str_contains($url, '?') || str_contains($url, '#')) {
+            return '';
+        }
+
+        return $this->fetch($url, 'text/html, application/pdf', 6000);
+    }
+
     private function fetch(string $url, string $mime, int $milliseconds): string
     {
         if (! function_exists('curl_init') || app()->runningUnitTests()) {
@@ -378,7 +388,7 @@ class ShopImportWebsite
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_CONNECTTIMEOUT => 3,
             CURLOPT_TIMEOUT_MS => $milliseconds,
-            CURLOPT_USERAGENT => 'MarketsAndMakers/1.0 (owner requested product preview)',
+            CURLOPT_USERAGENT => 'MarketsAndMakers/1.0 (owner requested preview)',
             CURLOPT_HTTPHEADER => ["Accept: {$mime}", 'Accept-Encoding: identity'],
             CURLOPT_WRITEFUNCTION => static function ($handle, $chunk) use (&$body): int {
                 if (strlen($body) + strlen($chunk) > 1500000) {
@@ -390,7 +400,7 @@ class ShopImportWebsite
             },
         ]);
         $ok = curl_exec($curl) && curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200
-            && strtolower(trim(explode(';', (string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE))[0])) === $mime;
+            && in_array(strtolower(trim(explode(';', (string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE))[0])), explode(', ', $mime), true);
 
         return $ok ? $body : '';
     }

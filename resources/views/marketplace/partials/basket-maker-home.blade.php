@@ -8,10 +8,15 @@
     $queue = collect($home['secondary'])->reject(fn ($task) => $workspaceHome && $draft
         && ($task['kind'] === 'profile' || ($task['kind'] === 'import' && $next['kind'] !== 'first-product')));
     $showDates = $home['attending']->isNotEmpty() || $home['applied']->isNotEmpty();
+    $urgent = in_array($next['kind'], ['orders','packing','deadline','reply','review','application'],true);
 @endphp
-<header class="mb-maker-line mb-maker-title">
+@push('head')
+    @vite('resources/css/marketplace-dashboard.css')
+    @if($showWeek) @vite('resources/js/marketplace-dashboard.js') @endif
+@endpush
+<header @class(['mb-maker-line mb-maker-title', 'md-banner'=>$showWeek])>
     <div>
-        @unless($workspaceHome)<span class="mb-maker-label">Maker dashboard</span>@endunless
+        @if($showWeek)<span class="mb-maker-label">Dashboard</span>@elseif(!$workspaceHome)<span class="mb-maker-label">Maker dashboard</span>@endif
         <h1 id="mh-title">{{ $maker->name }}</h1>
     </div>
     @if($approved)
@@ -27,13 +32,17 @@
         <span class="mb-maker-private">In review</span>
     @endif
 </header>
-<div class="mb-maker-start">
+@if($showWeek)
+    @include('marketplace.partials.shop-activity')
+@endif
+<div @class(['mb-maker-start','md-review'=>$draft, 'md-tasks'=>$showWeek])>
     <section class="mb-maker-next" aria-labelledby="mb-next-title" data-maker-next="{{ $next['kind'] }}">
         <img src="/images/marketplace/welcome/{{ $draft ? 'maker' : 'market' }}.webp" alt="" fetchpriority="high" width="960" height="640">
         <div>
             @if($next['note'] && (!$draft || $next['note'] !== 'Page in review'))<span class="mb-maker-label">{{ $next['note'] }}</span>@endif
             <h2 id="mb-next-title">{{ $next['title'] }}</h2>
             @if($next['detail'])<p>{{ $next['detail'] }}</p>@endif
+            @if($draft)<p>Private until approved{{ ($home['progress']['First product'] ?? null) === 'Saved' ? ' · First product saved' : '' }}</p>@endif
             <a class="mb-maker-btn" href="{{ $next['url'] }}" tabindex="0">@if($next['button'] === 'Connect Shopify')@include('marketplace.partials.shopify-label', ['verb' => 'Connect'])@else{{ $next['button'] }}@endif</a>
         </div>
     </section>
@@ -71,7 +80,7 @@
                 @endforeach
             </div>
         </section>
-    @elseif($home['progress'])
+    @elseif($home['progress'] && !$draft)
         <section class="mb-maker-week mb-maker-progress" aria-label="Shop setup">
             @if($next['kind'] === 'setup')
                 <span class="mb-maker-summary">Shop setup</span>

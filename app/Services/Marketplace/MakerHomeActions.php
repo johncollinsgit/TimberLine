@@ -50,6 +50,10 @@ final class MakerHomeActions
                 $task['button'] ?? 'Review details', $task['url'], $event ? 'markets' : 'bag',
                 $task['note'] ?? ($event ? 'Your markets' : 'Up next'), $task['detail'] ?? null);
         }
+        if ($owner && $approved && ($due = app(ApplicationTracker::class)->upcoming($maker, $owner->id))) {
+            $actions[] = $this->action('application', $due['name'], 'Review application', $due['url'], 'markets',
+                'Apply by '.\Carbon\CarbonImmutable::parse($due['due'])->format('M j'));
+        }
         if ($resume) {
             $actions[] = $this->action('application', 'Finish your application', 'Continue application',
                 $resume['url'], 'markets', 'Your markets', $resume['label']);

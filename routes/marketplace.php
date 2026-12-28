@@ -69,6 +69,7 @@ if (config('marketplace.host')) {
             Route::post('/goodbye', [\App\Http\Controllers\Marketplace\SupportPhoneController::class, 'goodbye'])->name('goodbye');
         });
         require __DIR__.'/marketplace-alerts.php';
+        require __DIR__.'/marketplace-assistant.php';
         require __DIR__.'/marketplace-customer-favorites.php';
         require __DIR__.'/marketplace-organizers.php';
         require __DIR__.'/marketplace-discussion.php';
@@ -111,6 +112,7 @@ if (config('marketplace.host')) {
         Route::get('/maker/{makerId}/returns', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'maker'])->whereNumber('makerId')->name('returns.maker');
         Route::post('/maker/{makerId}/returns/{caseId}', [\App\Http\Controllers\Marketplace\MakerReturnController::class, 'review'])->whereNumber(['makerId', 'caseId'])->middleware('throttle:20,1')->name('returns.review');
         Route::get('/maker/{id}/stats', [\App\Http\Controllers\Marketplace\MakerStatsController::class, 'show'])->whereNumber('id')->name('maker.stats');
+        Route::get('/maker/{id}/activity', [\App\Http\Controllers\Marketplace\MakerStatsController::class, 'dashboard'])->whereNumber('id')->middleware('throttle:60,1,mm-shop-activity')->name('maker.activity');
         Route::post('/local-ads/{campaign}/visit', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'visit'])->whereNumber('campaign')->middleware('throttle:40,1,mm-local-ad-click')->name('advertising.visit');
         Route::post('/local-ads/{campaign}/measure', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'measure'])->whereNumber('campaign')->middleware('throttle:40,1,mm-local-ad')->name('advertising.measure');
         Route::post('/maker/{id}/advertising/{campaign}/decision', [\App\Http\Controllers\Marketplace\LocalAdController::class, 'decide'])->whereNumber(['id', 'campaign'])->name('advertising.decide');

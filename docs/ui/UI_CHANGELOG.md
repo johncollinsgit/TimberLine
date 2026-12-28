@@ -1,3 +1,11 @@
+## Markets & Makers · Maker Dashboard and applications · December 28, 2026
+
+Shops in review get one setup action. Approved makers can compare views, net sales, pickups and shipments by date and open a day’s orders. My applications keeps a private draft for an external market, highlights changes and lets the owner attach a receipt. The save indicator waits for server confirmation. See the [maker workflow](../markets-and-makers/maker-dashboard-applications.md).
+
+## Markets & Makers · Maker Plus pricing · December 28, 2026
+
+The new Maker Plus offer is $8 per shop per month plus applicable tax with no trial. It includes the application assistant when enabled. The shop workspace keeps the original price for open checkouts and subscribers, shows the payer each verified payment and links to My applications for current and previous access.
+
 ## Markets & Makers · Nightfall and signup sources · December 28, 2026
 
 Night Watch opens with the amount kept after direct costs and two linked plots. Tap the online count for live activity. **Signups** compares optional answers with tagged arrivals by role and date. New members can answer in one tap or skip after verification. Setup, shopping and existing accounts continue uninterrupted.

@@ -5,11 +5,18 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
 use App\Models\Marketplace\MakerVideoTag;
+use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\OrderLine;
 use Carbon\CarbonImmutable;
 
 class MakerStats
 {
+    private const TOTALS = [
+        'orders' => 0, 'units' => 0, 'refunded_units' => 0,
+        'gross_cents' => 0, 'discount_cents' => 0, 'refund_cents' => 0, 'net_cents' => 0,
+        'video_orders' => 0, 'video_sales_cents' => 0,
+    ];
+
     public function report(Maker $maker, int $days, CarbonImmutable $asOf): array
     {
         $sales = $this->sales($maker, $days, $asOf, compare: true);
@@ -40,68 +47,17 @@ class MakerStats
             ];
         }
 
-        $totals = [
-            'orders' => 0, 'units' => 0, 'refunded_units' => 0,
-            'gross_cents' => 0, 'discount_cents' => 0, 'refund_cents' => 0, 'net_cents' => 0,
-            'video_orders' => 0, 'video_sales_cents' => 0,
-        ];
-        $periods = ['current' => $totals, 'previous' => $totals];
-        $lines = OrderLine::query()->join('marketplace_orders as orders', 'orders.id', '=', 'marketplace_order_lines.order_id')
-            ->where('marketplace_order_lines.maker_id', $maker->id)->where('orders.status', 'paid')
-            ->where('orders.test_mode', false)->where('orders.review_required', false)
-            ->whereBetween('orders.created_at', [$previousStart->utc(), $asOf->utc()])
-            ->select('order_id', 'quantity', 'refunded_quantity', 'unit_price_cents', 'marketplace_order_lines.discount_cents', 'video_tag_id', 'orders.created_at as ordered_at')
-            ->orderBy('order_id')->cursor();
-        $lastOrder = $lastVideoOrder = null;
-        foreach ($lines as $line) {
-            $date = CarbonImmutable::parse($line->ordered_at, 'UTC')->setTimezone($asOf->timezone)->startOfDay();
+        $periods = ['current' => self::TOTALS, 'previous' => self::TOTALS];
+        foreach ($this->transactions($maker, $previousStart, $asOf) as $sale) {
+            $date = $sale['date'];
             $period = $date < $start ? 'previous' : 'current';
-            $gross = $line->unit_price_cents * $line->quantity;
-            $net = $line->netMerchandiseCents();
-            $periods[$period]['orders'] += (int) ($lastOrder !== $line->order_id);
-            $lastOrder = $line->order_id;
-            $periods[$period]['units'] += $line->quantity;
-            $periods[$period]['refunded_units'] += $line->refunded_quantity;
-            $periods[$period]['gross_cents'] += $gross;
-            $periods[$period]['discount_cents'] += $line->discount_cents;
-            $periods[$period]['refund_cents'] += $gross - $line->discount_cents - $net;
-            $periods[$period]['net_cents'] += $net;
-            if ($line->video_tag_id && $line->quantity > $line->refunded_quantity) {
-                $periods[$period]['video_orders'] += (int) ($lastVideoOrder !== $line->order_id);
-                $periods[$period]['video_sales_cents'] += $net;
-                $lastVideoOrder = $line->order_id;
+            foreach ($sale['totals'] as $key => $amount) {
+                $periods[$period][$key] += $amount;
             }
             if ($compare && $period === 'current') {
                 $offset = (int) $start->diffInDays($date);
                 $bucket = $start->addDays($offset - $offset % $bucketDays);
-                $trend[$bucket->toDateString()]['net_cents'] += $net;
-            }
-        }
-
-        $sales = \App\Models\Marketplace\Operation::where('kind', MarketplaceHostedShopify::FEE)->where('subject_id', $maker->id)
-            ->whereIn('status', ['receivable', 'reversed'])->whereBetween('created_at', [$previousStart->utc(), $asOf->utc()])
-            ->select('result', 'created_at')->cursor();
-        foreach ($sales as $sale) {
-            $receipt = $sale->result;
-            if ($receipt['test'] || ! isset($receipt['original_units'])) {
-                continue;
-            }
-            $date = $sale->created_at->toImmutable()->setTimezone($asOf->timezone)->startOfDay();
-            $period = $date < $start ? 'previous' : 'current';
-            $periods[$period]['orders']++;
-            $periods[$period]['units'] += $receipt['original_units'];
-            $periods[$period]['refunded_units'] += $receipt['original_units'] - $receipt['units'];
-            $periods[$period]['gross_cents'] += $receipt['gross_merchandise_cents'];
-            $periods[$period]['discount_cents'] += $receipt['gross_merchandise_cents'] - $receipt['original_merchandise_cents'];
-            $periods[$period]['refund_cents'] += $receipt['original_merchandise_cents'] - $receipt['merchandise_cents'];
-            $periods[$period]['net_cents'] += $receipt['merchandise_cents'];
-            if (($receipt['video_tag_id'] ?? null) && $receipt['units'] > 0) {
-                $periods[$period]['video_orders']++;
-                $periods[$period]['video_sales_cents'] += $receipt['merchandise_cents'];
-            }
-            if ($compare && $period === 'current') {
-                $offset = (int) $start->diffInDays($date);
-                $trend[$start->addDays($offset - $offset % $bucketDays)->toDateString()]['net_cents'] += $receipt['merchandise_cents'];
+                $trend[$bucket->toDateString()]['net_cents'] += $sale['totals']['net_cents'];
             }
         }
 
@@ -110,5 +66,74 @@ class MakerStats
         }
 
         return [...$periods, 'from' => $start, 'as_of' => $asOf, 'previous_from' => $previousStart, 'trend' => $trend];
+    }
+
+    /** One transaction per maker and order. Both reports attribute refunds to the sale day. */
+    public function transactions(Maker $maker, CarbonImmutable $from, CarbonImmutable $asOf): \Generator
+    {
+        $lines = OrderLine::query()->join('marketplace_orders as orders', 'orders.id', '=', 'marketplace_order_lines.order_id')
+            ->where('marketplace_order_lines.maker_id', $maker->id)->where('orders.status', 'paid')
+            ->where('orders.test_mode', false)->where('orders.review_required', false)
+            ->whereBetween('orders.created_at', [$from->utc(), $asOf->utc()])
+            ->select('marketplace_order_lines.id', 'order_id', 'orders.number', 'listing_id', 'marketplace_order_lines.title', 'quantity', 'refunded_quantity',
+                'unit_price_cents', 'marketplace_order_lines.discount_cents', 'video_tag_id', 'orders.created_at as ordered_at')
+            ->orderByDesc('order_id')->orderBy('marketplace_order_lines.id')->cursor();
+        $transaction = null;
+        foreach ($lines as $line) {
+            if (($transaction['id'] ?? null) !== $line->order_id) {
+                if ($transaction !== null) {
+                    yield $transaction;
+                }
+                $transaction = [
+                    'id' => $line->order_id, 'line_id' => $line->id, 'label' => $line->number,
+                    'date' => CarbonImmutable::parse($line->ordered_at, 'UTC')->setTimezone($asOf->timezone)->startOfDay(),
+                    'totals' => self::TOTALS,
+                ];
+                $transaction['totals']['orders'] = 1;
+            }
+            $gross = $line->unit_price_cents * $line->quantity;
+            $net = $line->netMerchandiseCents();
+            if ($line->quantity > $line->refunded_quantity) {
+                $transaction['items'][] = ['id' => $line->listing_id, 'title' => $line->title, 'units' => $line->quantity - $line->refunded_quantity, 'net' => $net];
+            }
+            $transaction['totals']['units'] += $line->quantity;
+            $transaction['totals']['refunded_units'] += $line->refunded_quantity;
+            $transaction['totals']['gross_cents'] += $gross;
+            $transaction['totals']['discount_cents'] += $line->discount_cents;
+            $transaction['totals']['refund_cents'] += $gross - $line->discount_cents - $net;
+            $transaction['totals']['net_cents'] += $net;
+            if ($line->video_tag_id && $line->quantity > $line->refunded_quantity) {
+                $transaction['totals']['video_orders'] = 1;
+                $transaction['totals']['video_sales_cents'] += $net;
+            }
+        }
+        if ($transaction !== null) {
+            yield $transaction;
+        }
+
+        $sales = Operation::where('kind', MarketplaceHostedShopify::FEE)->where('subject_id', $maker->id)
+            ->whereIn('status', ['receivable', 'reversed'])->whereBetween('created_at', [$from->utc(), $asOf->utc()])
+            ->select('result', 'created_at')->orderByDesc('id')->cursor();
+        foreach ($sales as $sale) {
+            $receipt = $sale->result;
+            if ($receipt['test'] || ! isset($receipt['original_units'])) {
+                continue;
+            }
+            $video = ($receipt['video_tag_id'] ?? null) && $receipt['units'] > 0;
+            yield [
+                'id' => null, 'line_id' => null, 'label' => 'Shopify '.($receipt['number'] ?? 'order'),
+                'date' => $sale->created_at->toImmutable()->setTimezone($asOf->timezone)->startOfDay(),
+                'fulfillment' => $receipt['fulfillment'] ?? null,
+                'totals' => [
+                    'orders' => 1, 'units' => $receipt['original_units'],
+                    'refunded_units' => $receipt['original_units'] - $receipt['units'],
+                    'gross_cents' => $receipt['gross_merchandise_cents'],
+                    'discount_cents' => $receipt['gross_merchandise_cents'] - $receipt['original_merchandise_cents'],
+                    'refund_cents' => $receipt['original_merchandise_cents'] - $receipt['merchandise_cents'],
+                    'net_cents' => $receipt['merchandise_cents'],
+                    'video_orders' => (int) $video, 'video_sales_cents' => $video ? $receipt['merchandise_cents'] : 0,
+                ],
+            ];
+        }
     }
 }

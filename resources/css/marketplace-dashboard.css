@@ -1,0 +1,511 @@
+/* A shop's working overview. Container queries follow the space left by the sidebar. */
+html[data-basket-preview] .mh-main .md-banner {
+    margin: 0 0 10px;
+    padding: 15px 18px;
+    min-height: 88px;
+    border-radius: 16px;
+    background:
+        linear-gradient(90deg, #faf8f1 0%, #faf8f1e0 24%, #faf8f12a 74%),
+        linear-gradient(0deg, #faf8f1 0%, transparent 45%),
+        url(/images/marketplace/welcome/blue-ridge.webp) center 52% / cover;
+}
+html[data-basket-preview] .mh-main .md-banner h1 {
+    font-size: clamp(26px, 3.3vw, 39px);
+    letter-spacing: -0.035em;
+}
+.mh-main .md-banner .mb-maker-btn.outline {
+    background: #fffefb;
+}
+.mh-main .md-analytics {
+    --ink: #193b2c;
+    --soft: #526359;
+    --paper: #fffefa;
+    --line: #e3e0d4;
+    --green: #e8f1e7;
+    color: var(--ink);
+    font-size: 14px;
+    container-type: inline-size;
+    min-width: 0;
+    margin: 0 auto 15px;
+}
+.mh-main .md-analytics :is(button, input, a, small, div, section, span) {
+    min-width: 0;
+    box-sizing: border-box;
+}
+.mh-main .md-analytics [hidden],
+.mh-main .md-analytics[hidden],
+.mh-main .md-tasks[hidden] {
+    display: none !important;
+}
+.mh-main .md-analytics button,
+.mh-main .md-analytics input {
+    font: inherit;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    min-height: 44px;
+    cursor: pointer;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 13px;
+    line-height: 1.3;
+    letter-spacing: normal;
+    font-weight: 550;
+    text-transform: none;
+}
+.mh-main .md-analytics :is(button, a):hover {
+    border-color: #8cac97;
+    color: #135b3e;
+}
+.mh-main .md-analytics :is(button, a, svg, input):focus-visible {
+    outline: 3px solid #b4552d;
+    outline-offset: 2px;
+}
+.mh-main .md-analytics button[aria-pressed='true'] {
+    background: var(--green);
+    border-color: #aec5b1;
+}
+.mh-main .md-analytics h2 {
+    font-family: var(--mb-serif, Georgia, serif);
+    font-size: clamp(21px, 3cqw, 29px);
+    font-weight: 500;
+    color: var(--ink);
+    letter-spacing: -0.025em;
+    margin: 0;
+}
+.md-line,
+.md-controls,
+.md-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.md-line,
+.md-row {
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+.md-options {
+    margin-bottom: 12px;
+}
+.md-cards,
+.md-panels {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.mh-main .md-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-bottom: 12px;
+}
+.mh-main .md-analytics .md-panel,
+.mh-main .md-analytics .md-cards button {
+    padding: 14px 16px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    box-shadow: 0 2px 3px #192c1c06;
+}
+.mh-main .md-analytics .md-cards button {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 7px;
+    text-align: left;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+    container-type: inline-size;
+}
+.mh-main .md-analytics .md-cards button[aria-pressed='true'] {
+    border-color: var(--color);
+    box-shadow: inset 0 0 0 0.5px var(--color);
+    background: linear-gradient(120deg, color-mix(in srgb, var(--color) 6%, white), var(--paper));
+}
+.md-cards button > span {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--soft);
+    font-size: 14px;
+}
+.md-cards button[aria-pressed='true'] > span {
+    color: var(--color);
+}
+.md-cards button[aria-pressed='true'] > span:after {
+    content: '';
+    width: 9px;
+    height: 5px;
+    transform: rotate(-45deg);
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    margin-left: auto;
+    margin-top: -3px;
+}
+.md-cards .mh-icon {
+    color: var(--color);
+    width: 17px;
+    height: 17px;
+}
+.mh-main .md-analytics small {
+    display: block;
+    color: var(--soft);
+    font-size: 13px;
+    line-height: 1.4;
+}
+.mh-main .md-cards button strong {
+    grid-column: 1/-1;
+    font-size: clamp(21px, 16cqw, 32px);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1.16;
+    color: #1b3528;
+    overflow-wrap: anywhere;
+}
+.mh-main .md-cards button strong.md-long {
+    font-size: clamp(16px, 12cqw, 27px);
+}
+.mh-main .md-cards button small:not(:empty) {
+    font-size: 12px;
+    background: var(--green);
+    padding: 2px 6px;
+    border-radius: 6px;
+    max-width: 100%;
+    color: #265941;
+}
+.mh-main .md-cards button small.md-fall {
+    color: #873f1d;
+    background: #faede3;
+}
+.md-spark {
+    height: 26px;
+    width: 100%;
+    max-width: 104px;
+    justify-self: end;
+    color: var(--color);
+}
+.mh-main .md-analytics .md-panel {
+    padding: 15px 18px;
+    overflow-wrap: anywhere;
+}
+.md-analytics .md-panel > .md-line > strong,
+.md-analytics [data-title] {
+    font-size: 16px;
+    font-weight: 650;
+}
+.md-switch {
+    border-radius: 12px;
+    gap: 0;
+    padding: 2px;
+    background: #f2f1ea;
+}
+.mh-main .md-analytics .md-switch button {
+    background: transparent;
+    border: 0;
+    padding: 6px 11px;
+    font-size: 13px;
+    min-height: 40px;
+}
+.mh-main .md-analytics .md-switch button[aria-pressed='true'] {
+    background: white;
+    box-shadow: 0 1px 4px #20261720;
+    border-radius: 10px;
+}
+.md-chart {
+    position: relative;
+    margin: 8px 0;
+}
+.md-chart svg {
+    display: block;
+    width: 100%;
+    height: clamp(194px, 24cqw, 270px);
+    touch-action: pan-y;
+    cursor: crosshair;
+    overflow: visible;
+    max-width: none;
+}
+.md-chart text {
+    fill: #52645a;
+    font: 12px system-ui;
+}
+.md-tip,
+.md-empty {
+    pointer-events: none;
+    position: absolute;
+    background: #fffefaf5;
+    color: #244934;
+    line-height: 1.55;
+    font-size: 13px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    box-shadow: 0 3px 14px #1a40251c;
+    top: 6px;
+    max-width: 100%;
+}
+.md-tip {
+    z-index: 1;
+}
+.md-tip span {
+    display: block;
+}
+.md-empty {
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: none;
+    min-width: 60%;
+    text-align: center;
+}
+.md-foot {
+    border-top: 1px solid var(--line);
+    padding-top: 5px;
+}
+.md-foot [data-legend] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 15px;
+}
+.md-foot span {
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    color: var(--soft);
+    gap: 6px;
+}
+.md-foot span:before {
+    content: '';
+    width: 18px;
+    border-top: 2px solid var(--color);
+}
+.md-foot span + span:before {
+    border-top-style: dashed;
+}
+.mh-main .md-analytics .md-foot button {
+    background: var(--green);
+    border-color: transparent;
+}
+.md-panels {
+    margin-top: 12px;
+}
+.md-analytics a {
+    color: var(--ink);
+    font-weight: 550;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+}
+.md-analytics a:hover {
+    text-decoration: underline;
+}
+.md-analytics .md-row {
+    min-height: 48px;
+    border-top: 1px solid var(--line);
+    width: 100%;
+    font-size: 14px;
+    gap: 8px;
+}
+.md-row span {
+    flex: 1;
+}
+.md-analytics .md-extra {
+    padding: 4px 6px;
+    font-size: 14px;
+}
+.mh-main .md-analytics .mb-maker-next img,
+.md-priority img,
+.md-analytics .mb-maker-next .mb-maker-label {
+    display: none;
+}
+.mh-main .md-analytics .mb-maker-next > div,
+.mh-main .md-priority > div {
+    width: 100%;
+    padding: 8px 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+}
+html[data-basket-preview] .mh-main .md-analytics .mb-maker-next h2,
+html[data-basket-preview] .mh-main .md-priority h2 {
+    font-family: inherit;
+    font-weight: 650;
+    line-height: 1.35;
+    font-size: 16px;
+    letter-spacing: 0;
+    margin: 0;
+    flex: 1;
+    min-width: 100px;
+}
+html[data-basket-preview] .md-analytics .mb-maker-next p,
+html[data-basket-preview] .md-priority p {
+    font-size: 14px;
+    line-height: 1.4;
+    margin: 0;
+}
+.mh-main .md-analytics .mb-maker-next .mb-maker-btn,
+.mh-main .md-priority .mb-maker-btn {
+    margin: 0;
+    font-size: 14px;
+    min-height: 44px;
+    flex: none;
+    padding: 8px 14px;
+}
+.mh-main .md-next .mb-maker-queue a {
+    padding: 9px 0;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+}
+.mh-main .md-priority {
+    background: #e7efe5;
+    border-radius: 14px;
+    margin: 0 0 14px;
+    padding: 2px 15px;
+    isolation: auto;
+}
+.mh-main .md-priority .mb-maker-label {
+    font-size: 14px;
+    margin: 0;
+}
+.md-analytics dialog {
+    color: var(--ink);
+    width: min(480px, calc(100% - 24px));
+    max-width: 100%;
+    max-height: 86dvh;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--paper);
+    padding: 16px;
+    margin: auto;
+    box-shadow: 0 12px 70px #07281824;
+}
+.md-analytics dialog::backdrop {
+    background: #0e281952;
+    backdrop-filter: blur(4px);
+}
+.md-analytics [data-body],
+.md-analytics form,
+.md-analytics label,
+.md-analytics details[open] {
+    display: grid;
+    gap: 8px;
+    margin-top: 12px;
+}
+.md-analytics summary {
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+}
+.md-analytics .md-presets {
+    display: flex;
+    gap: 6px;
+}
+.mh-main .md-analytics .md-presets button {
+    flex: 1;
+    padding: 6px;
+}
+.mh-main .md-analytics form button {
+    background: var(--ink);
+    color: white;
+}
+.mh-main .md-analytics form input {
+    font-size: 16px;
+    width: 100%;
+}
+.mh-main .md-review .mb-maker-next > div {
+    padding: 14px;
+    width: 80%;
+}
+html[data-basket-preview] .mh-main .md-review .mb-maker-next h2 {
+    font-size: clamp(21px, 2.3vw, 31px);
+}
+.mh-main .md-review .mb-maker-next .mb-maker-btn {
+    margin-top: 10px;
+}
+@container (max-width:760px) {
+    .mh-main .md-cards {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .md-panels {
+        grid-template-columns: 1fr;
+    }
+    .mh-main .md-analytics .md-cards button {
+        padding: 11px;
+    }
+    .mh-main .md-cards {
+        gap: 8px;
+    }
+}
+@container (max-width:500px) {
+    .mh-main .md-analytics .md-panel {
+        padding: 11px 12px;
+    }
+    .md-options > .md-controls,
+    .md-foot button {
+        width: 100%;
+    }
+    .md-options button:first-child {
+        flex: 1;
+    }
+    .md-cards button > span {
+        font-size: 13px;
+        gap: 4px;
+    }
+    .md-line div:has(> [data-title]) {
+        flex: 1;
+        min-width: 100px;
+    }
+    .md-analytics .md-line small {
+        font-size: 12px;
+    }
+    .md-foot [data-legend] {
+        margin-block: 6px;
+    }
+    .md-extra {
+        gap: 4px;
+    }
+}
+@media (max-width: 680px) {
+    html[data-basket-preview] .mh-main .md-banner {
+        background-position: 50%;
+        padding: 10px 0;
+        background-image:
+            linear-gradient(90deg, #faf8f1e6, #faf8f16b), url(/images/marketplace/welcome/blue-ridge.webp);
+        background-size: cover;
+    }
+    .mh-main .md-priority .mb-maker-label {
+        flex-basis: 100%;
+    }
+    .mh-main .md-priority .mb-maker-btn {
+        padding-inline: 10px;
+    }
+    .md-priority > div p {
+        order: 3;
+        flex-basis: 100%;
+    }
+}
+
+@media (max-width: 680px) {
+    html[data-basket-preview]
+        body.mm-console:has(.md-banner, .md-review)
+        .mh-head
+        .mh-member-bar
+        a.mh-switch
+        span
+        strong {
+        display: none;
+    }
+    html[data-basket-preview]
+        body.mm-console:has(.md-banner, .md-review)
+        .mh-head
+        .mh-member-bar
+        a.mh-switch {
+        display: flex;
+        align-items: center;
+        min-height: 44px;
+    }
+}

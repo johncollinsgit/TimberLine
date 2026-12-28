@@ -11,7 +11,16 @@
     <div>
         <h3>Maker Plus</h3>
         <p>{{ '$'.number_format($policy['plus_cents'] / 100, $policy['plus_cents'] % 100 ? 2 : 0) }} per shop per month, plus applicable tax</p>
-        <p>Optional for approved shops. Cancel anytime.</p>
+        @if(config('marketplace.applications', false))
+            <p>Find markets, get deadline alerts and track applications privately.
+                @if(app(\App\Services\Marketplace\ApplicationQuestionMapper::class)->enabled())
+                    Draft answers with the AI application assistant.
+                @else
+                    Reuse answers on links and PDFs.
+                @endif
+            </p>
+        @endif
+        <p>Optional for approved shops. No trial. Cancel anytime.</p>
     </div>
     <a class="button secondary" href="{{ route('marketplace.public.plus.entry') }}">Explore Maker Plus</a>
 </aside>

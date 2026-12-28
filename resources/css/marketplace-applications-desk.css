@@ -1,0 +1,331 @@
+.ap-desk {
+    --line: #dfdfd1;
+    --ink: #1a422f;
+    --wash: #f0f4eb;
+    max-width: 1000px;
+    margin: auto;
+    padding: 16px clamp(12px, 3vw, 36px) 110px;
+    overflow-wrap: anywhere;
+    color: #223326;
+    line-height: 1.45;
+}
+.ap-desk * {
+    box-sizing: border-box;
+    min-width: 0;
+}
+.ap-desk [hidden] {
+    display: none !important;
+}
+.ap-desk :where(h1, h2, p) {
+    margin: 0;
+}
+.ap-desk h1 {
+    color: var(--ink);
+    font-size: clamp(26px, 4vw, 42px);
+    letter-spacing: -0.03em;
+    line-height: 1.14;
+    text-wrap: balance;
+    margin: 0 0 6px;
+}
+.ap-desk h2 {
+    font-size: 21px;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+    margin: 0;
+}
+.ap-desk :is(p, small) {
+    display: block;
+    color: #526358;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.ap-desk .ap-warn {
+    color: #8b411c;
+    background: #fff3e7;
+    border-radius: 10px;
+    padding: 9px 12px;
+}
+.ap-desk .ap-nav,
+.ap-line,
+.ap-actions,
+.ap-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ap-desk .ap-nav {
+    margin-bottom: 12px;
+    font-size: 14px;
+}
+.ap-nav a,
+.ap-desk a.ap-resume,
+.ap-desk a.ap-download {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    font-weight: 650;
+    text-underline-offset: 4px;
+    color: var(--ink);
+}
+.ap-banner {
+    border-radius: 20px;
+    background:
+        linear-gradient(100deg, #f2f3e8 15%, #f2f3e8ed 53%, #f2f3e828),
+        url(/images/marketplace/welcome/market.webp) right 48% / cover;
+    padding: clamp(18px, 4vw, 35px);
+    margin-bottom: 14px;
+}
+.ap-banner span {
+    font-size: 14px;
+    color: var(--ink);
+    font-weight: 600;
+}
+.ap-layout,
+.ap-stack,
+.ap-desk form,
+.ap-panel:not(details, .ap-row),
+.ap-desk .ap-field {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+}
+.ap-panel {
+    border: 1px solid var(--line);
+    background: #fffefa;
+    border-radius: 18px;
+    display: block;
+    padding: 16px;
+    color: var(--ink);
+}
+.ap-desk > .ap-panel {
+    margin: 12px 0;
+}
+.ap-stack details.ap-panel,
+.ap-start {
+    padding-block: 5px;
+}
+.ap-desk summary {
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    gap: 10px;
+    font-weight: 650;
+    cursor: pointer;
+    list-style: none;
+    justify-content: space-between;
+}
+.ap-desk summary::-webkit-details-marker {
+    display: none;
+}
+.ap-desk summary:after {
+    content: '';
+    width: 9px;
+    height: 9px;
+    flex-shrink: 0;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin-right: 6px;
+}
+.ap-desk details[open] > summary:after {
+    transform: rotate(225deg);
+}
+.ap-desk summary + form {
+    margin: 6px 0 12px;
+}
+.ap-desk .ap-primary,
+.ap-desk button,
+.ap-actions a {
+    border: 1px solid #b9c7b8;
+    border-radius: 24px;
+    background: white;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 9px 16px;
+    text-align: center;
+    text-decoration: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    cursor: pointer;
+}
+.ap-desk .ap-primary {
+    color: white;
+    background: var(--ink);
+    border-color: var(--ink);
+}
+.ap-desk :is(button, .ap-primary, .ap-actions a, .ap-row):hover {
+    box-shadow: 0 2px 8px #2243321a;
+    border-color: var(--ink);
+}
+.ap-desk .ap-actions {
+    display: flex;
+    justify-content: start;
+}
+.ap-desk .ap-row {
+    text-decoration: none;
+    display: flex;
+}
+.ap-row strong {
+    font-size: 17px;
+}
+.ap-tag {
+    border-radius: 30px;
+    background: var(--wash);
+    padding: 5px 12px;
+    font-size: 13px;
+    font-weight: 650;
+}
+.ap-desk label {
+    display: grid;
+    gap: 5px;
+    font-weight: 600;
+    font-size: 14px;
+}
+.ap-desk :is(input:not([type='hidden'], [type='checkbox']), textarea, select) {
+    font: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    color: #24382d;
+    background: white;
+    border: 1px solid #bec9bb;
+    border-radius: 11px;
+    width: 100%;
+    max-width: 100%;
+    padding: 10px;
+    min-height: 45px;
+    resize: vertical;
+}
+.ap-desk .ap-check {
+    display: flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+}
+.ap-check input {
+    margin: 0;
+    width: 19px;
+    height: 19px;
+    flex-shrink: 0;
+    accent-color: var(--ink);
+}
+.ap-check small {
+    font-weight: 400;
+}
+.ap-desk .ap-file input::file-selector-button {
+    background: var(--wash);
+    border: 0;
+    border-radius: 20px;
+    color: var(--ink);
+    padding: 7px 12px;
+    cursor: pointer;
+}
+.ap-field,
+.ap-fold {
+    border-top: 1px solid var(--line);
+    padding-top: 6px;
+    scroll-margin-top: 115px;
+}
+.ap-desk .ap-field {
+    gap: 3px;
+}
+.ap-field .ap-line label {
+    flex: 1;
+    min-width: 90px;
+}
+.ap-desk [data-copy] {
+    background: var(--wash);
+    border: 0;
+    padding: 6px 14px;
+    font-size: 13px;
+}
+.ap-pair {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.ap-calendar {
+    overflow: auto;
+    max-height: 190px;
+    overscroll-behavior: contain;
+}
+.ap-calendar label {
+    padding: 7px 0;
+    border-bottom: 1px solid var(--line);
+}
+.ap-next {
+    order: -1;
+}
+.ap-desk .ap-nav a,
+.ap-desk .ap-applied,
+.ap-desk a.ap-warn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 5px;
+    font-weight: 650;
+}
+.ap-desk a.ap-applied {
+    display: none;
+}
+.ap-desk .ap-warn[data-condition] {
+    margin-bottom: 6px;
+}
+#ap-submission {
+    scroll-margin-top: 96px;
+}
+@media (max-width: 779px) {
+    .ap-desk .ap-next {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 0 6px;
+        padding: 12px 16px 4px;
+    }
+    .ap-desk .ap-next :is(.ap-primary, details, p) {
+        width: 100%;
+    }
+    .ap-desk a.ap-applied {
+        display: inline-flex;
+    }
+    .ap-desk .ap-next a {
+        font-size: 14px;
+    }
+}
+@media (min-width: 780px) {
+    .ap-layout {
+        grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+        gap: 18px;
+    }
+    .ap-panel {
+        padding: 20px;
+    }
+    .ap-start form {
+        grid-template-columns: 1fr 1fr;
+    }
+    .ap-start form > :not(:nth-child(3), :nth-child(4)) {
+        grid-column: 1/-1;
+    }
+}
+@media (max-width: 779px) {
+    .ap-stack {
+        display: contents;
+    }
+    .ap-banner {
+        background-image:
+            linear-gradient(100deg, #f2f3e8 10%, #f2f3e8de 65%, #f2f3e872),
+            url(/images/marketplace/welcome/market.webp);
+    }
+}
+@media (max-width: 360px) {
+    .ap-pair {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

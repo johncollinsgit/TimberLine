@@ -307,7 +307,7 @@ test('existing access expires on schedule without renewal or an automatic charge
 test('old self-serve URLs cannot create Plus access for any shop', function () {
     $start = $this->marketHost.'/maker/'.$this->shop->id.'/plus/start';
     $data = ['days' => 30, 'price' => 500];
-    $this->withSession($this->sessionId)->get($this->workspace)->assertOk()->assertSee('$5')
+    $this->withSession($this->sessionId)->get($this->workspace)->assertOk()->assertSee('$8')
         ->assertSee('plus applicable tax')->assertSee('Plus signup is paused')->assertDontSee($start)
         ->assertDontSee('days free')->assertDontSee('id="opportunities"', false);
     $this->post($start, $data)->assertNotFound();

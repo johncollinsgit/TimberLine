@@ -39,7 +39,7 @@ final class PilotPolicy
             'monday_cents' => ['Market Monday spot', 5000, 1, 10000000],
             'week_cents' => ['Market week', 7500, 1, 10000000],
             'sponsor_cents' => ['Monthly sponsor', 20000, 1, 10000000],
-            'plus_cents' => ['Maker Plus per shop per month', 500, 1, 1000000],
+            'plus_cents' => ['Maker Plus per shop per month', MakerPlusOffer::APPLICATIONS_CENTS, 1, 1000000],
         ],
         'Supplier & operating costs' => [
             'margin_bps' => ['Minimum wholesale margin before costs', 2000, 0, 9999],

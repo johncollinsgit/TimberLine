@@ -1,8 +1,33 @@
 # Maker Plus billing
 
-Paid enrollment ships **off**. An approved owner can subscribe directly for **$5 USD per shop per month plus applicable tax**. The first month starts on payment, with no free period. Each shop can have one active subscription. Keep existing access grants until their recorded end date. They never convert to paid access automatically. The owner sees the full amount before confirming payment in [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create). Only that owner, while authorized, can open the [Stripe billing portal](https://docs.stripe.com/customer-management/integrate-customer-portal) to change payment details or stop renewal at period end.
+Paid enrollment ships **off**. An approved owner can subscribe directly for **$8 USD per shop per month plus applicable tax**. The first month starts on payment, with no free period. Each shop can have one active subscription. Keep existing access grants until their recorded end date. They never convert to paid access automatically. The owner sees the full amount before confirming payment in [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create). Only that owner, while authorized, can open the [Stripe billing portal](https://docs.stripe.com/customer-management/integrate-customer-portal) to change payment details or stop renewal at period end.
 
-### What makers say
+One subscription includes market research, fees, deadlines, alerts, private tracking, booth tools and the AI application assistant. Keep the public calendar, saved answers and hosted applications free under the usual approval rules.
+
+## Before changing the offer
+
+1. Inventory both the app and the dedicated Stripe account with read-only access. Group `maker_plus_subscriptions` by account, mode, price and status. Check open and pending Checkout attempts, active and past-due subscriptions, cancellations at period end, unresolved reviews and remaining paid or promised periods. Match the original session, subscription, customer and latest paid invoice for each shop. Resolve duplicates or missing evidence before opening enrollment. Keep personal identifiers out of reports.
+2. Keep original Price IDs available for pending payments. The original `monthly-v1` offer is $5. Its frozen request predates offer metadata. The new `monthly-v2` offer is $8. Both use one licensed unit, monthly, in USD plus applicable tax. Each new request carries the accepted version on Checkout and the subscription. An outdated form requires a fresh review. Never repoint an existing subscription at the new Price.
+3. Honor the original price on renewals, old receipts and pending attempts. Explain any future price change and effective date to affected owners in advance and obtain any required consent separately. This release does not change an existing agreement. A new enrollment after cancellation requires fresh consent.
+4. Check the published pilot policy. A saved override remains in effect until the owner publishes a change. Enrollment requires 800 cents. Keep billing paused until the public offer, workspace, assistant access and Checkout agree.
+
+Run these read-only counts in each intended environment. The first separates pending attempts from paid terms. The second finds shops with more than one unresolved or active attempt. Review anomalies against the provider before proceeding.
+
+```sql
+SELECT livemode, price_id, status, cancel_at_period_end, COUNT(*) AS attempts,
+       COUNT(DISTINCT maker_id) AS shops
+FROM maker_plus_subscriptions
+GROUP BY livemode, price_id, status, cancel_at_period_end;
+
+SELECT COUNT(*) AS shops_to_review
+FROM (
+    SELECT maker_id, livemode FROM maker_plus_subscriptions
+    WHERE status NOT IN ('expired', 'canceled')
+    GROUP BY maker_id, livemode HAVING COUNT(*) > 1
+) AS overlaps_in_billing;
+```
+
+## What makers say
 
 Approved shop owners with active Plus can open market notes from **Find an event**, **Maker Plus → Markets** or a matching event card. Every read, including the popup, rechecks ownership and current access. Previously promised access works through its original end date. No member content belongs in the free calendar, static assets, previews, emails or event applications.
 
@@ -12,11 +37,13 @@ An approved shop owner can add, update or remove their own booth note without a 
 
 ## Prepare an isolated sandbox
 
+Prepare the [private application assistant](maker-dashboard-applications.md) and test the PDF worker. The new checkout requires the assistant flag, configured question matching and an independent $8 Price. Without them new enrollment pauses. Preserve management of existing plans and the original configuration for outstanding attempts.
+
 1. Use the [dedicated US marketplace account](../operations/markets-and-makers-connect.md) and a separate Stripe sandbox. Keep shopper checkout, seller transfers, bank deposits, Everbranch billing, Evergrove operations and other businesses separate. Retain the existing marketplace platform account, mode and signing checks. The verified store must belong to the `markets-and-makers` tenant with its original ready direct payment account. Sandbox calls require local or testing mode.
 2. Store a restricted key in the existing platform secret store. Verify account, Price, Product, portal configuration, subscription, invoice, invoice payment, PaymentIntent, charge, Radar early fraud warning and tax read access. Allow creation of Checkout and portal sessions. No connected-account header or saved shopper Customer is used. Keep unrelated credentials out of this flow. Maker Plus pins its own Stripe requests to `2026-12-16.endive` and leaves existing provider request versions unchanged.
-3. Set `MARKETPLACE_MAKER_PLUS_PRODUCT` to the dedicated active Product ID with [Stripe Tax code](https://docs.stripe.com/tax/tax-codes) `txcd_10103001` for software as a service (SaaS), business use. Set `MARKETPLACE_MAKER_PLUS_PRICE` to the matching active recurring [Price](https://docs.stripe.com/api/prices/object). Use one USD 500-cent unit per month, quantity one, licensed usage and `tax_behavior=exclusive`. Exclude trials, discounts, metering and quantity transformations. Check the published offer is $5 plus applicable tax with no free period. Changing the offer pauses new enrollment. Each existing subscription keeps its original price and product references.
+3. Set `MARKETPLACE_MAKER_PLUS_PRODUCT` to the dedicated active Product ID with [Stripe Tax code](https://docs.stripe.com/tax/tax-codes) `txcd_10103001` for software as a service (SaaS), business use. Set `MARKETPLACE_MAKER_PLUS_PRICE_V2` to a new active recurring [Price](https://docs.stripe.com/api/prices/object). Leave `MARKETPLACE_MAKER_PLUS_PRICE` on the original $5 Price. For new sales, use USD 800 cents per month, quantity one, licensed usage and `tax_behavior=exclusive`. Exclude trials, discounts, metering and quantity transformations. Check the published offer is $8 plus applicable tax with no free period. Changing the offer pauses new enrollment. Each existing subscription keeps its original price and product references.
 4. Set `MARKETPLACE_MAKER_PLUS_PORTAL` to a dedicated active portal configuration ID. Enable payment method updates and end-of-period cancellation. Disable subscription changes, retention offers and the public login page. Verify the portal shows only the subscribing shop's dedicated Customer. No portal URL, card, login email or billing address is saved in the app's subscription row.
-5. Configure the signed callbacks below before enabling `MARKETPLACE_MAKER_PLUS_BILLING=true` in the sandbox. Leave `MARKETPLACE_MAKER_PLUS_LIVE_VERIFIED` off.
+5. Configure the signed callbacks below before enabling `MARKETPLACE_MAKER_APPLICATIONS=true` and `MARKETPLACE_MAKER_PLUS_BILLING=true` in the sandbox. Leave both live verification flags off in the sandbox.
 
 ## Signed callbacks
 
@@ -29,16 +56,16 @@ Use the existing **platform account** snapshot destination at `https://app.theev
 | `invoice` | `paid`, `payment_failed`, `payment_action_required`, `voided`, `marked_uncollectible` |
 | Charge and fraud | `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`, `radar.early_fraud_warning.created` |
 
-The application re-reads the original Checkout, Customer and Subscription references, the current invoice and charge. Each paid period requires the agreed Product and Price, a single monthly service period and a completed automatic tax calculation. The [invoice](https://docs.stripe.com/api/invoices/object) and line must both show the $5 base price. The nonnegative exclusive tax amounts on the invoice and line must agree. The first invoice must match Checkout. Each renewal uses that month's tax calculation, which can change. The invoice total, payment and captured charge must all equal $5 plus that tax. An unresolved mismatch, refund, dispute or fraud warning blocks access.
+The application re-reads the original Checkout, Customer and Subscription references, the current invoice and charge. Each paid period requires the agreed Product and Price, a single monthly service period and a completed automatic tax calculation. The [invoice](https://docs.stripe.com/api/invoices/object) and line must both show the accepted base amount ($8 for new enrollment or $5 for the original offer). The nonnegative exclusive tax amounts on the invoice and line must agree. The first invoice must match Checkout. Each renewal uses that month's tax calculation, which can change. The invoice total, payment and captured charge must all equal that base plus that tax. An unresolved mismatch, refund, dispute or fraud warning blocks access.
 
-Browser returns cannot unlock tools. Access ends at the verified period boundary even if another event never arrives. The app creates no shopper order, inventory reservation, maker transfer or reward. Use the Stripe invoice and charge for financial reconciliation. Marketplace audits retain consent and the verified subtotal, tax and total in cents. Multiple events can refer to the same invoice. Count the distinct paid invoice once.
+Browser returns cannot unlock tools. Access ends at the verified period boundary even if another event never arrives. The app creates no shopper order, inventory reservation, maker transfer or reward. Use the Stripe invoice and charge for financial reconciliation. Marketplace audits retain consent and the verified subtotal, tax and total in cents. Multiple events can refer to the same invoice. Payment history shows the original subtotal, tax and total only to the subscribing owner. Night Watch counts each verified live invoice once at its original subtotal, reports tax separately and excludes invoices under review.
 
 ## Verify before live enrollment
 
 - Run [MakerPlusBillingTest](../../tests/Feature/Marketplace/MakerPlusBillingTest.php) and [NativeMarketplaceTest](../../tests/Feature/Marketplace/NativeMarketplaceTest.php) against isolated SQLite. Run the Maker Plus recovery case in [MarketplaceMySqlRecoveryTest](../../tests/Integration/MarketplaceMySqlRecoveryTest.php) on disposable local MySQL. These tests simulate provider responses.
-- Rehearse in the dedicated sandbox with a new shop and a second shop whose legacy access has expired. Verify a taxed and a zero-tax sale, the taxability reasons, and a renewal with a different applicable tax amount. Check a declined and recovered payment, a lost response and duplicate click, a paid renewal, failed renewal, refund, dispute, early warning and scheduled cancellation. Verify replay and out-of-order delivery, no page-return grant, no shop crossover, no second charge and no impact on native orders. Check owner revocation, eligibility at the exact end time, and portal access while new enrollment is paused.
+- Rehearse in the dedicated sandbox with a new shop and a second shop whose legacy access has expired. Verify a previous $5 receipt, resumption of a pending $5 checkout, a $5 renewal and a new $8 signup on a different shop. Check a taxed and a zero-tax sale, the taxability reasons, and a renewal with a different applicable tax amount. Check a declined and recovered payment, a lost response and duplicate click, a paid renewal, failed renewal, refund, dispute, early warning and scheduled cancellation. Verify replay and out-of-order delivery, no page-return grant, no shop crossover, no second charge and no impact on native orders. Check owner revocation, eligibility at the exact end time, and portal access while new enrollment is paused.
 - Confirm the live store and account pins, signed sandbox evidence bound to the dedicated live account, `MARKETPLACE_STRIPE_LIVE_VERIFIED`, live delivery and [protected marketplace funds](../operations/markets-and-makers-funds.md). Keep the invited shopper pilot and its limits intact. Review the live product and portal independently of test mode. Verify [Stripe Tax](https://docs.stripe.com/billing/taxes/collect-taxes) settings and active registrations for the jurisdictions where collection is required. Automatic tax alone cannot establish registration. Review a representative invoice preview and its taxability reason. Checkout blocks live enrollment without active Tax settings and at least one active registration.
-- Only after approval and those checks, set `MARKETPLACE_MAKER_PLUS_LIVE_VERIFIED=true` and `MARKETPLACE_MAKER_PLUS_BILLING=true` for production. Verify the first authorized opt-in against the original invoice, charge, signed event, paid-through date and cancellation controls. No live enrollment or provider setup follows from deployment alone.
+- Only after approval and those checks, set `MARKETPLACE_MAKER_APPLICATIONS=true`, `MARKETPLACE_MAKER_PLUS_LIVE_VERIFIED_V2=true` and `MARKETPLACE_MAKER_PLUS_BILLING=true` for production. Verify the first authorized opt-in against the original invoice, charge, signed event, paid-through date and cancellation controls. The original `MARKETPLACE_MAKER_PLUS_LIVE_VERIFIED` flag only permits verified $5 retries. Deployment alone cannot enable $8 payments.
 
 ## Pause and recover
 

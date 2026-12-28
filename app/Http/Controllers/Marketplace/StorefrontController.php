@@ -33,6 +33,7 @@ use App\Services\Marketplace\MarketplaceShopCategories;
 use App\Services\Marketplace\PublicDiscovery;
 use App\Services\Marketplace\ShopAgain;
 use App\Services\Marketplace\ShopifyVideoAttribution;
+use App\Services\Marketplace\ShopViews;
 use App\Services\Marketplace\StoreProductCards;
 use App\Services\Marketplace\VideoEngagement;
 use Illuminate\Http\Request;
@@ -343,10 +344,13 @@ class StorefrontController extends Controller
 
         $everbranchCollection = $section === 'markets' ? null : app(\App\Services\Marketplace\EverbranchShopCollection::class)->shared($maker);
 
-        return response()->view('marketplace.maker', [
+        $response = response()->view('marketplace.maker', [
             'hasMakerPlus' => app(MakerPlusAccess::class)->active($maker->id),
             'supporters' => $section === 'overview' ? app(\App\Services\Marketplace\MakerSupporters::class)->publicSupporters($maker, $viewer) : collect(),
             ...compact('visitor', 'everbranchCollection', 'maker', 'identity', 'isFollowing', 'inTopEight', 'sharedTopEight', 'profileTopEight', 'businesses', 'bio', 'markets', 'people', 'posts', 'videos', 'channelArt', 'listings', 'storeGoods', 'storeProducts', 'section'), 'shopIdentity' => $identity, 'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($identity), 'referralSource' => 'profile', 'liveShows' => app(\App\Services\Marketplace\MakerLiveStream::class)->visible($maker->id)])->header('Cache-Control', 'private, no-store');
+        app(ShopViews::class)->record($maker, $request, $viewer);
+
+        return $response;
     }
 
     public function follow(Request $request, string $slug, MarketplaceAccess $access)

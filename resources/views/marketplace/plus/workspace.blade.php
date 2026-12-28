@@ -1,18 +1,21 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus · '.$maker->name)
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=2">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=3">
     @if($eligible) @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js']) @endif
 @endpush
 @section('content')
 @php
-    $price = '$'.number_format($policy['plus_cents']/100, $policy['plus_cents'] % 100 ? 2 : 0);
+    $cents = $billing['monthly_cents'];
+    $price = $cents === null ? null : '$'.number_format($cents / 100, $cents % 100 ? 2 : 0);
     $date = fn ($value) => \Illuminate\Support\Carbon::parse($value)->timezone('America/New_York')->format('M j, Y');
     $workspace = route('marketplace.public.plus.workspace', $maker->id);
     $finder = route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']);
     $paid = $eligible && !$activeTrial;
     $tool = in_array(request('tool'), ['tracker', 'booth', 'kit'], true) ? request('tool') : 'markets';
     $ending = $billing['cancel_at_period_end'];
+    $previousAccess = ($trial && now()->gte($trial->ends_at)) || $billing['receipts'] || $billing['paid_through'] || $billing['status'] === 'canceled';
+    $showApplications = config('marketplace.applications', false) && ($eligible || $previousAccess) && \Illuminate\Support\Facades\Route::has('marketplace.public.assistant.index');
     $showOffer = !$eligible && ($billing['can_checkout'] || (!$trial && in_array($billing['status'], [null,'expired','canceled'], true)));
 @endphp
 <div class="page-shell mplus" data-plus-shop="{{ $maker->id }}">
@@ -30,21 +33,25 @@
             <details class="mplus-status">
                 <summary>Billing @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</summary>
                 <p>{{ $ending ? 'Ends' : 'Paid through' }} {{ $date($billing['paid_through']) }}<br>
-                    {{ $ending ? 'Automatic renewal is off.' : '$5/month plus applicable tax · Renews automatically' }}</p>
+                    @if($price){{ $price }}/month plus applicable tax · @endif{{ $ending ? 'Automatic renewal is off.' : 'Renews automatically' }}</p>
                 @include('marketplace.plus.portal')
             </details>
         @endif
     </div>
+    @if($showOffer && $showApplications)
+        <a class="mplus-drafts" href="{{ route('marketplace.public.assistant.index', $maker->id) }}">My applications</a>
+    @endif
     @if($showOffer)
         <section class="mplus-offer" aria-labelledby="plus-title">
             <div class="mplus-photo"><img src="/images/marketplace/welcome/market.webp" alt="" fetchpriority="high">
                 <span class="mplus-badge">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus</span>
             </div>
             <div class="mplus-copy">
-                @include('marketplace.plus.offer', ['renew' => $trial || $billing['status']])
+                @include('marketplace.plus.offer', ['renew' => $trial || $billing['status'], 'rate' => $price])
                 @if($billing['can_checkout'])
                     <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
                         @csrf
+                        <input type="hidden" name="billing_offer" value="{{ $billing['offer'] }}">
                         <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : 'Continue to Stripe' }}</button>
                     </form>
                     <p class="mplus-hint">Renews monthly after you confirm on Stripe.<br>Cancel anytime in Manage billing.</p>
@@ -65,12 +72,18 @@
     @else
         <div class="mplus-heading">
             <h1>Maker Plus</h1>
+            @if($showApplications)
+                <a class="mplus-drafts" href="{{ route('marketplace.public.assistant.index', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'fees']) My applications</a>
+            @endif
             @if($paid && $ending)<span class="mplus-pill">Ends {{ $date($billing['paid_through']) }}</span>@endif
         </div>
         @if(!$eligible && $trial && now()->lt($trial->started_at))
             <p>Your access starts {{ $date($trial->started_at) }}.</p>
         @elseif(!$eligible)
             <section class="mplus-renew">
+                @if($price && in_array($billing['status'], ['pending','review','active','checkout','past_due'], true))
+                    <p>{{ $price }}/month plus applicable tax</p>
+                @endif
                 @if($billing['can_manage'])
                     <h2>Check your subscription</h2>
                     <p>{{ $billing['status'] === 'past_due' ? 'Update your payment method to continue.' : 'Check your payment before trying again.' }}</p>
@@ -108,6 +121,15 @@
                 @include('marketplace.plus.planner')
             @endif
         @endif
+    @endif
+    @if($billing['receipts'])
+        <details class="mplus-extra">
+            <summary>Payment history @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</summary>
+            @foreach($billing['receipts'] as $receipt)
+                <p>{{ $date($receipt['date']) }} · {{ '$'.number_format($receipt['plus_cents'] / 100, 2) }} + {{ '$'.number_format($receipt['plus_tax_cents'] / 100, 2) }} tax
+                    · {{ '$'.number_format(($receipt['plus_cents'] + $receipt['plus_tax_cents']) / 100, 2) }} total{{ !empty($receipt['review']) ? ' · Under review' : '' }}</p>
+            @endforeach
+        </details>
     @endif
     @if($eligible ? $tool === 'kit' : $events->isNotEmpty())
         <section id="appearances" class="mplus-shows">
