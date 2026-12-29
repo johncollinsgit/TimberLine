@@ -1,31 +1,47 @@
 @extends('marketplace.layout')
 @section('title', ($basketPreview ?? false) ? 'Community' : 'Real Local Stories')
-@section('page-class', 'stories-page')
+@section('page-class', ($basketPreview ?? false) ? 'stories-page community-feed-page' : 'stories-page')
 @section('masthead-title', 'feed-title')
 @section('hide-footer', true)
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
+@if($basketPreview ?? false)
+    @section('community-search')
+        <a class="stories-people-tab" href="{{ route('marketplace.public.community.people') }}" aria-label="Find people">
+            @include('marketplace.partials.icon', ['name' => 'search'])
+        </a>
+    @endsection
+    @if($identity)
+        @section('community-inbox')
+            <a class="stories-inbox" href="{{ route('marketplace.public.account.messages') }}" aria-label="Messages">
+                <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2.5" y="4.5" width="19" height="15" rx="4"/><path d="m4 6 8 6 8-6"/>
+                </svg>
+            </a>
+        @endsection
+    @endif
+@endif
 @section('content')
 <div class="stories-layout" @if($basketPreview ?? false) data-community-stream @endif>
     @include('marketplace.partials.community-menu')
     <div class="stories-main">
-        <header class="stories-heading"><div><h1 id="feed-title">{{ ($basketPreview ?? false) ? 'Community' : 'Real Local Stories' }}</h1>@unless($basketPreview ?? false)<p>Only good news.</p>@endunless</div>
-            @if($basketPreview ?? false)
-                <a class="mb-friends" href="{{ route('marketplace.public.social.hub') }}">Friends &amp; circles</a>
-            @else
+        @if($basketPreview ?? false)
+            <h1 class="sr-only" id="feed-title">Community</h1>
+        @else
+        <header class="stories-heading"><div><h1 id="feed-title">Real Local Stories</h1><p>Only good news.</p></div>
             <details class="stories-options"><summary>Explore</summary><nav aria-label="More stories">
                 <a href="{{ route('marketplace.public.market-feed') }}">Market updates</a>
                 <a href="{{ route('marketplace.public.social.hub') }}">Circles & friends</a>
                 @if($identity)<a href="{{ route('marketplace.public.community.mine') }}">My posts</a>@endif
             </nav></details>
-            @endif
         </header>
+        @endif
         <nav class="stories-filter" aria-label="Story selection">
-            <a href="{{ route('marketplace.public.stories') }}" @unless($following) aria-current="page" @endunless>{{ ($basketPreview ?? false) ? 'Stories' : 'Discover' }}</a>
+            <a href="{{ route('marketplace.public.stories') }}" @unless($following) aria-current="page" @endunless>{{ ($basketPreview ?? false) ? 'For you' : 'Discover' }}</a>
             <a href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}" @if($following) aria-current="page" @endif>Following</a>
-            <a class="stories-people-tab" aria-label="Find people" href="{{ route('marketplace.public.community.people') }}">People</a>
             @if($basketPreview ?? false)
-                <a href="{{ route('marketplace.public.market-feed') }}">Markets</a>
-                @if($identity)<a href="{{ route('marketplace.public.community.mine') }}">My posts</a>@endif
+                <a href="{{ route('marketplace.public.social.hub') }}#circles">Circles</a>
+            @else
+                <a class="stories-people-tab" aria-label="Find people" href="{{ route('marketplace.public.community.people') }}">People</a>
             @endif
         </nav>
         @if(!$starting && $authors->isNotEmpty())

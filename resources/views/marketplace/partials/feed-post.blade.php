@@ -65,12 +65,25 @@
     @if(!empty($isStoryFeed) && $kind === 'video')
         @include('marketplace.partials.story-preview', ['discussionKey' => 'video-'.$record->id])
     @endif
-    <header><a class="post-author" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar')
-        <span><strong>{{ $maker->name }}</strong><small class="sr-only">{{ $byline }}@if($published){{ $byline ? ' · ' : '' }}<time datetime="{{ $published->toDateString() }}">{{ $published->format('M j, Y') }}</time>@endif</small></span></a>
-        @include('marketplace.partials.story-follow')
-    </header>
+    @if(!empty($isStoryFeed))
+        <header class="story-byline">
+            <a href="{{ $makerUrl }}" tabindex="-1" aria-hidden="true">@include('marketplace.partials.craft-avatar')</a>
+            <div>
+                <div class="story-signature">
+                    <a class="post-author" href="{{ $makerUrl }}"><strong>{{ $maker->name }}</strong></a>
+                    @include('marketplace.partials.story-follow')
+                </div>
+                <small>{{ $byline }}@if($published){{ $byline ? ' · ' : '' }}<time datetime="{{ $published->toDateString() }}">{{ $published->format('M j, Y') }}</time>@endif</small>
+            </div>
+        </header>
+    @else
+        <header><a class="post-author" href="{{ $makerUrl }}">@include('marketplace.partials.craft-avatar')
+            <span><strong>{{ $maker->name }}</strong><small class="sr-only">{{ $byline }}@if($published){{ $byline ? ' · ' : '' }}<time datetime="{{ $published->toDateString() }}">{{ $published->format('M j, Y') }}</time>@endif</small></span></a>
+            @include('marketplace.partials.story-follow')
+        </header>
+    @endif
     <details data-share-post class="post-share">
         <summary aria-label="Share {{ $kind === 'video' ? 'video' : 'post' }}"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg></summary>
-        <div><label>Link<input type="url" readonly value="{{ $url }}"></label><button type="button" hidden data-title="{{ $record->title ?? $maker->name }}">Share link</button><small role="status"></small></div>
+        <div><label><span @if(!empty($isStoryFeed)) class="sr-only" @endif>Link</span><input type="url" readonly value="{{ $url }}"></label><button type="button" hidden data-title="{{ $record->title ?? $maker->name }}">Share link</button><small role="status"></small></div>
     </details>
 </article>

@@ -11,7 +11,9 @@ if (compose && editor?.showModal) {
     const writing = compose.querySelector('.story-writing');
     const identity = writing.querySelector('.story-identities');
     const personal = writing.querySelector('#personal-post');
-    const show = () => {
+    let returnFocus = trigger;
+    const show = (source = trigger) => {
+        returnFocus = source;
         compose.open = false;
         if (personal && !identity?.open) personal.open = true;
         editor.showModal();
@@ -23,7 +25,7 @@ if (compose && editor?.showModal) {
         show();
     });
     editor.querySelector('[data-close-editor]').addEventListener('click', () => editor.close());
-    editor.addEventListener('close', () => trigger.focus({preventScroll:true}));
+    editor.addEventListener('close', () => returnFocus.focus({preventScroll:true}));
     if (personal && identity) {
         const chooser = document.createElement('div');
         chooser.className = 'story-who';
@@ -52,6 +54,20 @@ if (compose && editor?.showModal) {
     }
     const photo = editor.querySelector('input[type=file]');
     if (photo) {
+        const shortcut = document.createElement('button');
+        shortcut.type = 'button';
+        shortcut.className = 'story-start-photo';
+        shortcut.setAttribute('aria-label', 'Add a photo to a personal post');
+        shortcut.setAttribute('aria-haspopup', 'dialog');
+        shortcut.append(trigger.querySelector(':scope > svg'));
+        compose.after(shortcut);
+        shortcut.addEventListener('click', () => {
+            show(shortcut);
+            editor.querySelector('.story-who button')?.click();
+            photo.closest('details').open = true;
+            photo.focus();
+            photo.click();
+        });
         const alt = editor.querySelector('[name=alt]');
         const preview = document.createElement('img');
         preview.className = 'story-photo-preview';
@@ -86,4 +102,29 @@ if (compose && editor?.showModal) {
         }, true);
     }
     if (compose.open) show();
+}
+
+// Retain one set of links and a single measured ad across viewport changes.
+const stream = document.querySelector('[data-community-stream] #feed');
+const rail = document.querySelector('[data-community-stream] .stories-neighbors');
+if (stream && rail) {
+    const phone = matchMedia('(max-width:700px)');
+    const dates = rail.querySelector('.stream-dates');
+    const posts = stream.querySelectorAll(':scope > :is(.craft-post, .community-entry)');
+    const beforeCalendar = posts[1] ?? posts[0];
+    const ad = stream.querySelector(':scope > [data-local-ad]');
+    const anchor = document.createComment('local placement');
+    ad?.before(anchor);
+    const position = () => {
+        if (dates && beforeCalendar) {
+            if (phone.matches) beforeCalendar.after(dates);
+            else rail.prepend(dates);
+        }
+        if (ad) {
+            if (phone.matches) anchor.after(ad);
+            else rail.append(ad);
+        }
+    };
+    position();
+    phone.addEventListener('change', position);
 }

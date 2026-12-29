@@ -45,6 +45,46 @@ test('Community fits from a narrow screen to desktop, with readable controls and
     await expect(page.locator('#feed')).toHaveCSS('width', '566px');
 });
 
+test('Follow sits beside the name even when the date is wider, with separate Share and Follow targets', async ({page}) => {
+    await community(page, 'member');
+    const card = page.locator('#feed .story-video').first();
+    await card.locator('.post-author strong').evaluate(el => el.textContent = 'Clay');
+    for (const width of [320,390,768,1440]) {
+        await page.setViewportSize({width, height:840});
+        const name = (await card.locator('.post-author strong').boundingBox())!;
+        const follow = (await card.locator('.follow-action').boundingBox())!;
+        const share = (await card.locator('.post-share summary').boundingBox())!;
+        expect(follow.x - name.x - name.width).toBeGreaterThanOrEqual(0);
+        expect(follow.x - name.x - name.width).toBeLessThan(12);
+        expect(Math.abs(follow.y + follow.height/2 - name.y - name.height/2)).toBeLessThan(3);
+        expect(follow.x + follow.width).toBeLessThanOrEqual(share.x);
+        for (const target of [follow,share]) expect(Math.min(target.width, target.height)).toBeGreaterThanOrEqual(44);
+    }
+});
+
+test('a video shares its own address without obscuring the post or opening a low-contrast panel', async ({page}) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'share', {value:undefined});
+        Object.defineProperty(navigator, 'clipboard', {value:{writeText: async (url:string) => { document.body.dataset.copied = url; }}});
+    });
+    await page.setViewportSize({width:320,height:750});
+    await community(page, 'member');
+    const card = page.locator('#feed .story-video').first();
+    const button = card.getByLabel('Share video');
+    const original = await button.boundingBox();
+    await button.click();
+    const link = card.getByRole('textbox', {name:'Link'});
+    await expect(link).toHaveCSS('color','rgb(35, 63, 46)');
+    await expect(link).toHaveCSS('background-color','rgb(255, 255, 255)');
+    expect((await button.boundingBox())!.y).toBeCloseTo(original!.y,0);
+    expect((await link.boundingBox())!.y).toBeGreaterThan(original!.y + original!.height);
+    await card.getByRole('button',{name:'Copy link'}).click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', (await card.locator('.post-clip').getAttribute('href'))!);
+    await expect(card.locator('.post-share [role=status]')).toHaveText('Link copied');
+    await button.click();
+    await expect(link).toBeHidden();
+});
+
 test('a guest keeps original destinations without an empty suggestions panel', async ({page}) => {
     await community(page, 'guest');
     await expect(page.locator('.story-compose, .stories-shoppers')).toHaveCount(0);
@@ -97,4 +137,44 @@ test('a maker chooses a posting identity, adds or removes a photo and keeps thei
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     await expect(trigger).toHaveCSS('outline-color', 'rgb(53, 98, 75)');
+});
+
+test('Community opens on the feed with one set of navigation and a direct photo action', async ({page}) => {
+    await community(page, 'member');
+    await expect(page.locator('.stories-filter a')).toHaveText(['For you', 'Following', 'Circles']);
+    await expect(page.locator('.stories-filter a').last()).toHaveAttribute('href', /network#circles$/);
+    for (const width of [320,390,700,701,900,1001,1440]) {
+        await page.setViewportSize({width,height:844});
+        const phone = width <= 700;
+        const menu = page.locator('.site-header .market-tabs');
+        await expect(page.locator('a[href$="/community/people"]:visible')).toHaveCount(1);
+        await expect(page.locator('a.stream-date:visible').first()).toHaveAttribute('href',/markets\/upcoming-tr$/);
+        await expect(page.locator('.stream-dates')).toHaveCount(1);
+        const media = page.locator('#feed article').first();
+        await expect(media).toBeInViewport();
+        const box = await media.boundingBox();
+        const bar = await page.locator('.story-compose>summary').boundingBox();
+        expect(Math.abs(box!.x - bar!.x)).toBeLessThan(1);
+        expect(Math.abs(box!.width - bar!.width)).toBeLessThan(1);
+        if (phone) {
+            expect(box!.y).toBeLessThan(195);
+            await expect(page.locator('.stories-inbox')).toBeVisible();
+            await expect(menu.getByRole('link')).toHaveCount(5);
+            await expect(menu).toHaveCSS('position', 'fixed');
+            await page.evaluate(()=>scrollTo({top:480,behavior:'instant'}));
+            await expect(menu).toBeInViewport({ratio:0.99});
+            await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
+        }
+        if (width > 1000) {
+            for (const side of ['.stories-shortcuts','.stories-neighbors']) await expect(page.locator(side)).toHaveCSS('position','sticky');
+            await expect(page.getByRole('navigation',{name:'Community shortcuts'}).getByText('My profile')).toBeVisible();
+        }
+    }
+    const shortcut = page.getByRole('button', {name:'Add a photo to a personal post'});
+    const [picker] = await Promise.all([page.waitForEvent('filechooser'), shortcut.click()]);
+    await picker.setFiles('public/images/marketplace/categories/ceramics.jpg');
+    await expect(page.locator('dialog.story-editor .story-photo-preview')).toBeVisible();
+    await expect(page.locator('dialog.story-editor [name=feature_consent]')).not.toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(shortcut).toBeFocused();
 });

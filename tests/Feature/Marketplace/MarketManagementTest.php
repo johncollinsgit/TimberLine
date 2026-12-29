@@ -498,6 +498,10 @@ test('community stream keeps discussion and follow controls attached to a playab
     $story = $entry(['actor_kind' => 'maker', 'identity_id' => $f['identity']->id, 'maker_id' => $maker->id,
         'public_name' => $maker->name, 'body' => 'The first blue mugs came out of the kiln today. See you on Saturday!']);
     $neighbor = Identity::create(['email' => 'neighbor@market.example.test', 'active' => true]);
+    Market::create(['name' => 'Travelers Rest Farmers Market', 'slug' => 'upcoming-tr', 'status' => 'published',
+        'address' => 'Trailblazer Park', 'timezone' => 'America/New_York', 'starts_at' => now('America/New_York')->next('Saturday')->setTime(9, 0)->utc(),
+        'ends_at' => now('America/New_York')->next('Saturday')->setTime(12, 0)->utc(), 'created_by' => $f['owner']->id,
+        'image_url' => '/images/marketplace/welcome/market.webp']);
     $question = $entry(['parent_id' => $story->id, 'identity_id' => $neighbor->id, 'body' => 'Can I pick one up at the market?']);
     \Illuminate\Support\Facades\Storage::set('marketplace_video', \Illuminate\Support\Facades\Storage::fake('community_stream'));
     \Illuminate\Support\Facades\Storage::disk('marketplace_video')->put('demo.mp4', 'fixture');
@@ -512,7 +516,7 @@ test('community stream keeps discussion and follow controls attached to a playab
     $guest = $this->get($base.'/stories')->assertOk()->assertSee('data-story-playback')->assertSee('data-story-video')
         ->assertSee('story_revision=2')->assertDontSee('story-compose')->assertDontSee('Suggested friends');
     $member = $this->withSession(['marketplace_identity' => $reader->id])->get($base.'/stories')->assertOk()
-        ->assertSee('data-story-follow')->assertSee('data-friend-widget')->assertSee('data-story-discussion')->assertSee('Share a post or photo')
+        ->assertSee('data-story-follow')->assertSee('data-friend-widget')->assertSee('data-story-discussion')->assertSee('Share a post or photo')->assertSee('Travelers Rest Farmers Market')->assertSee('Share something…')
         ->assertSee('Can I pick one up at the market?')->assertDontSee('Post for a shop or market');
     $panel = $this->get($base.'/community/posts/'.$story->id.'?respond='.$question->id, ['X-Story-Discussion' => '1'])->assertOk();
     $video = $this->get($base.'/watch/'.$film->id.'?comments='.$film->id.'&story_revision=2&answer='.$note->id, ['X-Story-Discussion' => '1'])->assertOk();

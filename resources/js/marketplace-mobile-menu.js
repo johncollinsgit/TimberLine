@@ -39,7 +39,11 @@ if (friendWidget) {
     const directory = layout.querySelector('.people-directory');
     const narrow = matchMedia('(max-width: 1000px)');
     function placeFriends() {
-        if (!narrow.matches) menu.prepend(friendWidget);
+        if (!narrow.matches) {
+            const shortcuts = menu.querySelector('.stream-links');
+            if (shortcuts) shortcuts.after(friendWidget);
+            else menu.prepend(friendWidget);
+        }
         else if (directory) (directory.querySelector('.people-search') || directory.querySelector('.people-title')).after(friendWidget);
         else if (stream) {
             const first = stream.querySelector(':scope > article');

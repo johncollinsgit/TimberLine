@@ -309,3 +309,47 @@ it('keeps profile totals private unless the shopper explicitly shares verified r
     $this->withSession($this->memberSession)->post($network.'/preferences', $prefs + ['share_activity' => 0])->assertRedirect();
     $view()->assertViewHas('activity', null)->assertDontSeeText('Items bought');
 });
+
+it('shows a market plan only to current friends with separate opt-in for this date', function () {
+    config(['marketplace.market_reminders' => true, 'marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $friend = Identity::create(['email' => 'reader@example.test', 'active' => true]);
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->member->id, 'discoverable' => true, 'public_name' => 'River']);
+    $pair = ['actor_kind' => 'person', 'low_id' => $this->member->id, 'high_id' => $friend->id];
+    DB::table('marketplace_friendships')->insert($pair + ['accepted' => true]);
+    $as = fn ($who) => $this->withSession(['marketplace_identity' => $who->id]);
+    $see = fn ($who) => $as($who)->get($this->site.'/stories')->assertOk();
+    $url = $this->page.'/going/'.$this->event->id;
+    $as($this->member)->post($url, ['going' => 1, 'share_name' => 1])->assertRedirect()->assertSessionHasNoErrors();
+    $see($friend)->assertSee('Brushwood Market')->assertDontSee('data-friends-going');
+    $as($this->member)->get($this->site.'/markets')->assertOk()->assertSee('Show friends I’m going');
+    $share = fn () => $as($this->member)->post($url, ['going' => 1, 'share_name' => 0, 'share_friends' => 1])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $share();
+    $share();
+    $this->assertDatabaseHas('marketplace_market_rsvps', ['identity_id' => $this->member->id, 'share_name' => false, 'email_reminder' => false, 'text_reminder' => null]);
+    $see($friend)->assertSee('data-friends-going')->assertSeeText('River')->assertDontSee($this->member->email);
+    $see($this->host)->assertDontSee('data-friends-going');
+    $this->withSession(['marketplace_identity' => null])->get($this->site.'/stories')->assertOk()->assertDontSee('data-friends-going');
+    foreach ([['low_blocked' => true], ['high_blocked' => true], ['accepted' => false]] as $change) {
+        DB::table('marketplace_friendships')->where($pair)->update($change);
+        $see($friend)->assertDontSee('data-friends-going');
+        DB::table('marketplace_friendships')->where($pair)->update(['accepted' => true, 'low_blocked' => false, 'high_blocked' => false]);
+    }
+    $as($this->member)->post($url, ['going' => 1, 'share_friends' => 0])->assertRedirect();
+    $see($friend)->assertDontSee('data-friends-going');
+    $share();
+    $as($this->member)->post($url, ['going' => 0])->assertRedirect();
+    $as($this->member)->post($url, ['going' => 1])->assertRedirect();
+    $see($friend)->assertDontSee('data-friends-going');
+    $share();
+    $this->event->update(['starts_at' => now()->addHour()]);
+    $see($friend)->assertDontSee('data-friends-going');
+    $share();
+    $see($friend)->assertSee('data-friends-going');
+    \App\Services\Marketplace\MarketReminders::hideName($this->member->id);
+    $see($friend)->assertDontSee('data-friends-going');
+    $this->event->update(['status' => 'draft']);
+    $see($friend)->assertDontSee('Brushwood Market');
+    Mail::assertNothingSent();
+    Http::assertNothingSent();
+});

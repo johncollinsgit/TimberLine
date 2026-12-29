@@ -2,6 +2,9 @@ export function mountShare(group) {
     const button = group.querySelector('button');
     const link = group.querySelector('input');
     const feedback = group.querySelector('[role="status"]');
+    if (!navigator.share && group.closest('.craft-post')?.querySelector('.story-byline')) {
+        button.textContent = 'Copy link';
+    }
     button.hidden = false;
     button.addEventListener('click', async () => {
         try {

@@ -28,6 +28,7 @@ final class MarketReminders
         }
 
         return [
+            'friendShares' => CommunityDates::shares($member->id, $plans),
             'linkedTexts' => $texts, 'muted' => $phone ? ReminderChoices::mutedDates($member->id) : collect(), 'emailReady' => $enabled && ReminderChannels::emailReady('day_before_email'),
             'smsReady' => $enabled && app(MarketplaceAlertTransport::class)->reminderSmsReady(),
             'publicName' => $enabled ? self::shareableName(app(MakerCommunity::class)->people()->where('p.identity_id', $member->id)
@@ -46,6 +47,7 @@ final class MarketReminders
 
     public static function hideName(int $member): void
     {
+        CommunityDates::withdrawAll($member);
         DB::table('marketplace_market_rsvps')->where('identity_id', $member)->where('share_name', true)->update(['share_name' => false]);
     }
 
@@ -61,6 +63,7 @@ final class MarketReminders
             $current = Identity::where('active', true)->lockForUpdate()->findOrFail($member->id);
             $key = ['identity_id' => $current->id, 'market_id' => $marketId];
             $changes = [];
+            $friends = config('marketplace.market_reminders') && isset($input['share_friends']) ? (bool) $input['share_friends'] : null;
             $phone = null;
             if (config('marketplace.market_reminders')) {
                 foreach (['email_reminder', 'text_reminder', 'share_name'] as $field) {
@@ -68,7 +71,7 @@ final class MarketReminders
                         $changes[$field] = (bool) $input[$field];
                     }
                 }
-                if (! empty($changes['share_name'])) {
+                if (! empty($changes['share_name']) || $friends) {
                     $name = DB::table('marketplace_social_people')->where('identity_id', $current->id)
                         ->where('discoverable', true)->lockForUpdate()->value('public_name');
                     if (self::shareableName($name) === null) {
@@ -84,6 +87,9 @@ final class MarketReminders
             }
             $table = DB::table('marketplace_market_rsvps');
             $table->insertOrIgnore([...$key, 'going_at' => now()]);
+            if ($friends !== null) {
+                CommunityDates::share($current->id, $marketId, $friends);
+            }
             if (! $changes) {
                 return;
             }

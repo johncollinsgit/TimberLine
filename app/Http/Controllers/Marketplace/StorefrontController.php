@@ -131,6 +131,11 @@ class StorefrontController extends Controller
                 $data['storyStudios'] = DB::table('marketplace_video_invitations')
                     ->whereIn('maker_id', $authors->pluck('maker_id')->filter())->pluck('maker_id')->flip();
             }
+            if (MarketplaceBrand::basket()) {
+                $data['storyProfile'] = $identity ? app(MakerCommunity::class)->discoverablePeople(null)
+                    ->where('p.identity_id', $identity->id)->first(['p.public_name', 'p.public_portrait']) : null;
+                $data['communityCalendar'] = app(\App\Services\Marketplace\CommunityDates::class)->upcoming($identity);
+            }
             $nearbyShoppers = app(\App\Services\Marketplace\CommunityPeople::class)->nearby($identity);
             $response = response()->view('marketplace.stories', $data + compact('makers', 'marketSuggestions', 'localAd', 'authors', 'starting', 'near', 'firstPage', 'hasTown', 'hasLocalMakers', 'newNearby', 'nearbyShoppers'));
         }

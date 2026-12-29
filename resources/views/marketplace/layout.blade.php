@@ -86,6 +86,7 @@
 <div class="market-masthead{{ request()->routeIs('marketplace.public.sell') ? ' market-masthead-sell' : '' }}">
 <header class="site-header">
     @include('marketplace.partials.mobile-navigation')
+    @yield('community-search')
     <a class="wordmark" href="{{ $homeHref }}" aria-label="{{ $marketBrand::spoken().' home' }}" data-member-home>
         @if($basketPreview ?? false)
             @include('marketplace.partials.basket-wordmark', ['compactLogo' => $socialHome, 'onDark' => View::hasSection('film-home')])
@@ -128,6 +129,7 @@
         @unless($visitor ?? false)
             @include('marketplace.partials.notification-bell')
         @endunless
+        @yield('community-inbox')
         <a @class(['guest-person' => $showJoin]) href="{{ $showJoin && request()->routeIs('marketplace.public.join*') ? route('marketplace.public.account', array_filter(['role' => $role ?? null, ...request()->only(['claim_market','market','maker','follow'])])) : $marketRoot.'/account' }}" aria-label="{{ $showJoin ? 'Sign in' : 'Your account' }}" title="{{ $showJoin ? 'Sign in' : 'Your account' }}" @if(request()->routeIs('marketplace.public.account')) aria-current="page" @endif>
             @include('marketplace.partials.icon', ['name' => 'user'])
         </a>

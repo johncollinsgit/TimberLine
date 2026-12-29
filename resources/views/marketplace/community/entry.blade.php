@@ -6,10 +6,11 @@
     $storyComments = (int) $entry->replies_count;
     $storyUrl = route('marketplace.public.community.show', ['entry' => $entry->id, ...($storyPosition ?? [])]);
     $authorUrl = $entry->authorUrl($visitor ?? false);
+    $storyMaker = !empty($isStoryFeed) && $entry->actor_kind === 'maker' && $entry->maker && $entry->identity_id !== $viewer?->id;
     $personalByline = isset($profilePerson) && $entry->actor_kind === 'customer';
 @endphp
 <article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="{{ !empty($homeCard) ? 'home-thread' : 'community' }}-{{ $entry->id }}" @if($inPrivateCircle) data-private-gallery @endif @if(isset($entry->story_context['video_ref'])) data-watch-card @endif>
-    <header class="community-byline">
+    <header class="community-byline{{ $storyMaker ? ' story-byline' : '' }}">
         @if(!empty($homeCard) && $circleInfo)
             @include('marketplace.partials.home-circle-byline', ['homeCircle' => $circleInfo, 'privateCircle' => $inPrivateCircle])
         @else
@@ -29,9 +30,13 @@
         @endif
         @if($authorUrl && !$personalByline)</a>@endif
         <div>
+        @if($storyMaker)<div class="story-signature">@endif
         @if($authorUrl && !$personalByline)
             <a class="community-author" href="{{ $authorUrl }}">{{ $entry->public_name }}</a>
         @else<strong>{{ $personalByline ? $name : $entry->public_name }}</strong>@endif
+        @if($storyMaker)
+            @include('marketplace.partials.story-follow', ['maker' => $entry->maker, 'anchor' => 'community-'.$entry->id])
+        </div>@endif
         @if($circleProfile) @include('marketplace.social.circle-badges', ['person' => $circleProfile]) @endif
         @if($entry->parent_id)
             @if($entry->reply_to_id && $entry->question)
@@ -44,9 +49,6 @@
             </small>
         @endif
         </div>
-        @endif
-        @if(!empty($isStoryFeed) && $entry->actor_kind === 'maker' && $entry->maker && $entry->identity_id !== $viewer?->id)
-            @include('marketplace.partials.story-follow', ['maker' => $entry->maker, 'anchor' => 'community-'.$entry->id])
         @endif
         @if(!empty($profilePinned))<span class="sp-pin">Pinned</span>@endif
     </header>
