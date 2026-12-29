@@ -6,9 +6,10 @@ const { chromium } = require('playwright');
 const base = path.resolve(__dirname, '../..');
 function fixture() {
   let html = fs.readFileSync(path.join(base, 'resources/views/trajectory/index.blade.php'), 'utf8');
+  html = html.replace(/@php\(\$phoneIcons = \[[\s\S]*?\]\)/, '');
   html = html.replace(/^[ \t]*@php\([^\n]+\)\n/gm, '').replace(/@if\(isset\(\$trajectorySurface\)[\s\S]*?@endif/, '');
   html = html.replace('@disabled($spaces->isEmpty())','');
-  html = html.replace(/@vite\([^\n]+\)/, '<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/household-mobile.css"><link rel="stylesheet" href="/visual-finance.css"><link rel="stylesheet" href="/report-header.css">');
+  html = html.replace(/@vite\([^\n]+\)/, '<link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/household-mobile.css"><link rel="stylesheet" href="/visual-finance.css"><link rel="stylesheet" href="/report-header.css"><link rel="stylesheet" href="/phone-finance.css">');
   html = html.replace(/data-spaces="[^"]*"/, 'data-spaces="[]"');
   // Render each named Blade container, rather than depending on loop order.
   // The drawer also includes the transaction ledger and household property.
@@ -36,10 +37,16 @@ async function main() {
       const name = new URL(route.request().url()).pathname;
       if (name === '/') return route.fulfill({contentType: 'text/html', body: fixture()});
       if (name === '/welcome.html') {
-        const landing = fs.readFileSync(path.join(base, 'resources/views/trajectory/welcome.blade.php'), 'utf8').replace(/\{\{\s*route\('([^']+)'\)[^}]*\}\}/g, (_, name) => '/' + name).replace(/\{\{\s*asset\('([^']+)'\)\s*\}\}/g, (_, name) => '/' + name);
+        // Render the shared-host guest branch. Raw Blade conditions would appear as unbroken text.
+        const landing = fs.readFileSync(path.join(base, 'resources/views/trajectory/welcome.blade.php'), 'utf8')
+          .replace(/^@php\([^\n]+\)\s*/, '')
+          .replace(/@if\(\$trajectoryStandalone\)[\s\S]*?@else([\s\S]*?)@endif/, '$1')
+          .replace(/@if\(!\$trajectoryStandalone\)@guest([\s\S]*?)@endguest\s*@endif/, '$1')
+          .replace(/\{\{\s*Route::has\('register'\)[^}]+\}\}/, '/platform.contact')
+          .replace(/\{\{\s*route\('([^']+)'\)[^}]*\}\}/g, (_, name) => '/' + name).replace(/\{\{\s*asset\('([^']+)'\)\s*\}\}/g, (_, name) => '/' + name);
         return route.fulfill({contentType: 'text/html', body: landing});
       }
-      if (['/app.css', '/household-mobile.css', '/visual-finance.css', '/report-header.css', '/household-mobile.js','/report-controls.js'].includes(name)) return route.fulfill({path: path.join(base, 'resources/js/trajectory', name.slice(1)), contentType: name.endsWith('.css') ? 'text/css' : 'application/javascript'});
+      if (['/app.css', '/household-mobile.css', '/visual-finance.css', '/report-header.css', '/phone-finance.css', '/household-mobile.js','/report-controls.js'].includes(name)) return route.fulfill({path: path.join(base, 'resources/js/trajectory', name.slice(1)), contentType: name.endsWith('.css') ? 'text/css' : 'application/javascript'});
       if (name === '/images/marketplace/studio.jpg') return route.fulfill({path: path.join(base, 'public', name)});
       return route.fulfill({status: 404, body: ''});
     });

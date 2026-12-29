@@ -1,5 +1,11 @@
 ## Trajectory · Planning and standalone signup
 
+The household Plan now puts the cash date and reserve target on a photo
+card. Drag across the forecast to inspect a month, then try the suggested
+income and reset it. The Transactions list pairs each merchant with a
+category icon, date and review state. The detail sheet gives confirmation
+priority and groups occasional actions under **More actions**.
+
 Plan opens with savings runway, upcoming bills and debt payoff. Runway shows
 when cash reaches a month of living costs and when it runs out. The optional
 metals scenario keeps the last-resort silver separate. Debt detail compares

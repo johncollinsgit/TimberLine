@@ -74,15 +74,15 @@ const categorySymbols = new Map(Object.entries({
   taxes:'tax', tax_penalties:'tax', tax_fees:'tax', alcohol:'alcohol', tobacco:'tobacco', gambling:'gambling',
 }));
 
-export function categoryIcon(row) {
+export function categoryIcon(row, colored = false) {
   const split = (row.split_categories?.length ?? 0) > 1;
   const key = split ? 'split' : categorySymbols.get(row.category) || 'default';
   const svg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" focusable="false">${categoryPaths[key]}</svg>`;
-  return `<span class="tr-txn-icon tr-txn-category" aria-hidden="true">${svg}</span>`;
+  return `<span class="tr-txn-icon tr-txn-category"${colored ? ' data-symbol="' + key + '"' : ''} aria-hidden="true">${svg}</span>`;
 }
 
-export function merchantIcon(row) {
+export function merchantIcon(row, colored = false) {
   const brand = recognizedMerchant(row);
-  if (!brand) return categoryIcon(row);
+  if (!brand) return categoryIcon(row,colored);
   return `<span class="tr-txn-icon tr-txn-brand" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><use href="/trajectory-brand/transaction-merchants.svg#${brand}"></use></svg></span>`;
 }

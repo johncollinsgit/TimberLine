@@ -831,6 +831,19 @@ In business cash forecast setup, open **Import a QuickBooks profit and loss repo
 
 ## Household savings runway
 
+The Plan photo shows the estimated cash horizon and the extra monthly
+take-home needed to keep a month of living costs available. The two adjacent
+goals show the next confirmed bill and minimum debt payment when available.
+Tap **Savings runway** and drag across the chart or use the arrow keys for
+each closing balance. **Try it** previews the suggested monthly amount from
+the displayed start month, including any months before the chart year.
+**Reset** clears the extra income. Neither action saves a change.
+
+On phones, open the calendar icon for account, period and add controls.
+Transactions displays categories beside dates. Open an entry to confirm or
+change a suggestion. **More actions** contains bill promotion, similar
+payments and deletion when those actions are available.
+
 Open **Plan → Savings runway** with the whole household selected. Cash starts at the current observed balance after committed funds. The plan uses upcoming cash costs and shows when cash reaches one month of living expenses and when it reaches zero. Dates are monthly estimates. Review any unavailable months, stale balances or missing debt terms before using a result.
 
 The household owner can link a business already available in Trajectory, set the share of gross sales and choose the payment month offset. Confirm that the QuickBooks Income total matches the agreement before enabling it as the gross sales source. Use the history import to load complete months from the linked report and the report’s accounting basis. It is a read of QuickBooks. Existing dated snapshots supply more recent sales. Incomplete current months use actual sales through the latest source day plus an estimate for the remaining days. Past periods without evidence remain open.

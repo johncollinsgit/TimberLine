@@ -2,10 +2,12 @@ import {minor} from './money.js';
 import {projectMetalsBackup, projectRunway, runwayMonths} from './plan-runway-forecast.js';
 import './plan-wizard.css';
 
+const arrow = '<svg class="pt-goal-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+const dateShort = new Intl.DateTimeFormat('en-US', {month:'short',day:'numeric',timeZone:'UTC'});
 const choices = {
-  runway: {title:'Savings runway', detail:'How long will my money last?', icon:'M3 4v16h18M6 8l5 4 4-2 6 6m-4 0h4v-4'},
-  bills: {title:'Upcoming bills', detail:'What’s due before I get paid?', icon:'M7 3v4m10-4v4M3 10h18M3 5h18v16H3zM8 15l3 3 5-5', view:'home-bills'},
-  debt: {title:'Debt payoff', detail:'What could I pay off sooner?', icon:'M2 6h20v12H2zM2 10h20M6 15h4', view:'debt'},
+  runway: {title:'Savings runway', icon:'M3 18l6-7 4 3 8-9M14 5h7v7'},
+  bills: {title:'Upcoming bills', icon:'M7 3v4m10-4v4M3 10h18M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2zM8 15l3 3 5-5', view:'home-bills'},
+  debt: {title:'Debt payoff', icon:'M5 5h14q3 0 3 3v8q0 3-3 3H5q-3 0-3-3V8q0-3 3-3zM2 10h20M6 15h4', view:'debt'},
 };
 const dateFormat = new Intl.DateTimeFormat('en-US', {month:'short',timeZone:'UTC'});
 const fullMonth = new Intl.DateTimeFormat('en-US', {month:'long',year:'numeric',timeZone:'UTC'});
@@ -85,17 +87,48 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
     return projection.reviewMonth || !projection.through ? 'Needs review' : 'After ' + monthName(projection.through);
   }
   function timeline(projection, year) {
-    if (!projection.months.length) return '';
     const inYear = projection.months.filter(row => row.month.startsWith(String(year) + '-'));
     const months = inYear.length ? inYear : projection.months.slice(-12);
-    const marks = months.map(row => {
-      const phase = row.balance_cents <= 0 ? 'short' : numberValue(projection.reserve) && row.balance_cents <= projection.reserve ? 'reserve' : 'covered';
-      return '<li class="pt-runway-' + phase + '" title="' + esc(monthName(row.month) + ' · ' + cash(row.balance_cents)) +
-        '"><span aria-hidden="true">' + esc(dateFormat.format(monthDate(row.month))) + '</span><span class="sr-only">' +
-        esc(monthName(row.month) + ', cash balance ' + cash(row.balance_cents)) + '</span></li>';
+    if (!months.length) return '';
+    const balances = months.map(row => row.balance_cents);
+    const upper = Math.max(0,...balances), lower = Math.min(0,...balances);
+    const y = value => 9 + 92 * (upper - value) / (upper - lower || 1);
+    const x = index => (index + .5) * 320 / months.length;
+    const point = index => x(index) + ',' + y(balances[index]);
+    const path = 'M' + months.map((_,i) => point(i)).join(' L');
+    const zero = y(0);
+    const selected = Math.max(0,months.findIndex(row => row.month === projection.gapMonth));
+    const markers = months.map((row,i) => {
+      const color = row.month === projection.zeroMonth ? '#ffab95'
+        : row.month === projection.reserveMonth ? '#ffd07f' : '';
+      if (!color && i && i !== months.length - 1) return '';
+      return '<circle cx="' + x(i) + '" cy="' + y(row.balance_cents) + '" r="' + (color ? 5 : 3.3) +
+        '" fill="' + (color || (row.balance_cents < 0 ? '#ffab95' : '#bbf0d7')) + '" stroke="#12473f" stroke-width="1.7"/>';
     }).join('');
-    return '<ol class="pt-runway-timeline" aria-label="Closing cash by month" style="--pt-runway-columns:' +
-      months.length + '">' + marks + '</ol>';
+    const describe = row => monthName(row.month) + ' · ' + cash(row.balance_cents);
+    const marks = months.map((row,index) => {
+      const description = describe(row);
+      return '<li data-x="' + x(index) + '" data-y="' + y(row.balance_cents) + '" title="' + esc(description) + '"><span aria-hidden="true">' + esc(dateFormat.format(monthDate(row.month))) +
+        '</span><span class="sr-only">' + esc(description) + '</span></li>';
+    }).join('');
+    // The zero line and fill use the same linear scale as the closing balances.
+    return `<div class="pt-cash-path">
+      <svg viewBox="0 0 320 110" aria-hidden="true">
+        <defs>
+          <linearGradient id="pt-cash-shade" x2="0" y2="1"><stop stop-color="#86e7b9" stop-opacity=".4"/><stop offset="1" stop-color="#86e7b9" stop-opacity=".02"/></linearGradient>
+          <clipPath id="pt-short-zone"><rect x="0" y="${zero}" width="320" height="${110-zero}"/></clipPath>
+        </defs>
+        <path d="${path} L${x(months.length-1)},${zero} L${x(0)},${zero} Z" fill="url(#pt-cash-shade)"/>
+        <path d="M0 ${zero}H320" stroke="#ffffff70" stroke-dasharray="3 4"/>
+        <path d="${path}" stroke="#abf3ce" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        <path d="${path}" stroke="#ffb9a7" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" fill="none" clip-path="url(#pt-short-zone)"/>
+        ${markers}
+        <circle class="pt-cash-point" r="5" fill="#143f35" stroke="#fff" stroke-width="2" visibility="hidden"/>
+      </svg>
+      ${months.length > 1 ? `<input type="range" name="pt-runway-month" min="0" max="${months.length-1}" value="${selected}"
+        aria-label="Closing cash by month" aria-valuetext="${esc(describe(months[selected]))}">` : ''}
+      <span class="pt-zero" style="top:${zero / 110 * 100}%">$0</span>
+      </div><ol class="pt-runway-timeline" aria-label="Closing cash by month" style="--pt-runway-columns:${months.length}">${marks}</ol>`;
   }
   function metalValues(report) {
     let remainingReserve = Number(report.config?.silver_reserve_ounces ?? 0);
@@ -142,7 +175,8 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
       if (!tier || tier.net < projected.gapCents || tier.fine <= 0) return [];
       return [ounces(Math.min(tier.fine, Math.ceil(projected.gapCents * tier.fine / tier.net * 1000) / 1000)) + ' oz ' + metal];
     }) : [];
-    return '<div class="pt-runway-backup"><h3>Metals backup</h3>' +
+    return '<details class="pt-runway-backup"' + (draft.withMetals ? ' open' : '') + '><summary>Metals backup' +
+      (numberValue(values.first) ? '<span>Est. ' + esc(cash(values.first)) + '</span>' : '') + '</summary>' +
       '<div class="pt-runway-fact"><span>First sale estimate</span><strong>' + esc(cash(values.first)) + '</strong></div>' +
       (totalReserve ? '<div class="pt-runway-fact"><span>Last resort · ' + esc(ounces(totalReserve)) +
         ' oz silver</span><strong>' + esc(cash(values.reserve)) + '</strong></div>' : '') +
@@ -155,7 +189,7 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
       '<ul class="pt-runway-prices">' + report.metals.map(lot =>
         '<li><strong>' + esc(lot.name) + '</strong><span>' + esc(Number(lot.fine_ounces) > 0 ? ounces(lot.fine_ounces) + ' oz fine' : 'Weight unknown') +
         ' · ' + esc(cash(lot.estimated_net_cents)) + '</span><small>' + esc([lot.status?.replaceAll('_',' '),lot.quote_at].filter(Boolean).join(' · ')) +
-        '</small></li>').join('') + '</ul><p class="pt-runway-note">Estimated proceeds can change. This scenario assumes a sale before the first uncovered month.</p></details></div>';
+        '</small></li>').join('') + '</ul><p class="pt-runway-note">Estimated proceeds can change. This scenario assumes a sale before the first uncovered month.</p></details></details>';
   }
   function rowsDetail(projection) {
     if (!projection.months.length) return '';
@@ -170,17 +204,24 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
   }
   function result(report) {
     const input = whatIf(report);
-    if (input.error) return '<p class="pt-runway-note" role="alert">' + esc(input.error) + '</p>';
+    if (input.error) return {summary:'<p class="pt-runway-note" role="alert">' + esc(input.error) + '</p>',details:''};
     const projected = projectRunway(input);
     const issues = report.issues ?? [];
     const note = projected.gapMonth ? cash(projected.gapCents) + ' short in ' + monthName(projected.gapMonth)
       : projected.reviewMonth ? 'Check inputs for ' + monthName(projected.reviewMonth)
       : projected.through ? cash(projected.endCash) + ' after ' + monthName(projected.through)
       : 'Add opening cash, spending or income below.';
-    const needed = numberValue(projected.minimum) ? cash(Math.max(projected.minimum - input.extra,0)) + ' per month' : 'Needs review';
-    const reserveTarget = numberValue(projected.minimumForReserve) && projected.minimumForReserve !== projected.minimum
-      ? '<div class="pt-runway-fact"><span>To keep one month in cash</span><strong>' +
-        esc(cash(Math.max(projected.minimumForReserve - input.extra,0))) + ' per month</strong></div>' : '';
+    const reserveKnown = numberValue(projected.minimumForReserve);
+    const target = reserveKnown ? projected.minimumForReserve : projected.minimum;
+    const extraNeeded = numberValue(target) ? Math.max(target - input.extra,0) : null;
+    const incomeLabel = (input.extra ? 'Still needed' : 'Extra income') +
+      (reserveKnown ? ' to keep a month in reserve' : ' to cover costs');
+    const coverOnly = reserveKnown && projected.minimum !== target && extraNeeded > 0
+      ? '<div class="pt-runway-cover">To cover costs only <strong>' +
+        esc(cash(Math.max(projected.minimum - input.extra,0))) + '/mo</strong></div>' : '';
+    const preview = input.extra || extraNeeded > 0
+      ? '<button type="button" data-action="pt-runway-preview" data-cents="' + (input.extra ? 0 : target) +
+        '">' + (input.extra ? 'Reset' : 'Try it') + '</button>' : '';
     const config = report.config;
     const business = config?.business_name ?? report.businesses?.find(row => Number(row.id) === Number(config?.business_space_id))?.name;
     const reserve = numberValue(projected.reserve)
@@ -189,18 +230,32 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
       ? '<div class="pt-runway-fact"><span>Opening cash available</span><strong>' + esc(cash(input.available_cents)) + '</strong></div>' : '';
     const businessName = !input.manual && business && numberValue(config?.share_bps)
       ? '<div class="pt-runway-fact"><span>' + esc(business) + '</span><strong>' + esc(dollars(config.share_bps)) + '% of gross sales</strong></div>' : '';
-    const evidence = reserve || opening || businessName ? '<div class="pt-runway-basis">' + opening + reserve + businessName + '</div>' : '';
-    return '<div class="pt-runway-hero"><div class="pt-runway-top"><span>' +
-      esc(input.manual ? 'Your estimate' : 'Cash forecast') + '</span><span>' + esc(String(report.year ?? '')) +
-      '</span></div><div class="pt-runway-dates"><div><strong>' + esc(milestoneDate(projected,'reserveMonth')) +
-      '</strong><span>One month of costs left</span></div><div><strong>' + esc(milestoneDate(projected,'zeroMonth')) +
-      '</strong><span>Available cash reaches zero</span></div></div>' + timeline(projected, report.year) + '<p>' + esc(note) + '</p></div>' +
-      '<div class="pt-runway-income"><div class="pt-runway-fact"><span>' + (input.extra > 0 ? 'Income still needed to cover costs' : 'Extra income to cover costs') +
-      '</span><strong>' + esc(needed) + '</strong></div>' + reserveTarget + '</div>' +
-      evidence + metals(report,input,projected) + rowsDetail(projected) +
+    const evidence = reserve || opening || businessName ? '<details class="pt-runway-basis"><summary>Forecast inputs</summary>' +
+      opening + reserve + businessName + '</details>' : '';
+    const protectedThrough = numberValue(projected.reserve) && projected.through && !projected.reviewMonth &&
+      !projected.reserveMonth && !projected.openingReserve;
+    const milestones = protectedThrough
+      ? '<div class="pt-runway-covered"><span>One month in reserve through</span><strong>' + esc(monthName(projected.through)) + '</strong></div>'
+      : `<div class="pt-runway-dates">
+        <div><span>One month left</span><strong>${esc(milestoneDate(projected,'reserveMonth'))}</strong></div>
+        <div><span>Cash runs out</span><strong>${esc(milestoneDate(projected,'zeroMonth'))}</strong></div>
+      </div>`;
+    const summary = `<div class="pt-runway-hero">
+      <div class="pt-runway-top"><span>${input.manual || input.extra ? 'Cash preview' : 'Projected cash'}</span><span>${esc(String(report.year ?? ''))}</span></div>
+      ${milestones}
+      ${timeline(projected,report.year)}
+      <p>${esc(note)}</p>
+    </div>
+    <div class="pt-runway-income">
+      <span>${esc(incomeLabel)}</span>
+      <div class="pt-runway-amount"><strong>${numberValue(extraNeeded) ? esc(cash(extraNeeded)) + '<small>/mo</small>' : 'Needs review'}</strong>${preview}</div>
+      ${coverOnly}
+    </div>`;
+    const details =
       (issues.length && !input.manual ? '<details class="pt-runway-issues"><summary>What to review</summary><ul>' +
         issues.map(issue => '<li>' + esc(typeof issue === 'string' ? issue : issue.message ?? issue.label ?? 'Check the source data') + '</li>').join('') +
-        '</ul></details>' : '');
+        '</ul></details>' : '') + metals(report,input,projected) + evidence + rowsDetail(projected);
+    return {summary,details};
   }
   function loanOptions(report) {
     const candidates = report.excluded_loan_candidates ?? [];
@@ -248,23 +303,54 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
   }
   function runway() {
     const report = getData().household_runway ?? {year:null,months:[]};
-    return '<section class="pt-plan-runway" aria-label="Savings runway"><div data-pt-runway-results aria-live="polite">' + result(report) +
-      '</div><label class="pt-field pt-runway-extra">Try extra monthly take-home ($)<input type="text" inputmode="decimal" name="pt-runway-extra" ' +
-      'placeholder="0" value="' + esc(draft.extra) + '"></label>' +
+    const {summary,details} = result(report);
+    const first = report.bridge?.[0]?.month ?? report.months?.[0]?.month;
+    const start = first ? '<small>Starting ' + esc(monthName(first)) + '</small>' : '';
+    return '<section class="pt-plan-runway" aria-label="Savings runway"><div data-pt-runway-results aria-live="polite">' + summary +
+      '</div><label class="pt-runway-extra"><span>Extra monthly take-home' + start + '</span><input type="text" inputmode="decimal" name="pt-runway-extra" ' +
+      'placeholder="$0" value="' + esc(draft.extra) + '"></label>' +
+      '<div class="pt-runway-more">' + details + '</div>' +
       '<details class="pt-runway-manual"><summary>Try your own numbers</summary><div class="pt-fields">' +
       [['opening','Opening cash'],['cost','Monthly costs'],['income','Monthly take-home']].map(([name,label]) =>
         '<label class="pt-field">' + label + ' ($)<input type="text" name="pt-runway-' + name + '" inputmode="decimal" value="' +
         esc(draft[name]) + '"></label>').join('') + '</div><p class="pt-runway-note">Entered amounts replace forecast inputs in this preview.</p></details>' +
       setup(report) + '</section>';
   }
+  function goals() {
+    const data = getData(), report = data.household_runway;
+    const projection = report && projectRunway({...report,rows:[...(report.bridge ?? []),...(report.months ?? [])]});
+    const through = projection?.through;
+    const depleted = projection?.openingZero || projection?.zeroMonth;
+    const headline = projection?.openingZero ? 'No cash cushion' : depleted ? milestoneDate(projection,'zeroMonth')
+      : through && !projection.reviewMonth ? monthName(through) : 'Plan your runway';
+    const caption = projection?.openingZero ? 'At the start of this plan' : depleted ? 'Cash runs out around' : through && !projection.reviewMonth ? 'Cash lasts through' : 'How long will your savings last?';
+    const bills = data.monthly_bills;
+    const due = bills?.rows?.find(row => !row.reference_only && row.status === 'due' && !row.estimated &&
+      row.due_on >= bills.as_of && numberValue(row.amount_cents) && (row.currency ?? bills.currency) === 'USD');
+    const strategy = data.planning?.debt_strategy;
+    const payment = strategy?.status === 'estimated' && strategy.minimum_monthly_cents > 0 ? strategy.minimum_monthly_cents : null;
+    const topUp = projection?.minimumForReserve;
+    const target = numberValue(topUp) && topUp > 0
+      ? '<span class="pt-goal-target"><span>Keep a month in reserve</span><strong>+' + esc(cash(topUp)) + '/mo</strong></span>' : '';
+    const preview = {
+      runway:[headline, caption],
+      bills:due ? [cash(due.amount_cents),'Due ' + dateShort.format(new Date(due.due_on + 'T12:00:00Z'))] : ['Calendar','See due dates'],
+      debt:payment ? [cash(payment),'Monthly minimum'] : ['Strategies','Compare payments'],
+    };
+    return '<div class="pt-wizard-choices">' + Object.entries(choices).map(([key, choice]) => {
+      const [value,label] = preview[key];
+      return `<button type="button" class="pt-wizard-choice${goal === key ? ' pt-wizard-recent' : ''}" data-action="${choice.view ? 'plan-nav' : 'pt-wizard-goal'}" data-goal="${key}"${choice.view ? ' data-view="' + choice.view + '"' : ''}>
+        <svg class="pt-goal-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${choice.icon}"/></svg>
+        <span class="pt-goal-title">${choice.title}</span>${arrow}
+        <span class="pt-goal-copy"><small>${esc(label)}</small><strong>${esc(value)}</strong></span>
+        ${key === 'runway' ? target : ''}
+      </button>`;
+    }).join('') + '</div>';
+  }
   function content() {
-    if (goal === 'runway') return '<header class="pt-wizard-return"><h2>Savings runway</h2>' + btn('Change goal','pt-wizard-reset') + '</header>' + runway();
-    const card = (key, choice) => '<button type="button" class="pt-wizard-choice' + (goal === key ? ' pt-wizard-recent' : '') + '" data-action="' +
-      (choice.view ? 'plan-nav' : 'pt-wizard-goal') + '" data-goal="' + key + '"' +
-      (choice.view ? ' data-view="' + choice.view + '"' : '') + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + choice.icon +
-      '"/></svg><span><strong>' + choice.title + '</strong><small>' + choice.detail + '</small></span><span aria-hidden="true">›</span></button>';
-    return '<h2 class="pt-wizard-title">What would you like to plan?</h2><div class="pt-wizard-choices">' +
-      Object.entries(choices).map(([key,choice]) => card(key,choice)).join('') + '</div>';
+    if (goal !== 'runway') return goals();
+    return '<header class="pt-wizard-return"><button type="button" data-action="pt-wizard-reset" aria-label="Change goal">' +
+      arrow + '</button><h2>Savings runway</h2></header>' + runway();
   }
   function render() {
     reset();
@@ -274,6 +360,17 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
     const node = target.closest('[data-pt-wizard]');
     if (!node || !target.name?.startsWith('pt-runway-')) return false;
     const field = target.name.slice('pt-runway-'.length);
+    if (field === 'month') {
+      const mark = node.querySelectorAll('.pt-runway-timeline li')[target.valueAsNumber];
+      if (!mark) return true;
+      const point = node.querySelector('.pt-cash-point');
+      point.setAttribute('cx',mark.dataset.x);
+      point.setAttribute('cy',mark.dataset.y);
+      point.setAttribute('visibility','visible');
+      target.setAttribute('aria-valuetext',mark.title);
+      node.querySelector('.pt-runway-hero p').textContent = mark.title;
+      return true;
+    }
     if (field === 'business') {
       const confirmation = node.querySelector('[name="pt-runway-confirm-sales"]');
       if (confirmation) confirmation.checked = false;
@@ -285,8 +382,13 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
       draft[field] = target.value;
     } else return true;
     const results = node.querySelector('[data-pt-runway-results]');
-    results.innerHTML = result(getData().household_runway ?? {year:null,months:[]});
-    if (field === 'metals') results.querySelector('[name="pt-runway-metals"]')?.focus({preventScroll:true});
+    const more = node.querySelector('.pt-runway-more');
+    const open = Array.from(more.querySelectorAll('details[open]'), item => item.className);
+    const next = result(getData().household_runway ?? {year:null,months:[]});
+    results.innerHTML = next.summary;
+    more.innerHTML = next.details;
+    more.querySelectorAll('details').forEach(item => { if (open.includes(item.className)) item.open = true; });
+    if (field === 'metals') more.querySelector('[name="pt-runway-metals"]')?.focus({preventScroll:true});
     return true;
   }
   function feedback(node, spaceId) {
@@ -374,6 +476,13 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
   async function handle(action, button) {
     const node = button.closest('[data-pt-wizard]');
     if (!node) return false;
+    if (action === 'pt-runway-preview') {
+      const field = node.querySelector('[name="pt-runway-extra"]');
+      field.value = Number(button.dataset.cents) ? dollars(Number(button.dataset.cents)) : '';
+      input(field);
+      node.querySelector('[data-action="pt-runway-preview"]')?.focus({preventScroll:true});
+      return true;
+    }
     if (action === 'pt-runway-save') {
       await save(button,node);
       return true;

@@ -224,7 +224,25 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
   await expect(wizard.getByRole('button',{name:/Debt payoff/})).toBeVisible();
   await wizard.getByRole('button',{name:/Savings runway/}).click();
   await expect(wizard.getByRole('region',{name:'Savings runway'})).toBeVisible();
+  const slider = wizard.getByRole('slider',{name:'Closing cash by month'});
+  const estimates = wizard.locator('.pt-runway-timeline li');
+  if (await estimates.count() > 1) {
+    await slider.press('End');
+    await expect(slider).toHaveAttribute('aria-valuetext',await estimates.last().getAttribute('title'));
+    await expect(wizard.locator('.pt-runway-hero p')).toHaveText(await estimates.last().getAttribute('title'));
+  }
+  const preview = wizard.locator('[data-action="pt-runway-preview"]');
+  if (await preview.count()) {
+    const target = Number(await preview.getAttribute('data-cents'));
+    const extra = wizard.locator('[name="pt-runway-extra"]');
+    await preview.click();
+    await expect(extra).toHaveValue(String(target/100));
+    await expect(preview).toHaveText('Reset');
+    await preview.click();
+    await expect(extra).toHaveValue('');
+  }
   await wizard.getByRole('button',{name:'Change goal'}).click();
+  assert.ok(!requests.some(request => ['PATCH','PUT','DELETE'].includes(request.method)), 'A preview leaves the saved plan unchanged');
   const planDetails = () => plan.locator('[data-pt-plan-details]').evaluate(node => { node.open = true; });
   await planDetails();
   assert.equal(requests.filter(request => request.path.endsWith('/plan-context')).length, 1);

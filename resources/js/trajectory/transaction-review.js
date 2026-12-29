@@ -108,7 +108,16 @@ export function initCompactTransactionList({root, getContext}) {
     const headingAmount = amount?.cloneNode(true);
     if (headingAmount) [...headingAmount.children].forEach(node => node.remove());
     heading.textContent = merchant?.textContent.trim() || 'Transaction details';
-    modal.querySelector('[data-transaction-detail-date]').textContent = [date?.textContent.trim(), headingAmount?.textContent.trim()].filter(Boolean).join(' · ');
+    const dateText = date?.querySelector('span')?.textContent.trim() ?? date?.textContent.trim();
+    const amountText = headingAmount?.textContent.trim();
+    const caption = modal.querySelector('[data-transaction-detail-date]');
+    caption.textContent = [dateText, amountText].filter(Boolean).join(' · ');
+    const ledger = root.classList.contains('tr-phone-ledger');
+    if (ledger && amountText) {
+      const price = doc.createElement('strong');
+      price.textContent = amountText;
+      caption.replaceChildren(price, dateText || '');
+    }
     body.replaceChildren();
     for (const cell of row.cells) {
       if (cell.hasAttribute('data-ledger-selection') || cell === date || !cell.textContent.trim() && !cell.children.length) continue;
@@ -138,6 +147,19 @@ export function initCompactTransactionList({root, getContext}) {
       if (category) category.after(controls);
       else body.prepend(controls);
     }
+    if (ledger) {
+      // Keep the primary confirmation and one way to choose another category.
+      if (body.querySelector('[data-action="category-review-change"]')) body.querySelector('[data-action="quick-category"]')?.remove();
+      const actions = body.querySelector('[data-detail-group="actions"]');
+      const more = actions?.querySelectorAll('[data-action="ledger-history"],[data-action="ledger-delete"],.tr-promote-bill') ?? [];
+      if (more.length) {
+        const options = doc.createElement('details');
+        options.className = 'tr-detail-more';
+        options.innerHTML = '<summary>More actions</summary>';
+        options.append(...more);
+        actions.append(options);
+      }
+    }
     if (editingCategory) body.querySelector('[data-vf-category]')?.focus({preventScroll:true});
     else if (focused) [...body.querySelectorAll('[data-action]')].find(node => node.dataset.action === focused)?.focus({preventScroll: true});
   }
@@ -147,7 +169,10 @@ export function initCompactTransactionList({root, getContext}) {
       event.preventDefault();event.stopImmediatePropagation();
       const row = button.closest('tr[data-list-key]');if (!row) return;
       opener = button;selected = row.dataset.listKey;entry = row.dataset.entryKey;context = key();sourceHtml = null;sync();
-      modal.showModal();modal.querySelector('[data-close-transaction-detail]').focus({preventScroll: true});return;
+      modal.showModal();
+      const focus = root.classList.contains('tr-phone-ledger') ? modal.querySelector('h2') : modal.querySelector('[data-close-transaction-detail]');
+      focus.tabIndex = focus.matches('h2') ? -1 : 0;
+      focus.focus({preventScroll:true});return;
     }
     if (event.target.closest('[data-close-transaction-detail]')) {close();return;}
     // The original native editor takes over for deeper details or a split.
@@ -360,6 +385,13 @@ export function canSplitTransaction(row) {
 
 export function renderLegacyTransactionLedger({ledgerActions,rows,scope,active,filter,quickActions=false,transactionReview,esc,title,date,evidenceMoney,btn,empty,billPromotionButton=()=>''}) {
 
+  function phoneMeta(row) {
+    if (!quickActions) return '';
+    const review = !row.reviewed || ['unmatched','changed'].includes(row.transfer_review);
+    const label = review ? 'Needs review' : transferRow(row) ? movementLabel(row)
+      : row.split_categories?.length ? 'Split' : transactionCategoryLabel(row,title);
+    return `<span class="tr-phone-category${review ? ' is-review' : ''}">${esc(label)}</span>`;
+  }
   function primary(row) {
     const space=row.space_id||active;
     if(transferRow(row))return transferButton(row,space,esc);
@@ -368,5 +400,5 @@ export function renderLegacyTransactionLedger({ledgerActions,rows,scope,active,f
     return ledgerActions?.primary(row,space) || (scope!=='both' && transactionReview.slot?.(row,'primary')) ||
       (quickActions&&scope!=='both'&&canChooseCategory(row)?btn(row.reviewed?'Edit category':'Choose category','quick-category',actions):'') || (row.editable||row.attribution_editable?btn(row.reviewed?'Edit category':'Categorize','classify',`data-id="${row.id}" data-space-id="${space}"`):'Allocated');
   }
-  return rows.length?`${transactionReview.renderUndo()}<div class="tr-table-wrap tr-review-table-wrap"><table class="tr-table tr-review-table ${ledgerActions?'tr-ledger-sheet':''} ${filter.review?'tr-needs-review':''}"><caption>${rows.length} transactions</caption><thead><tr>${ledgerActions?'<th scope="col" data-ledger-selection aria-label="Select transactions"></th>':''}<th>Date</th>${scope==='both'?'<th>Space</th>':''}<th>Merchant</th><th>Category</th><th>Classification</th><th>Amount</th><th>Review</th></tr></thead><tbody>${rows.map(t=>`<tr data-list-key="${esc((t.space_id||active)+':'+reviewRowKey(t))}">${ledgerActions?`<td data-ledger-selection>${ledgerActions.checkbox(t,t.space_id||active)}</td>`:''}<td data-label="Date" class="tr-review-date">${date(t.date)}</td>${scope==='both'?`<td><span class="tr-pill">${esc(t.space_label)}</span></td>`:''}<td data-label="Merchant" class="tr-review-merchant"><button type="button" class="tr-list-merchant-mobile" data-action="transaction-list-detail">${merchantIcon(t)}${esc(t.merchant)}</button><span class="tr-list-merchant-desktop">${merchantIcon(t)}${esc(t.merchant)}</span>${transactionIdentityHtml(t,{esc})}<div class="tr-subtle">${esc(title(t.flow))}</div></td><td data-label="Category" class="tr-review-category">${transferRow(t) ? esc(movementLabel(t)) : categoryIcon(t)}${transferRow(t) ? '' : t.split_categories?.length ? `Split · ${t.split_categories.map(category => esc(title(category))).join(' / ')}` : esc(transactionCategoryLabel(t,title))}${scope === 'both' ? '' : transactionReview.slot(t)}</td><td data-label="Flags">${t.face_punched?'<span class="tr-pill">Face Punched</span> ':''}${t.bullshit_spending?'<span class="tr-pill">Bullshit Spending</span>':''}</td><td data-label="Amount" class="tr-money tr-review-amount ${t.amount_cents>0?'tr-positive':''}">${evidenceMoney(t,t.amount_cents)}${t.statement_amount_cents!=null && !t.amount_basis?`<small class="tr-subtle tr-statement-amount">Statement ${evidenceMoney(t,t.statement_amount_cents)}</small>`:''}${refundMatchLabel(t, esc)}${t.tax_purpose?`<div class="tr-subtle">${!['tax_economic_cost','sales_tax_principal','owned_bank_cash'].includes(t.amount_basis)?'Full bank amount; components below<br>':''}${['tax_economic_cost','sales_tax_principal'].includes(t.amount_basis)?`Bank amount ${evidenceMoney(t,t.bank_amount_cents)}<br>Shown: ${t.economic_category?esc(title(t.economic_category)):t.economic_categories?.length?t.economic_categories.map(c=>esc(title(c))).join(', '):'known economic costs'}<br>`:''}${t.tax_purpose.valid&&t.tax_purpose.components?`Sales-tax principal ${evidenceMoney(t,t.tax_purpose.components.tax_principal_cents)}<br>Interest ${evidenceMoney(t,t.tax_purpose.components.interest_cents)} · Penalty ${evidenceMoney(t,t.tax_purpose.components.penalty_cents)} · Fees ${evidenceMoney(t,t.tax_purpose.components.other_fees_cents)}`:esc(t.tax_purpose.issue||'Tax purpose / economic split needs review')}</div>`:''}${t.amount_basis==='owned_bank_cash'?`<div class="tr-subtle">Full bank cash<br>Economic allocation ${evidenceMoney(t,t.allocated_amount_cents)}</div>`:''}${t.amount_basis==='owned_credit_activity'?`<div class="tr-subtle">Full card amount<br>Economic allocation ${evidenceMoney(t,t.allocated_amount_cents)}<br>${esc(t.currency||'Currency unavailable')}</div>`:''}</td><td data-label="Actions" class="tr-review-actions">${ledgerActions&&!transferRow(t)?`<div class="tr-ledger-primary">${primary(t)}${quickActions&&canSplitTransaction(t)&&!t.split_categories?.length?btn('Split','split-ledger',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):''}</div>`:''}<div class="${ledgerActions&&!transferRow(t)?'tr-ledger-detail-actions':''}">${transferRow(t) ? transferButton(t,t.space_id||active,esc) : t.editable||t.attribution_editable?btn(quickActions?'Edit details':t.reviewed?'Edit category':'Categorize','classify',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):'Allocated'}${quickActions&&scope!=='both'&&canChooseCategory(t)?btn('Choose category','quick-category',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):''}${quickActions&&canSplitTransaction(t)?btn(t.split_categories?.length?'Edit split':'Split','split-ledger',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):''}${billPromotionButton(t,t.space_id||active,esc)}${ledgerActions?.detail(t,t.space_id||active)??''}</div></td></tr>`).join('')}</tbody></table></div>`:transactionReview.renderUndo()+empty(filter.review?'Everything in this space is reviewed.':'No transactions match this view.');
+  return rows.length?`${transactionReview.renderUndo()}<div class="tr-table-wrap tr-review-table-wrap"><table class="tr-table tr-review-table ${ledgerActions?'tr-ledger-sheet':''} ${filter.review?'tr-needs-review':''}"><caption>${rows.length} transactions</caption><thead><tr>${ledgerActions?'<th scope="col" data-ledger-selection aria-label="Select transactions"></th>':''}<th>Date</th>${scope==='both'?'<th>Space</th>':''}<th>Merchant</th><th>Category</th><th>Classification</th><th>Amount</th><th>Review</th></tr></thead><tbody>${rows.map(t=>`<tr data-list-key="${esc((t.space_id||active)+':'+reviewRowKey(t))}">${ledgerActions?`<td data-ledger-selection>${ledgerActions.checkbox(t,t.space_id||active)}</td>`:''}<td data-label="Date" class="tr-review-date"><span>${date(t.date)}</span>${phoneMeta(t)}</td>${scope==='both'?`<td><span class="tr-pill">${esc(t.space_label)}</span></td>`:''}<td data-label="Merchant" class="tr-review-merchant"><button type="button" class="tr-list-merchant-mobile" data-action="transaction-list-detail">${merchantIcon(t,quickActions && !transferRow(t) && t.source_identity?.authorized_source !== false)}${esc(t.merchant)}</button><span class="tr-list-merchant-desktop">${merchantIcon(t)}${esc(t.merchant)}</span>${transactionIdentityHtml(t,{esc})}<div class="tr-subtle">${esc(title(t.flow))}</div></td><td data-label="Category" class="tr-review-category">${transferRow(t) ? esc(movementLabel(t)) : categoryIcon(t)}${transferRow(t) ? '' : t.split_categories?.length ? `Split · ${t.split_categories.map(category => esc(title(category))).join(' / ')}` : esc(transactionCategoryLabel(t,title))}${scope === 'both' ? '' : transactionReview.slot(t)}</td><td data-label="Flags">${t.face_punched?'<span class="tr-pill">Face Punched</span> ':''}${t.bullshit_spending?'<span class="tr-pill">Bullshit Spending</span>':''}</td><td data-label="Amount" class="tr-money tr-review-amount ${t.amount_cents>0?'tr-positive':''}">${evidenceMoney(t,t.amount_cents)}${t.statement_amount_cents!=null && !t.amount_basis?`<small class="tr-subtle tr-statement-amount">Statement ${evidenceMoney(t,t.statement_amount_cents)}</small>`:''}${refundMatchLabel(t, esc)}${t.tax_purpose?`<div class="tr-subtle">${!['tax_economic_cost','sales_tax_principal','owned_bank_cash'].includes(t.amount_basis)?'Full bank amount; components below<br>':''}${['tax_economic_cost','sales_tax_principal'].includes(t.amount_basis)?`Bank amount ${evidenceMoney(t,t.bank_amount_cents)}<br>Shown: ${t.economic_category?esc(title(t.economic_category)):t.economic_categories?.length?t.economic_categories.map(c=>esc(title(c))).join(', '):'known economic costs'}<br>`:''}${t.tax_purpose.valid&&t.tax_purpose.components?`Sales-tax principal ${evidenceMoney(t,t.tax_purpose.components.tax_principal_cents)}<br>Interest ${evidenceMoney(t,t.tax_purpose.components.interest_cents)} · Penalty ${evidenceMoney(t,t.tax_purpose.components.penalty_cents)} · Fees ${evidenceMoney(t,t.tax_purpose.components.other_fees_cents)}`:esc(t.tax_purpose.issue||'Tax purpose / economic split needs review')}</div>`:''}${t.amount_basis==='owned_bank_cash'?`<div class="tr-subtle">Full bank cash<br>Economic allocation ${evidenceMoney(t,t.allocated_amount_cents)}</div>`:''}${t.amount_basis==='owned_credit_activity'?`<div class="tr-subtle">Full card amount<br>Economic allocation ${evidenceMoney(t,t.allocated_amount_cents)}<br>${esc(t.currency||'Currency unavailable')}</div>`:''}</td><td data-label="Actions" class="tr-review-actions">${ledgerActions&&!transferRow(t)?`<div class="tr-ledger-primary">${primary(t)}${quickActions&&canSplitTransaction(t)&&!t.split_categories?.length?btn('Split','split-ledger',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):''}</div>`:''}<div class="${ledgerActions&&!transferRow(t)?'tr-ledger-detail-actions':''}">${transferRow(t) ? transferButton(t,t.space_id||active,esc) : t.editable||t.attribution_editable?btn(quickActions?'Edit details':t.reviewed?'Edit category':'Categorize','classify',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):'Allocated'}${quickActions&&scope!=='both'&&canChooseCategory(t)?btn('Choose category','quick-category',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):''}${quickActions&&canSplitTransaction(t)?btn(t.split_categories?.length?'Edit split':'Split','split-ledger',`data-id="${t.id}" data-space-id="${t.space_id||active}"`):''}${billPromotionButton(t,t.space_id||active,esc)}${ledgerActions?.detail(t,t.space_id||active)??''}</div></td></tr>`).join('')}</tbody></table></div>`:transactionReview.renderUndo()+empty(filter.review?'Everything in this space is reviewed.':'No transactions match this view.');
 }

@@ -17,7 +17,7 @@ export function planningUI({getData, householdPlan, spaces, esc, money, precise,
   function planning(){
     const report = getData().household_trajectory;
     if (!report) return savedPlan();
-    return householdPlan.render(report) + '<details class="pt-legacy"><summary>Income sources, goals and debt options</summary>' + savedPlan() + '</details>';
+    return householdPlan.render(report) + '<details class="pt-legacy"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Goals &amp; plan settings</summary>' + savedPlan() + '</details>';
   }
   function savedPlan(){
     const data=getData(),p=data.planning,view=planOverview(data),d=p.debt_strategy;

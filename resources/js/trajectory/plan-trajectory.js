@@ -161,7 +161,7 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
     const extras = monthly.goals_cents + monthly.debt_extra_cents;
     return `<div class="pt-trajectory">
       ${wizard.render()}
-      <details class="pt-plan-details" data-pt-plan-details><summary>Income and spending details</summary>
+      <details class="pt-plan-details" data-pt-plan-details><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 18h18M7 2l-4 4 4 4m10 4 4 4-4 4"/></svg>Income &amp; spending</summary>
       <div class="pt-monthly" data-pt-monthly data-space-id="${Number(getData().space.id)}">
       <section class="pt-hero"><div><span class="pt-kicker">Monthly take-home needed</span><strong class="pt-target" data-pt-target>${esc(money(target))}</strong><p class="pt-note">Projected spending and recorded required payments, before optional savings and extra debt payoff.${getData().planning?.debt_strategy?.missing?.length ? ' Some debt payments still need current lender terms.' : monthly.status !== 'estimated' ? ' Based on incomplete records.' : ''}</p></div>
         <div class="pt-earnings">${line('Expected take-home', money(income))}<div data-pt-gap>${line(difference !== null && difference < 0 ? 'Above monthly target' : 'Additional income needed', money(difference === null ? null : Math.abs(difference)))}</div>${btn('Review income','plan-income')}</div>

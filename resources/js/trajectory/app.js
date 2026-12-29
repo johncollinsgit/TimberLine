@@ -49,6 +49,7 @@ import './transaction-review.css';
 import './visual-finance.css';
 import './report-header.css';
 import {initTrajectoryAssistant} from './assistant-ui.js';
+import './phone-finance.css';
 import {canRefreshFinance, createForegroundRefresh, sameFinancialSnapshot} from './foreground-refresh.js';
 import {isVisualFinanceView,isMetadataContext,isPlanContext,isAccountsContext,isBillsContext,validateAccountsContext,validatePlanContext,visualContextPath,validateVisualContext,visualBootstrapMetadata,visualBootstrapRequest,createRangeSnapshotCache} from './bootstrap.js';
 import {createDonutExplanation} from './donut-explanation.js';
@@ -126,6 +127,7 @@ function boot() {
     const options=data?.account_options??visualMetadata?.account_options;
     $('#tr-first-account').hidden=tab!=='overview'||scope==='both'||!Array.isArray(options)||options.length>0;
     root.classList.toggle('tr-house-view',tab==='house');
+    root.classList.toggle('tr-phone-ledger',tab === 'home-transactions');
     root.classList.toggle('tr-transaction-view',isTransactionList() || tab === 'category-transactions');
     syncHome(tab, selected, calendarMonth ? 'month' : reportingRange, data?.range ?? visualMetadata?.range);
   }
@@ -649,6 +651,7 @@ function boot() {
     if(isHomeView(tab)) $('#tr-context').textContent=date(data.range.start)+' – '+date(data.range.end)+' · Recorded activity';
     if(tab==='house' && data.house) $('#tr-context').textContent='Latest observations · As of '+data.house.as_of;
     labels.house='House';
+    if (data.household_trajectory) labels.planning='Your plan';
     $('#tr-page-title').textContent=tab==='home-transactions'||tab==='category-transactions'?'Transactions':isHomeView(tab)?'Home':tab==='welcome'?'Get started':labels[tab];
     const visualFailure=scope!=='both'&&isVisualFinanceView(tab)&&bootstrapError;
     const viewContent=visualFailure&&!visualFinance.getReport()?`<section class="vf-error" role="alert"><h2>This financial view could not update</h2><p>${esc(bootstrapError)}</p>${btn('Try again','bootstrap-retry')}</section>`:(views[tab]||combinedOnly)();
@@ -860,9 +863,11 @@ function boot() {
     const receiptVisible=row=>row.data.purchased_on>=data.range.start&&row.data.purchased_on<=data.range.end&&
       (accountFilter===null||data.transactions.some(transaction=>transaction.id===row.data.transaction_id));
     const receipts=scope==='both'?[]:data.records.filter(r=>r.kind==='receipt' && receiptVisible(r));
-    const search=homeList?`<form class="tr-transaction-search" role="search" id="tr-transaction-search"><label><span class="sr-only">Merchant, account or category</span><input type="search" name="query" enterkeyhint="search" value="${esc(transactionQuery)}" placeholder="Keywords"></label><button type="submit" aria-label="Search"><svg class="tr-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search</span></button></form>`:'';
+    const search=homeList?`<form class="tr-transaction-search" role="search" id="tr-transaction-search"><label><span class="sr-only">Merchant, account or category</span><input type="search" name="query" enterkeyhint="search" value="${esc(transactionQuery)}" placeholder="Search"></label><button type="submit" aria-label="Search"><svg class="tr-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search</span></button></form>`:'';
     const paging=homeList&&pages>1?`<div class="tr-transaction-pagination" role="group" aria-label="Transaction pages">${btn('Previous','home-list-prev',transactionPage===0?'disabled':'')}<span>${transactionPage*transactionPageSize+1}–${Math.min(count,(transactionPage+1)*transactionPageSize)} of ${count}</span>${btn('Next','home-list-next',transactionPage+1>=pages?'disabled':'')}</div>`:'';
-    const tools=`<div class="tr-transaction-tools">${search}<div class="tr-transaction-filters" role="group" aria-label="Transaction filter">${btn('All','clear',`aria-label="All transactions" aria-pressed="${!filter.review}"`)}${btn('Needs review','review',`aria-pressed="${!!filter.review}"`)}</div>${transactionSortControl(transactionSort)}${scope!=='both'?'<details class="tr-account-menu tr-transaction-more"><summary>More</summary><div class="tr-account-menu-list">'+btn('Match transfers','reconciliation')+btn('Import statement','import')+'</div></details>':''}</div>`;
+    const pending = homeList && count <= transactionPageSize
+      ? rows.filter(row=>!row.reviewed || ['unmatched','changed'].includes(row.transfer_review)).length : 0;
+    const tools=`<div class="tr-transaction-tools">${search}<div class="tr-transaction-filters" role="group" aria-label="Transaction filter">${btn('All','clear',`aria-label="All transactions" aria-pressed="${!filter.review}"`)}${btn('Needs review','review',`aria-label="Needs review" aria-pressed="${!!filter.review}" ${pending ? `data-count="${pending}"` : ''}`)}</div>${transactionSortControl(transactionSort)}${scope!=='both'?'<details class="tr-account-menu tr-transaction-more"><summary><span>More</span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary><div class="tr-account-menu-list">'+btn('Match transfers','reconciliation')+btn('Import statement','import')+'</div></details>':''}</div>`;
     return `<section class="tr-panel tr-transaction-panel" aria-label="${homeList?'Transactions':'Review transactions'}">${tools}${homeList?'':reviewSuggestions()}${body}${paging}</section>`+liveCards.html()+(scope!=='both'?panel('Receipt research',receipts.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><p class="tr-subtle">${esc(r.data.summary)}</p><div class="tr-source">${esc(r.data.source)} · ${esc(r.data.purchased_on)} · ${r.data.transaction_id?'Matched statement #'+r.data.transaction_id:'Not matched to a posted purchase'}</div></div><div>${money(r.data.amount_cents)} ${btn('Review receipt','edit',`data-id="${r.id}"`)}</div></div>`).join('')||empty('Receipts explain existing purchases; they never create a second expense.'),btn('Add receipt evidence','add','data-kind="receipt"')):'');
   }
   function bills() {

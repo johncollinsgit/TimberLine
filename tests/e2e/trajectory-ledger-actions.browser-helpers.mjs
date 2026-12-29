@@ -76,6 +76,8 @@ export async function checkLedgerActions({context,origin,engine}) {
     await expect(undo).toBeVisible();
     await undo.click();await expect(rows).toHaveCount(2);
     await rows.first().locator('[data-action="transaction-list-detail"]').click();
+    await expect(details.getByRole('button',{name:'Delete transaction',exact:true})).toBeHidden();
+    await details.locator('.tr-detail-more > summary').click();
     await details.getByRole('button',{name:'Delete transaction',exact:true}).click();
     await modal.getByRole('button',{name:'Delete transaction',exact:true}).click();
     await expect(undo).toBeVisible();await expect(rows).toHaveCount(1);

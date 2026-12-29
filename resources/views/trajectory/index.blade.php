@@ -33,6 +33,9 @@
                     <h1 id="tr-page-title">Home</h1>
                     <div id="tr-context">Loading your financial picture…</div>
                     <span id="tr-mobile-period-label"></span>
+                    <button type="button" class="tr-plan-ask" data-action="home-ask" aria-haspopup="dialog" aria-label="Ask Everbranch">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4q1 8 8 9-7 1-8 9-1-8-8-9 7-1 8-9ZM19 2v6m-3-3h6"/></svg>Ask
+                    </button>
                 </div>
                 <label id="tr-home-scope-field" hidden><select id="tr-home-scope" aria-label="Finance view"></select></label>
             </div>
@@ -131,5 +134,13 @@
         <dialog id="tr-dialog" class="tr-dialog" aria-labelledby="tr-dialog-title"><form id="tr-form"><header><h2 id="tr-dialog-title">Add to your plan</h2><button type="button" id="tr-close" aria-label="Close dialog">×</button></header><div id="tr-fields"></div><div id="tr-form-error" class="tr-error" role="alert" hidden></div><footer><button type="button" id="tr-cancel">Cancel</button><button type="submit" class="tr-primary" id="tr-save">Save</button></footer></form></dialog>
         </div>
     </main>
-    <nav class="vf-mobile-nav" aria-label="Primary phone navigation">@foreach($primaryTabs as $key=>$item)<button type="button" data-tab="{{ $key }}" @if($key==='debt') hidden @endif @if($key==='overview') aria-current="page" @endif><span aria-hidden="true">{{ $item[0] }}</span>{{ $item[1] }}</button>@endforeach</nav>
+    @php($phoneIcons = [
+        'overview' => 'M3 10l9-7 9 7v9q0 2-2 2h-4v-7H9v7H5q-2 0-2-2z',
+        'home-transactions' => 'M3 7h17m-4-4 4 4-4 4m5 6H4m4 4-4-4 4-4',
+        'budget' => 'M11 3a9 9 0 1 0 10 10H11zM15 2v7h7a8 8 0 0 0-7-7Z',
+        'planning' => 'M2 17l7-7 4 4 8-9M14 5h7v7',
+        'debt' => 'M5 5h14q3 0 3 3v8q0 3-3 3H5q-3 0-3-3V8q0-3 3-3zM2 10h20M6 15h4',
+        'accounts' => 'M2 9h20L12 3 2 9ZM5 12v6m7-6v6m7-6v6M2 21h20',
+    ])
+    <nav class="vf-mobile-nav" aria-label="Primary phone navigation">@foreach($primaryTabs as $key=>$item)<button type="button" data-tab="{{ $key }}" @if($key==='debt') hidden @endif @if($key==='overview') aria-current="page" @endif><svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $phoneIcons[$key] }}"/></svg>{{ $item[1] }}</button>@endforeach</nav>
 </body></html>
