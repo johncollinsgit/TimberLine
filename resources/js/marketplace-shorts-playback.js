@@ -62,6 +62,7 @@ export function shortsPlayback() {
         try {
             await video.play();
         } catch (error) {
+            if (error.name === 'AbortError' && pending.get(video) === attempt) return 'interrupted';
             if (error.name !== 'NotAllowedError' || startedMuted || pending.get(video) !== attempt || !current() || isMuted(video)) return;
             browserMuted.add(video);
             video.muted = true;

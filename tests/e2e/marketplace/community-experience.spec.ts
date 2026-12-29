@@ -51,9 +51,12 @@ test('Follow sits beside the name even when the date is wider, with separate Sha
     await card.locator('.post-author strong').evaluate(el => el.textContent = 'Clay');
     for (const width of [320,390,768,1440]) {
         await page.setViewportSize({width, height:840});
-        const name = (await card.locator('.post-author strong').boundingBox())!;
-        const follow = (await card.locator('.follow-action').boundingBox())!;
-        const share = (await card.locator('.post-share summary').boundingBox())!;
+        // Compare the three targets in one layout frame as the responsive rails move.
+        const [name,follow,share] = await card.evaluate(el =>
+            ['.post-author strong','.follow-action','.post-share summary'].map(selector =>
+                el.querySelector(selector)!.getBoundingClientRect().toJSON()));
+        expect(name.width).toBeGreaterThan(0);
+        expect(name.height).toBeGreaterThan(0);
         expect(follow.x - name.x - name.width).toBeGreaterThanOrEqual(0);
         expect(follow.x - name.x - name.width).toBeLessThan(12);
         expect(Math.abs(follow.y + follow.height/2 - name.y - name.height/2)).toBeLessThan(3);

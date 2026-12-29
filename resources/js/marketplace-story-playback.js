@@ -114,6 +114,10 @@ export function mountStoryPlayback(feed, recordPlay) {
         video.addEventListener('loadedmetadata', () => {
             if (item.time > 0 && item.time < video.duration) video.currentTime = item.time;
         }, {once:true});
+        video.addEventListener('play', () => {
+            // A resumed clip can be buffering before its next playing event.
+            if (video === item.video && item.attempt) update(item);
+        });
         video.addEventListener('playing', () => {
             if (video !== item.video || !item.attempt || covered() || !enabled() || closest() !== item) {
                 video.pause();
@@ -156,8 +160,17 @@ export function mountStoryPlayback(feed, recordPlay) {
         }
         const attempt = item.attempt = Symbol();
         const active = () => item.attempt === attempt && enabled() && !covered() && closest() === item;
-        await playback.play(video, active);
-        if (active() && video.paused) failed(item);
+        const resuming = item.frame.classList.contains('seen');
+        const result = await playback.play(video, active);
+        // A recent pause can interrupt a resume. Retry once, only for the same visible clip.
+        if (result === 'interrupted' && resuming && active() && video.paused && !video.error) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            if (active() && video.paused && !video.error) await playback.play(video, active);
+        }
+        if (active() && video.paused) {
+            if (resuming && !video.error) stop(item);
+            else failed(item);
+        }
     }
 
     function stop(item) {

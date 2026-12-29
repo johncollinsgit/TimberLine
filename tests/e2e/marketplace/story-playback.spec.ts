@@ -152,6 +152,60 @@ test('visibility thresholds, a hidden page, dialogs and manual pause govern the 
     expect(errors).toEqual([]);
 });
 
+test('an interrupted resume keeps the same visible clip and its Pause control', async ({page}) => {
+    const {views, errors} = await stories(page);
+    const player = page.locator('#post-video-1 video');
+    await expectPlayback(player);
+    const dialog = page.locator('dialog');
+    await dialog.evaluate((d:HTMLDialogElement) => d.showModal());
+    await expect(player).toHaveJSProperty('paused', true);
+    // A browser can still be winding down the pause when the page comes back.
+    await player.evaluate((video:HTMLVideoElement) => {
+        const play = video.play.bind(video);
+        video.play = () => {
+            video.play = play;
+            return Promise.reject(new DOMException('Interrupted during resume', 'AbortError'));
+        };
+    });
+    await dialog.evaluate((d:HTMLDialogElement) => d.close());
+    const pause = page.getByRole('button', {name:'Pause', exact:true});
+    await expect(pause).toBeVisible();
+    await expectPlayback(player);
+    await expect(page.locator('body')).toHaveAttribute('data-loads','1,');
+    await pause.click();
+    await expect(player).toHaveJSProperty('paused', true);
+    expect(views).toEqual([]);
+    expect(errors).toEqual([]);
+});
+
+test('a second interruption leaves Play available for a deliberate tap', async ({page}) => {
+    const {views, errors} = await stories(page);
+    const player = page.locator('#post-video-1 video');
+    await expectPlayback(player);
+    const dialog = page.locator('dialog');
+    await dialog.evaluate((d:HTMLDialogElement) => d.showModal());
+    await expect(player).toHaveJSProperty('paused', true);
+    await player.evaluate((video:HTMLVideoElement) => {
+        const play = video.play.bind(video);
+        let attempts = 0;
+        video.play = () => {
+            if (++attempts === 2) video.play = play;
+            video.dataset.attempts = String(attempts);
+            return Promise.reject(new DOMException('Still interrupted', 'AbortError'));
+        };
+    });
+    await dialog.evaluate((d:HTMLDialogElement) => d.close());
+    await expect(player).toHaveAttribute('data-attempts','2');
+    const play = page.getByRole('button', {name:'Play', exact:true});
+    await expect(play).toBeVisible();
+    await expect(player).toHaveJSProperty('paused', true);
+    expect(views).toEqual([]);
+    await play.click();
+    await expectPlayback(player);
+    await expect.poll(() => views).toEqual(['/watch/1/play']);
+    expect(errors).toEqual([]);
+});
+
 test('Watch returns to a manually paused post at its own playback time and revision', async ({page}) => {
     const {errors} = await stories(page);
     await center(page, 10);
