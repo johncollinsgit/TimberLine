@@ -13,11 +13,11 @@ export function selectable(row) {
 }
 
 export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,getReports,getSpace,getAccount,getView,refresh,notice}) {
-  let items = new Map(), selected = new Set(), context = '', last = null, busy = false;
+  let items = new Map(), selected = new Set(), context = '', last = null, busy = false, selecting = false;
   const key = (row,space) => [space,row.id,row.version].join(':');
   const available = () => [...items].filter(([,item])=>selectable(item.row));
   function setRows(rows, next) {
-    if (next !== context) selected.clear();
+    if (next !== context) {selected.clear();selecting = false;}
     context = next;
     items = new Map(rows.map(({row,space})=>[key(row,space),{row,space}]));
     selected = new Set([...selected].filter(id=>items.has(id) && selectable(items.get(id).row)));
@@ -28,6 +28,11 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
   }
   function sync() {
     const count = selected.size, total = available().length;
+    root.classList.toggle('tr-selection-mode', selecting);
+    root.querySelectorAll('[data-action="ledger-select-mode"]').forEach(button=>{
+      button.textContent=selecting?'Done':'Select';
+      button.setAttribute('aria-pressed',String(selecting));
+    });
     root.querySelectorAll('[data-ledger-row]').forEach(box=>{box.checked=selected.has(box.dataset.ledgerRow);});
     root.querySelectorAll('[data-ledger-all]').forEach(box=>{box.checked=total>0 && count===total;box.indeterminate=count>0 && count<total;box.disabled=!total;});
     root.querySelectorAll('[data-ledger-count]').forEach(el=>{el.textContent=count+' selected';});
@@ -43,9 +48,9 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
   });
   const attr = (row,space) => `data-ledger-id="${esc(key(row,space))}"`;
   const record = (space,path,payload,message) => {last={space,path,payload,message};};
-  function bar() {
+  function bar({toggleSelection = false} = {}) {
     const count=available().length;
-    return `<div class="tr-ledger-bar">${count?`<label><input type="checkbox" data-ledger-all ${selected.size===count?'checked':''}>Select visible</label><span data-ledger-count aria-live="polite">${selected.size} selected</span><button type="button" data-action="ledger-category" ${selected.size?'':'hidden'}>Categorize selected</button>`:''}${last && getReports().some(r=>r.space.id===last.space)?`<div class="tr-ledger-undo" role="status">${esc(last.message)} <button type="button" data-action="ledger-undo">Undo</button></div>`:''}</div>`;
+    return `<div class="tr-ledger-bar">${count && toggleSelection ? `<button type="button" data-action="ledger-select-mode" aria-pressed="${selecting}">${selecting?'Done':'Select'}</button>` : ''}${count?`<div class="tr-ledger-selection-tools${toggleSelection?' tr-ledger-selection-optional':''}"><label><input type="checkbox" data-ledger-all ${selected.size===count?'checked':''}>Select visible</label><span data-ledger-count aria-live="polite">${selected.size} selected</span><button type="button" data-action="ledger-category" ${selected.size?'':'hidden'}>Categorize selected</button></div>`:''}${last && getReports().some(r=>r.space.id===last.space)?`<div class="tr-ledger-undo" role="status">${esc(last.message)} <button type="button" data-action="ledger-undo">Undo</button></div>`:''}</div>`;
   }
   function detail(row,space) {
     const ownership=canAssignOwnership(row)?`<button type="button" data-action="split" data-id="${esc(row.id)}" data-space-id="${esc(space)}">Assign or split</button>`:'';
@@ -87,6 +92,11 @@ export function createLedgerActions({root,api,endpoint,dialog,field,esc,title,ge
   }
   async function handle(action,target) {
     if (busy) return;
+    if (action==='ledger-select-mode') {
+      selecting=!selecting;
+      if (!selecting) selected.clear();
+      sync();return;
+    }
     const view=getView(), space=getSpace();
     if (action==='ledger-undo' && last) {
       const receipt=last;busy=true;target.disabled=true;

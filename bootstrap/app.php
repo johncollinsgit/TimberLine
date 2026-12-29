@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Auth\HomeRedirect;
+use App\Support\Auth\TrajectoryApp;
 use App\Support\Diagnostics\ShopifyEmbeddedCsrfDiagnostics;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -55,10 +56,17 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->redirectUsersTo(function (Request $request): string {
+            if (TrajectoryApp::onHost($request)) {
+                return route('trajectory.start', absolute: false);
+            }
+
             return HomeRedirect::pathFor($request->user());
         });
 
-        $middleware->api(prepend: [\App\Http\Middleware\FieldWebSession::class]);
+        $middleware->api(prepend: [
+            \App\Http\Middleware\ExcludeTrajectoryAppHost::class,
+            \App\Http\Middleware\FieldWebSession::class,
+        ]);
         $middleware->api(append: [\App\Http\Middleware\ScopeSelfServiceTrialRequests::class]);
         $middleware->appendToPriorityList(\Illuminate\Auth\Middleware\Authenticate::class, \App\Http\Middleware\ScopeSelfServiceTrialRequests::class);
 
@@ -77,6 +85,11 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (InvalidSignatureException $exception, Request $request) {
+            if ($request->routeIs('trajectory.verify') && TrajectoryApp::onHost($request) && config('trajectory.enabled')) {
+                return response()->view('trajectory.auth', ['screen' => 'verify-expired'], 403)
+                    ->header('Cache-Control', 'no-store, private');
+            }
+
             if (! $request->routeIs('verification.confirm', 'self-service.verify')) {
                 return null;
             }

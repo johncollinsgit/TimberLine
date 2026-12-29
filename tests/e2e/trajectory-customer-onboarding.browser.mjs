@@ -16,7 +16,8 @@ await new Promise(done => probe.close(done));
 const origin = 'http://127.0.0.1:' + port;
 const dir = await mkdtemp(join(tmpdir(), 'trajectory-customer-onboarding-'));
 const evidence = resolve(process.env.TRAJECTORY_CUSTOMER_EVIDENCE || 'test-results/trajectory-customer-onboarding');
-const database = join(dir, 'fixture.sqlite');
+// Keep the disposable SQLite path in the same form as the PHP safety check on Windows.
+const database = join(dir, 'fixture.sqlite').replaceAll('\\', '/');
 await writeFile(database, '');
 await mkdir(evidence, {recursive: true});
 const env = {...process.env, APP_ENV:'testing', APP_DEBUG:'false', APP_CONFIG_CACHE:join(dir,'config.php'),
@@ -108,7 +109,22 @@ try {
     await dialog.getByRole('button',{name:'Add manual account'}).click();
     dialog = page.getByRole('dialog',{name:'Add a manual account'});
     await dialog.getByLabel('Account name').fill('Fictional savings');
-    await dialog.getByRole('button',{name:'Save',exact:true}).click();
+    // Hold the real refresh so even a fast runner exercises the post-save gap.
+    let release, requested=false;
+    const gate = new Promise(resolve => { release=resolve; });
+    await page.route('**/dashboard?projection=accounts*',async route=>{
+      requested=true;
+      await gate;
+      await route.continue();
+    },{times:1});
+    try {
+      await dialog.getByRole('button',{name:'Save',exact:true}).click();
+      await expect.poll(()=>requested).toBe(true);
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole('button',{name:'Updating…'})).toBeDisabled();
+    } finally { release(); }
+    await expect(dialog).not.toBeVisible();
+    await expect(page.locator('.tr-account-list-menu summary')).toContainText('Show accounts (1)');
     await page.locator('.tr-account-list-menu summary').click();
     let row = page.locator('.tr-row').filter({has:page.getByText('Fictional savings',{exact:true})});
     await expect(row).toContainText('Unavailable');
@@ -116,6 +132,8 @@ try {
     dialog = page.getByRole('dialog',{name:'Rename account'});
     await dialog.getByLabel('Account name').fill('Fictional reserve');
     await dialog.getByRole('button',{name:'Save name'}).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page.locator('.tr-account-list-menu')).toContainText('Fictional reserve');
     await page.locator('.tr-account-list-menu summary').click();
     row = page.locator('.tr-row').filter({has:page.getByText('Fictional reserve',{exact:true})});
     await expect(row).toContainText('Personal');

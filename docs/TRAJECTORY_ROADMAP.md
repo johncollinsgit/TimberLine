@@ -2,6 +2,48 @@
 
 Baseline audit opened December 1, 2026 against `bdddb8569`. The production readiness endpoint and active Forge checkout both reported this SHA. Existing financial data and bank connections are read-only during acceptance. Use dedicated fictional customers and disposable databases for changes. Store customer-specific evidence outside Git.
 
+## Household planning wizard and savings runway
+
+The goal picker now previews the household cash horizon and the extra monthly
+income needed to keep one month in reserve. The next confirmed bill and the
+reviewed minimum debt payment use the same Plan response. `plan-wizard.js`
+and `plan-wizard.css` support month selection and a reversible income preview.
+Local Chromium and WebKit runs covered 320, 390, 430 and 1440 pixels with a
+disposable household. Device and live provider acceptance remain open.
+
+Release #1043 stopped at the WebKit phone check for credit card evidence.
+`trajectory-money-flow.browser.mjs` now waits for the updated reporting period
+and scrolls the purchase button into view before checking the account, credit
+movement and older purchase. `trajectory-visual-finance.browser.mjs` serves
+the Home card preferences module in the isolated browser fixture. Both flows
+ran locally in Chromium and WebKit. Production verification remains pending.
+
+The customer setup regression exposed a race between saving a manual account
+and opening the refreshed account list. In `app.js` the save sheet now stays
+in place until the Accounts refresh finishes. The customer onboarding browser
+test holds the response to exercise that interval and uses a portable temporary
+SQLite path. Live phone and provider confirmation remain open.
+
+After the card evidence check passed, the release browser caught a resize
+loop. `app.css` and `visual-finance.css` isolate chart layout from canvas
+dimensions. The visual finance browser test switches between phone and
+desktop widths before tapping a real chart bar. The money flow suite
+retains its zero-error assertion and reports the browser, width and path
+for any exception. The protected rerun and on-device check remain open.
+
+The three starting goals are savings runway, upcoming bills and debt payoff.
+Runway separates the one-month warning from the first month cash reaches zero.
+It compares updated gross-sales estimates with reviewed household receipts
+and shows the cash effect of a dated business contribution. A forecast-only
+loan exclusion keeps past proceeds from repeating in the debt and cash models.
+Dated quotes and saved holdings support a separate metals scenario.
+
+The implementation uses `HouseholdRunwayService`, `RunwayRevenueService`,
+the existing household Plan context and `plan-wizard.js`. Local fixtures cover
+cross-month receipt matching, historical sales import, exclusion of a one-time
+loan, forecast updates and dated price fallback. The workflow still needs
+protected release and acceptance with the intended provider connections.
+
 ## One-time QuickBooks forecast import
 
 Business forecast setup can preview one company-scoped monthly P&L, match the calendar months to the first forecast year and map expense accounts to funding accounts. Historical income is an optional receipts estimate. Booked COGS and cash purchases have separate inputs. Saving a scenario and applying its budget remain explicit actions.
@@ -17,6 +59,20 @@ Newly learned exact merchant rules store the source amount sign and only apply t
 ## Rolling annual cash planner
 
 Tested for Personal and Business in PR #771. The AnnualCashPlanner and AnnualCashProjection services build a rolling monthly worksheet from synced balances and reviewed bank history. The annual cash plan view previews income and allocation changes, identifies the first account shortfall, and publishes monthly cash targets from a saved plan. Eight focused tests passed with 99 assertions. Desktop and phone browser checks covered recalculation, filtering, and navigation from a shortfall to its account and month. Production release and live verification are pending.
+
+## Standalone signup
+
+**Tested locally.** The dedicated host runs the existing Trajectory app with its
+own session, sign-in and verified household setup. Existing customers keep
+their finance permissions. See the [standalone sign-in runbook](operations/trajectory-runbook.md#standalone-trajectory-sign-in).
+The implementation lives in `routes/trajectory-signup.php`,
+`SignupController.php`, the host and Fortify middleware, and the Trajectory
+auth views. `StandaloneSignupTest.php` checks the access boundaries, signup
+replay, existing login and both host and space restrictions on the bank
+callback. Scoped Trajectory, host and auth regressions passed 66 tests. A
+desktop Chromium customer completed signup and opened a private plan using
+the built app and a disposable database. DNS, mail delivery, physical phone
+checks and protected production acceptance remain pending.
 
 ## Task register
 
@@ -39,6 +95,7 @@ Use Investigation, Not Started, In Progress, Implemented, Tested, Deployed and V
 | P1-07 | Put bank status and sync in compact Accounts cards; place manual and Monarch imports and the full account list in upper-right controls, following the QuickBooks bank-page pattern. Keep account ownership, reconnect and disconnect available. | Tested | `resources/js/trajectory/app.js`, `app.css`, `tests/e2e/trajectory-simplefin.browser.mjs`, customer onboarding and money-flow browser flows | Build plus SimpleFIN, customer onboarding and account activity flows passed in Chromium/WebKit at desktop and phone widths. A live customer smoke is still due after deployment. | Awaiting protected release |
 | P1-08 | Keep tester Plaid connections on Transactions only unless another product is explicitly introduced. A routine household sync must not activate Liabilities or Investment Holdings subscriptions. | Tested | `PlaidService.php`, `TrajectoryIntegrationTest.php`, `PlaidBalanceSyncTest.php` | Pint and 54 targeted Pest tests passed. Existing Plaid subscriptions, if any, require provider-side review because code changes do not cancel an active Item subscription. | Awaiting protected release |
 | P1-09 | Open Transactions from the phone bar, keep navigation fixed, and make category edits and splits easy to reach. Paint Personal Home while budgets and editing details load. | Implemented | Trajectory shell, transaction list, split editor, scoped transaction projection and visual bootstrap | 192 JavaScript tests, the mobile navigation shell, and the split editor in Chromium and WebKit passed locally. The protected run covers the authenticated bootstrap and scoped ledger endpoint. Live Personal startup is pending. | Awaiting protected release |
+| P1-09a | Simplify phone transaction review, show scoped Accounts before reports, and give each user control of their Home photo cards. | Implemented | DashboardService, phone-finance.css, transaction-review.js, report-controls.js and the Trajectory shell | Local Chromium and WebKit fixtures covered category and date labels, selection, search, suggestion confirmation, Undo and the compact detail sheet. The scoped Accounts access test covers observed balances and rejected account or household IDs. Real-device Safari and live acceptance remain open. | Awaiting protected release |
 | P0-06 | Exercise registration through planning in the browser. Verify isolation, failures, duplicate recovery, nav, filters, review, projections, mobile and desktop. Record expected and observed results. Capture key workflows. | Tested | tests/Feature/Trajectory and tests/e2e/trajectory-* | Full Chromium/WebKit customer suite passed with disposable customers, including signup, isolation, import replay, budget setup, monthly tabs, review actions, forecasts and stable ledger controls. Seven workflow screenshots are retained in the private handoff. Provider-specific consent coverage is listed in P0-04. | Deployed in #712 |
 | P0-07 | Run the protected test/build and migration gates, merge through the normal process, verify exact deployed SHA and customer smoke. | Verified | README_FOR_AGENTS.md and Forge release workflow | All 19 checks passed. Forge, /ready and the deployed assets matched. The dedicated non-admin passed signed-in desktop and phone smoke. See the dated evidence below. | Deployed in #712 |
 

@@ -1,6 +1,6 @@
 import {minor} from './money.js';
 import {openChartDetail} from './plan-chart-ui.js';
-import {debtChartAccount, renderDebtCharts} from './plan-debt-charts.js';
+import {debtChartAccount, debtChartColor, renderDebtCharts, renderDebtTrends} from './plan-debt-charts.js';
 
 const methods = {avalanche:'Highest interest first', snowball:'Smallest balance first', minimum:'Required payments only', custom:'Custom extra · highest interest first'};
 const isAmount = Number.isSafeInteger;
@@ -35,7 +35,7 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
     return rowMoney(row,amount) + (schedule ? ' · ' + schedule : '');
   }
   const reportedPayment = row => ['reported','statement','last_statement'].includes(row.payment_status);
-  function accountFacts(row) {
+  function accountFacts(row, showRate = true) {
     const statement = row.latest_statement_interest, ytd = row.ytd_statement_interest, charge = row.interest;
     const reported = reportedPayment(row);
     const interestLabel = term => rowMoney(row,term.cents) + (term.from ? ' · ' + date(term.from) + ' – ' + date(term.through)
@@ -44,7 +44,7 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
     return `<div class="pt-debt-facts">${pair(reported ? 'Previously reported payment' : 'Recorded cash payment', payment(row))}
       ${isAmount(row.cash_payment_cents) && isAmount(row.payment_cents) ? pair('Lender principal and interest', rowMoney(row,row.payment_cents) + (cadence[row.payment_cadence] ? ' · ' + cadence[row.payment_cadence] : '')) : ''}
       ${row.payment_notice && isAmount(row.payment_notice.amount_cents) ? pair('Dated lender notice', rowMoney(row,row.payment_notice.amount_cents) + (row.payment_notice.due_on ? ' due ' + date(row.payment_notice.due_on) : '') + (row.payment_notice.observed_on ? ' · recorded ' + date(row.payment_notice.observed_on) : '')) : ''}
-      ${pair(reported ? 'Previously reported due date' : 'Recorded due date', date(row.cash_next_due_on ?? row.next_due_on))}${row.terms_observed_on && reported ? pair('Terms reported on',date(row.terms_observed_on)) : ''}${isAmount(row.rate_millis) ? pair('Annual interest rate', rate(row.rate_millis) + (row.rate_status === 'reported' ? ' · reported' : '')) : ''}
+      ${pair(reported ? 'Previously reported due date' : 'Recorded due date', date(row.cash_next_due_on ?? row.next_due_on))}${row.terms_observed_on && reported ? pair('Terms reported on',date(row.terms_observed_on)) : ''}${showRate && isAmount(row.rate_millis) ? pair('Annual interest rate', rate(row.rate_millis) + (row.rate_status === 'reported' ? ' · reported' : '')) : ''}
       ${pair('Interest this month', isAmount(charge?.cents) ? interestLabel(charge) + (interestSource ? ' · ' + interestSource : '') : 'Unknown')}
       ${isAmount(statement?.cents) ? pair('Latest statement interest',interestLabel(statement)) : ''}${isAmount(ytd?.cents) ? pair('Statement interest year to date',interestLabel(ytd)) : ''}
       ${row.maturity_on ? pair('Contract maturity',date(row.maturity_on)) : ''}</div>
@@ -62,8 +62,13 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
     const row = debtChartAccount(report, button.dataset.chart, button.dataset.key);
     if (!row) return false;
     const amount = rowMoney(row,row.balance_cents);
-    const balance = row.balance_observed_on ? amount + ' as of ' + date(row.balance_observed_on) : amount;
-    openChartDetail(button, {title:row.name, body:pair('Recorded balance', balance) + accountFacts(row)});
+    const balanceDate = row.balance_observed_on ? date(row.balance_observed_on) : 'Date unknown';
+    const rateText = rate(row.rate_millis) + (row.rate_status === 'reported' ? ' · reported' : '');
+    const headline = `<div class="pt-debt-detail-head" style="--pt-debt-mark:${debtChartColor(row.id)}">
+      <div><span>Recorded balance</span><strong>${esc(amount)}</strong><small>${esc(balanceDate)}</small></div>
+      <div><span>Annual interest rate</span><strong>${esc(rateText)}</strong></div>
+      </div>`;
+    openChartDetail(button, {title:row.name, body:headline + accountFacts(row,false)});
     return true;
   }
   function inventory() {
@@ -89,7 +94,7 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
   }
   function render() {
     const current = saved();
-    return `<div class="pt-debt-charts pt-charts-grid" data-pt-debt-charts ${report?.inventory?.length ? '' : 'hidden'}>${renderDebtCharts(report,{esc,cash,rate})}</div><section class="pt-panel pt-debt-controls"><header><h2>Payoff scenario</h2></header>
+    return `<div class="pt-debt-charts pt-charts-grid" data-pt-debt-charts ${report?.inventory?.length ? '' : 'hidden'}>${renderDebtCharts(report,{esc,cash,rate})}</div><div data-pt-debt-trends>${renderDebtTrends(report,getData()?.household_runway?.debt_forecast,{esc,cash})}</div><section class="pt-panel pt-debt-controls"><header><h2>Payoff scenario</h2></header>
       <div class="pt-fields"><label class="pt-field">Payoff order<select name="pt-debt-method">${Object.entries(methods).filter(([key]) => key !== 'custom' || method === 'custom').map(([key,label]) => `<option value="${key}" ${method === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
       <label class="pt-field">Extra per month ($)<input name="pt-debt-extra" inputmode="decimal" type="text" value="${esc(method === 'minimum' ? '0' : extra)}" ${method === 'minimum' ? 'disabled' : ''}></label></div>
       <div class="pt-actions"><button type="button" data-action="pt-debt-preview">Compare approaches</button><button class="pt-primary" type="button" data-action="pt-debt-apply">Apply to budget</button></div>
@@ -113,6 +118,7 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
       const charts = panel.querySelector('[data-pt-debt-charts]');
       charts.innerHTML = renderDebtCharts(report,{esc,cash,rate});
       charts.hidden = !charts.firstElementChild;
+      panel.querySelector('[data-pt-debt-trends]').innerHTML = renderDebtTrends(report,data.household_runway?.debt_forecast,{esc,cash});
       panel.querySelector('[data-pt-inventory]').innerHTML = inventory();
     }
     return true;

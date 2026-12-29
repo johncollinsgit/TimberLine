@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Services\Tenancy\GuestAuthTenantContextResolver;
 use App\Support\Auth\AuthTenantIntentStore;
 use App\Support\Auth\AuthTenantPresentation;
+use App\Support\Auth\TrajectoryApp;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -16,11 +17,14 @@ class ResolveAuthTenantContext
     public function __construct(
         protected GuestAuthTenantContextResolver $resolver,
         protected AuthTenantIntentStore $intentStore,
-    ) {
-    }
+    ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
+        if (TrajectoryApp::onHost($request)) {
+            return $next($request);
+        }
+
         $context = $this->resolver->resolveForRequest($request);
         $presentation = AuthTenantPresentation::fromContext($context);
         $preserveExistingIntent = $this->shouldPreserveExistingIntent($request);

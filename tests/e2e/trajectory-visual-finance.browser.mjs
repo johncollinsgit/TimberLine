@@ -36,6 +36,7 @@ await ui.refresh();render();window.fixture={ui,calls,changes,foreground,setMerch
 const files = {'/split-editor.js':'resources/js/trajectory/split-editor.js','/money.js':'resources/js/trajectory/money.js','/transaction-review.js':'resources/js/trajectory/transaction-review.js', '/module.js': 'resources/js/trajectory/visual-finance.js', '/navigation.js': 'resources/js/trajectory/navigation-history.js', '/foreground.js':'resources/js/trajectory/foreground-refresh.js', '/theme.js': 'resources/js/trajectory/chart-theme.js', '/chart.js': 'node_modules/chart.js/dist/chart.umd.js', '/app.css': 'resources/js/trajectory/app.css', '/visual.css': 'resources/js/trajectory/visual-finance.css',
     '/cash-funding-budget.js':'resources/js/trajectory/cash-funding-budget.js',
     '/seasonal-cards.js':'resources/js/trajectory/seasonal-cards.js',
+    '/home-card-preferences.js':'resources/js/trajectory/home-card-preferences.js',
     '/transfer-match.js':'resources/js/trajectory/transfer-match.js',
     '/transaction-icons.js':'resources/js/trajectory/transaction-icons.js',
     '/trajectory-brand/transaction-merchants.svg':'public/trajectory-brand/transaction-merchants.svg',
@@ -57,6 +58,17 @@ try {
       await page.goto(`http://127.0.0.1:${port}/fixture`);await page.waitForFunction(() => !!window.fixture);
       assert.equal(await page.locator('.vf-envelope').count(), 1);
       await page.getByRole('button', {name: 'Explore analysis', exact: true}).click();
+      // Changing breakpoints must resize the canvas without letting its previous
+      // backing-store dimensions dictate the next grid size.
+      const trend=page.locator('#vf-period-chart');
+      for(const nextWidth of [width===390?1440:390,width]){
+        await page.setViewportSize({width:nextWidth,height:1000});
+        await expect.poll(()=>trend.evaluate(canvas=>{
+          const plot=canvas.parentElement.getBoundingClientRect(),box=canvas.getBoundingClientRect();
+          return plot.width>0 && plot.height>0 && Math.abs(plot.width-box.width)<=1 &&
+            Math.abs(plot.height-box.height)<=1 && getComputedStyle(canvas.parentElement).contain.includes('size');
+        })).toBe(true);
+      }
       // Select an actual canvas bar, not a synthetic data-only action.
       const point = await page.locator('#vf-period-chart').evaluate(canvas => {const chart = Chart.getChart(canvas), el = chart.getDatasetMeta(1).data[1], b = canvas.getBoundingClientRect(); return {x: b.x + el.x, y: b.y + el.y + Math.min(3, el.base - el.y)};});
       await page.mouse.click(point.x, point.y);

@@ -12,9 +12,57 @@ use App\Models\User;
 use App\Services\Reporting\SalesChannelSummaryService;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 
 class DashboardService
 {
+    /** The Accounts tab uses current observations and never recomputes forecasts. */
+    public function accounts(User $viewer, Space $space, ?int $accountId): array
+    {
+        $context = app(VisualContextService::class)->build($viewer, $space, $accountId, includeBills: false);
+        $accounts = Account::where('space_id', $space->id)->get();
+        $selected = $accountId === null ? $accounts : $accounts->where('id', $accountId);
+        $sources = app(CashBalanceSourceService::class);
+        $today = CarbonImmutable::parse($context['today'], $space->timezone);
+        $blockers = $selected->contains(fn ($account) => $account->observed_at?->lt($today->subDays(2)))
+            ? ['Some account balances are stale.'] : [];
+
+        return [
+            ...$context,
+            'projection' => 'accounts_context',
+            'range' => ['key' => 'month', 'start' => $today->startOfMonth()->toDateString(), 'end' => $context['today']],
+            'accounts' => array_values(array_filter($sources->accountPayload($space, $accounts), fn ($row) => $accountId === null || $row['id'] === $accountId)),
+            'cash_source_version' => $sources->version($space),
+            'connections' => $this->accountConnections($space, $selected),
+            'coverage' => ['blockers' => $blockers],
+            'providers' => [
+                'plaid' => app(PlaidService::class)->linkReady($space),
+                'plaid_sync' => app(PlaidService::class)->ready(),
+                'simplefin' => app(SimpleFinService::class)->linkReady($space),
+                'sms' => (bool) config('trajectory.sms_enabled'),
+            ],
+            'settings' => [
+                'discretionary_categories' => $space->settings['discretionary_categories'] ?? config('trajectory.discretionary_defaults'),
+                'pending_bank_connections' => $space->settings['pending_bank_connections'] ?? [],
+            ],
+            'review_email' => app(ReviewEmailService::class)->preferences($viewer, $space),
+        ];
+    }
+
+    private function accountConnections(Space $space, Collection $accounts): array
+    {
+        return Connection::where(fn ($q) => $q->where('space_id', $space->id)->orWhereIn('id', $accounts->pluck('connection_id')->filter()))
+            ->get()->map(fn ($connection) => [
+                ...$connection->only(['id', 'provider', 'status', 'institution_name', 'synced_at']),
+                'history_complete' => $connection->coverage['history_complete'] ?? null,
+                'provider_transactions_updated_at' => $connection->coverage['plaid_transactions_updated_at'] ?? null,
+                'errors' => $connection->space_id === $space->id ? ($connection->provider === 'simplefin'
+                    ? ($connection->coverage['simplefin_errors'] ?? [])
+                    : array_values(array_filter([$connection->coverage['plaid_error'] ?? null]))) : [],
+                'managed_here' => $connection->space_id === $space->id,
+            ])->all();
+    }
+
     public function build(Space $space, string $range = 'month', ?int $scenarioId = null, ?string $from = null, ?string $through = null, bool $seasonal = false, ?User $viewer = null, ?int $accountId = null, string $accountingBasis = 'accrual', bool $planningOnly = false, ?string $forecastMonth = null): array
     {
         $economic = app(EconomicActivityService::class);
@@ -297,7 +345,8 @@ class DashboardService
                 'prior_year' => isset($amounts[$priorYear]) ? ['month' => $priorYear, ...$amounts[$priorYear]] : null,
                 'notes' => array_values(array_unique($blockers))];
         }
-        $baseline = $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), [], $today, 60, $medical['reserves']);
+        $runwayThrough = $planningOnly && $space->kind === 'household' && ! $scopeAccount ? $today->addYear()->endOfYear() : null;
+        $baseline = $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), [], $today, 60, $medical['reserves'], dailyThrough: $runwayThrough);
         $scenario = $scenarioId ? $records->where('kind', 'scenario')->firstWhere('id', $scenarioId) : null;
         if ($scenarioId) {
             abort_unless($scenario, 404);
@@ -331,15 +380,32 @@ class DashboardService
             abort_unless($viewer, 403);
             $context = app(VisualContextService::class)->build($viewer, $space, $accountId);
             $planning = app(PlanningService::class)->build($space, $entries, $records, $accounts, $start, $end, $baseline);
+            $household = $space->kind === 'household' && ! $scopeAccount
+                ? app(HouseholdTrajectoryService::class)->build($space, $accounts, $entries, $records, $planning, $medical, $today)
+                : null;
+            $runwayBaseline = $baseline;
+            if ($household && ! $seasonal && $entries->where('reviewed', true)->whereIn('flow', ['expense', 'refund'])->isNotEmpty()) {
+                $seasonalRunway = app(HistoryService::class)->seasonal($entries->where('reviewed', true), $accounts, $schedules, $today);
+                if ($seasonalRunway !== []) {
+                    foreach ($seasonalRunway as $id => $months) {
+                        $dailyByAccount[$id] ??= ['income' => 0, 'expense' => 0, 'categories' => []];
+                        $dailyByAccount[$id]['seasonal'] = $months;
+                    }
+                    $runwayBaseline = $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), [], $today, 24,
+                        $medical['reserves'], dailyThrough: $runwayThrough);
+                }
+            }
 
             return [...$context,
                 'projection' => 'plan_context',
                 'available' => [...$context['available'], 'planning'],
                 'range' => ['key' => $range, 'start' => $start->toDateString(), 'end' => $end->toDateString()],
                 'planning' => $planning,
-                ...($space->kind === 'household' && ! $scopeAccount ? [
+                ...($household ? [
                     'debt_payoff' => app(DebtPayoffPlanService::class)->current($space),
-                    'household_trajectory' => app(HouseholdTrajectoryService::class)->build($space, $accounts, $entries, $records, $planning, $medical, $today),
+                    'household_trajectory' => $household,
+                    'household_runway' => app(HouseholdRunwayService::class)->build($space, $viewer, $accounts, $records, $entries, $household,
+                        [...$runwayBaseline, 'complete_debt_balances' => $forecastDebts !== [] && ! $planning['debt_strategy']['missing'] && count($forecastDebts) === count($debts)], $today),
                 ] : []),
                 'workspace_settings' => array_intersect_key($space->settings ?? [], array_flip(['income_categories', 'flexible_monthly_cents', 'debt_extra_cents', 'debt_target_months'])),
             ];
@@ -452,7 +518,7 @@ class DashboardService
             'coverage' => ['history_days' => $days, 'provisional' => $days < 90 || count($blockers) > 0, 'blockers' => $blockers, 'history_start' => $historyStart?->toDateString()],
             'accounts' => array_values(array_filter(app(CashBalanceSourceService::class)->accountPayload($space, $allAccounts), fn ($account) => $accountId === null || $account['id'] === $accountId)),
             'cash_source_version' => app(CashBalanceSourceService::class)->version($space),
-            'connections' => Connection::where(fn ($q) => $q->where('space_id', $space->id)->orWhereIn('id', $accounts->pluck('connection_id')->filter()))->get()->map(fn ($c) => [...$c->only(['id', 'provider', 'status', 'institution_name', 'synced_at']), 'history_complete' => $c->coverage['history_complete'] ?? null, 'provider_transactions_updated_at' => $c->coverage['plaid_transactions_updated_at'] ?? null, 'errors' => $c->space_id === $space->id ? ($c->provider === 'simplefin' ? ($c->coverage['simplefin_errors'] ?? []) : array_values(array_filter([$c->coverage['plaid_error'] ?? null]))) : [], 'managed_here' => $c->space_id === $space->id])->all(),
+            'connections' => $this->accountConnections($space, $accounts),
             'medical' => $space->kind === 'household' ? $medical : null,
             'household_cards' => $space->kind === 'household' ? app(HouseholdCardsService::class)->build($records, $start->toDateString(), $end->toDateString(), $today->toDateString(), $entries) : null,
             'card_activity' => app(CardActivityService::class)->build($space, $accounts, $records, $start->toDateString(), $end->toDateString(), $viewer, $range === 'all'),

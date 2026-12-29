@@ -16,6 +16,19 @@ class PostLoginRedirectResolver
 
     public function resolve(Request $request, User $user, string $authMethod = 'password'): string
     {
+        if (TrajectoryApp::onHost($request)) {
+            $intended = $request->session()->pull('url.intended');
+            $path = is_string($intended) ? parse_url($intended, PHP_URL_PATH) : null;
+            $host = is_string($intended) ? parse_url($intended, PHP_URL_HOST) : null;
+            if ($user->hasVerifiedEmail() && $path === '/trajectory' && ($host === null || $host === $request->getHost())) {
+                $query = parse_url($intended, PHP_URL_QUERY);
+
+                return '/trajectory'.($query ? '?'.$query : '');
+            }
+
+            return route('trajectory.start', absolute: false);
+        }
+
         $memberships = $this->memberships($user);
         $membershipMap = $this->membershipMap($memberships);
         $intent = $this->intentStore->pull($request);

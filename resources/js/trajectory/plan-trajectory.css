@@ -97,7 +97,7 @@
 .pt-trajectory .pt-line > strong { max-width: 17ch; color: var(--pt-ink); text-align: end; overflow-wrap: anywhere; }
 
 .pt-trajectory .pt-detail { margin-block-start: 14px; }
-.pt-trajectory .pt-detail > summary, .tr-workspace .pt-legacy > summary {
+.pt-trajectory .pt-detail > summary {
   min-height: 40px;
   padding-block: 8px;
   color: var(--pt-green, #205f50);
@@ -105,7 +105,7 @@
   line-height: 1.5;
   cursor: pointer;
 }
-.tr-workspace .pt-legacy { margin-top: 20px; padding: 6px clamp(17px, 2.7vw, 30px); }
+.tr-workspace .pt-legacy { margin-top: 10px; padding: 0 17px; }
 .tr-workspace .pt-legacy[open] { padding-bottom: 20px; }
 .pt-trajectory :is(input, select, button, summary):focus-visible, .tr-workspace .pt-legacy > summary:focus-visible { outline: 3px solid #287f69; outline-offset: 3px; }
 

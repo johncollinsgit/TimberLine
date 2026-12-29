@@ -1,6 +1,7 @@
 .pt-charts-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; gap: 18px; min-width: 0; }
 .pt-debt-section > [data-pt-debt-charts] { grid-column: 1 / -1; min-width: 0; }
-.pt-debt-section > [data-pt-debt-charts]:empty { display: none; }
+.pt-debt-section > [data-pt-debt-trends] { grid-column: 1 / -1; min-width: 0; }
+.pt-debt-section > :is([data-pt-debt-charts],[data-pt-debt-trends]):empty { display: none; }
 .pt-chart-card {
   container: finance-chart / inline-size;
   min-width: 0; padding: clamp(16px,2.2vw,26px); color: #203a32; background: #fff;
@@ -37,6 +38,42 @@
 .pt-bar-fill { position: absolute; height: 100%; border-radius: inherit; background: var(--pt-color); }
 .pt-bar-axis { position: absolute; height: 100%; width: 1px; background: #5c6b65; z-index: 1; }
 .pt-bar-missing { background: repeating-linear-gradient(135deg,#e7edea 0 3px,#f5f7f6 3px 6px); }
+.pt-chart-bars-vertical {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,5.3rem),1fr));
+  gap: 7px;
+}
+.pt-trajectory .pt-chart-bars-vertical .pt-chart-bar { grid-template-rows: 100px auto; height: 100%; }
+.pt-chart-bars-vertical .pt-bar-track { grid-row: 1; height: 100%; width: min(56%,32px); justify-self: center; }
+.pt-chart-bars-vertical .pt-bar-fill { inset-inline: 0; width: 100%; height: auto; }
+.pt-chart-bars-vertical .pt-bar-caption { grid-row: 2; display: grid; gap: 3px; align-self: start; text-align: center; }
+.pt-chart-bars-vertical .pt-bar-caption strong { grid-row: 1; text-align: inherit; }
+.pt-debt-detail-head {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  min-width: 0;
+  gap: 10px;
+  margin-block-end: 12px;
+  padding: 15px;
+  border-radius: 14px;
+  color: #213b33;
+  background: color-mix(in srgb,var(--pt-debt-mark) 12%,white);
+  border-inline-start: 5px solid var(--pt-debt-mark);
+}
+.pt-debt-detail-head > div { display: grid; align-content: start; gap: 3px; min-width: 0; }
+.pt-debt-detail-head span,.pt-debt-detail-head small { font-size: .8rem; color: #465f55; }
+.pt-debt-detail-head strong { font-size: clamp(1.1rem,4vw,1.55rem); overflow-wrap: anywhere; }
+.pt-debt-trends details { border-block-start: 1px solid #d6e1dc; }
+.pt-debt-trends summary { min-height: 44px; padding-block: 11px; color: #205f50; font-weight: 620; cursor: pointer; }
+.pt-debt-scale { color: #50665c; font-size: .75rem; }
+.pt-debt-trend { display: flex; gap: clamp(3px,1.2cqi,14px); list-style: none; margin: 0; padding: 0; }
+.pt-debt-trend li { flex: 1; min-width: 0; font-size: .75rem; text-align: center; color: #465f55; }
+.pt-debt-trend li > div { display: flex; justify-content: center; gap: 2px; align-items: end; height: 100px; border-block-end: 1px solid #bfd5cc; }
+.pt-debt-trend :is(.pt-debt-trend-base,.pt-debt-trend-add) { width: min(42%,24px); height: var(--pt-debt-height); background: #288270; border-radius: 3px 3px 0 0; }
+.pt-debt-trend .pt-debt-trend-add { background: #c08649; }
+.pt-debt-trend-key { display: flex; flex-wrap: wrap; gap: 8px 15px; color: #465f55; font-size: .8rem; }
+.pt-debt-trend-key span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-inline-end: 5px; border-radius: 2px; background: #288270; }
+.pt-debt-trend-key span:nth-child(2)::before { background: #c08649; }
 .pt-chart-detail { grid-column: 1/-1; min-width: 0; font-variant-numeric: tabular-nums; }
 .pt-chart-detail p { margin: 4px 0 14px; overflow-wrap: anywhere; }
 .pt-chart-detail dl { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,auto); align-items: baseline; gap: 0 14px; margin: 0; }

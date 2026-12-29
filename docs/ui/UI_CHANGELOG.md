@@ -2,6 +2,32 @@
 
 Shop opens with the next public market or the visitor’s chosen date, then live collections, a featured maker and the catalog. The welcome, guitar and market film have separate controls. The location pin on Home follows the active film and respects reduced motion. See [Shop discovery](../markets-and-makers/shop-discovery.md).
 
+## Trajectory · Planning and standalone signup
+
+The household Plan now puts the cash date and reserve target on a photo
+card. Drag across the forecast to inspect a month, then try the suggested
+income and reset it. The Transactions list pairs each merchant with a
+category icon, date and review state. The detail sheet gives confirmation
+priority and groups occasional actions under **More actions**.
+
+Plan opens with savings runway, upcoming bills and debt payoff. Runway shows
+when cash reaches a month of living costs and when it runs out. The optional
+metals scenario keeps the last-resort silver separate. Debt detail compares
+annual rates in vertical bars and shows dated evidence alongside estimates.
+
+The standalone host has its own sign-in and verified household signup. It
+uses the same household records and permissions for returning users.
+
+Account saves keep the sheet visible while balances refresh. Analysis
+charts take their size from the available space when the screen changes
+width, including when a phone rotates.
+
+## Trajectory · Daily mobile tasks
+
+Transactions use a compact toolbar and a dedicated selection mode. The category chart opens the matching transactions directly. Category confirmation preserves undo, with a brief celebration that respects the phone’s motion preference. The transaction sheet leads with merchant, amount, date and category.
+
+Home keeps its photos and lets each signed-in user choose which cards appear on that device. Upcoming Bills opens with a dated calendar before the detailed list. Accounts shows bank connections and balances without computing the full dashboard. Load history opens cash and net worth reports when needed.
+
 ## Markets & Makers · Guest Home, signup and maker tools
 
 Guest Home keeps search and two actions in place while the five local market films change. The player pauses for search, opening signup and the menu. Reduced motion and data saving start with still photos. Shop by craft opens the catalog categories. Signed-in Home and search results keep their own navigation.

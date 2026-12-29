@@ -1,7 +1,16 @@
-export const isVisualFinanceView = view => ['overview','home-pies','home-bills','analysis','budget'].includes(view);
+export const isVisualFinanceView = view => ['overview','home-pies','home-bills','analysis','budget','category-transactions'].includes(view);
 export const isVisualContext = value => value?.projection === 'visual_context';
 export const isPlanContext = value => value?.projection === 'plan_context';
-export const isMetadataContext = value => isVisualContext(value) || isPlanContext(value) || ['house_context','transaction_context'].includes(value?.projection);
+export const isAccountsContext = value => value?.projection === 'accounts_context';
+export const isBillsContext = value => value?.projection === 'bills_context';
+export const isMetadataContext = value => isVisualContext(value) || isPlanContext(value) || isAccountsContext(value) || isBillsContext(value) || ['house_context','transaction_context'].includes(value?.projection);
+export function validateAccountsContext(value, space, accountId) {
+  validateVisualContext({...value, projection:'visual_context'}, space, accountId);
+  if (!isAccountsContext(value) || !Array.isArray(value.connections) || !value.providers || !value.settings) {
+    throw Error('Accounts did not match the selected workspace. Refresh to try again.');
+  }
+  return value;
+}
 export function visualContextPath(accountId=null, month=null){
   const params = new URLSearchParams();
   if (accountId !== null) params.set('account_id', String(accountId));

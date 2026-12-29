@@ -37,7 +37,9 @@ try{
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const csrf=(await(await context.request.get(origin+'/login')).text()).match(/<meta name="csrf-token" content="([^"]+)"/)?.[1];assert.ok(csrf);
   assert.ok((await context.request.post(origin+'/login',{form:{email:'flow@fixture.invalid',password:'Fictional-flow-only-2028!',_token:csrf},headers:{Accept:'application/json'}})).ok());
-  const page=await context.newPage(),errors=[],analysisReads=[],dashboardReads=[],budgetReads=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(12000);
+  const page=await context.newPage(),errors=[],analysisReads=[],dashboardReads=[],budgetReads=[];
+  page.on('pageerror',error=>errors.push({browser:name,width:page.viewportSize()?.width,path:new URL(page.url()).pathname,message:error.message}));
+  page.setDefaultTimeout(12000);
   await page.clock.setFixedTime(reportingTime);
   page.on('request',request=>{if(request.method()!=='GET')return;const path=new URL(request.url()).pathname;if(path.endsWith('/analysis'))analysisReads.push(request.url());if(path.endsWith('/dashboard'))dashboardReads.push(request.url());if(path.endsWith('/budget-envelopes'))budgetReads.push(request.url());});
   // Exercise the actual app's minute callback without sleeping or depending on
@@ -316,9 +318,19 @@ try{
    await page.locator('#tr-back').click();await expect(page.getByRole('heading',{name:'Credit card activity',exact:true})).toBeVisible();
    await selectReportRange(page,'all');
    await expect(cardDetail.locator('.tr-card-figures')).toContainText('$298.46');await expect(cardDetail.locator('.tr-card-share')).toContainText('Unavailable');
-   const allCardRequest=page.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/evidence'));
-   await cardDetail.getByRole('button',{name:'View other card purchases, net',exact:true}).click();
-   assert.ok((await allCardRequest).postDataJSON().ids.includes(fixture.detail_card_ids['older-unallocated']));
+   // Back restores the previous scroll position. After changing the period, bring
+   // the refreshed action clear of the fixed phone toolbar before tapping it.
+   await expect(page.locator('#tr-content')).toHaveAttribute('aria-busy','false');
+   const allPurchases=cardDetail.getByRole('button',{name:'View other card purchases, net',exact:true});
+   await allPurchases.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
+   await expect(allPurchases).toBeInViewport({ratio:1});
+   const [allCardRequest]=await Promise.all([
+    page.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/evidence')),
+    allPurchases.click(),
+   ]);
+   const allCardSent=allCardRequest.postDataJSON();
+   assert.equal(allCardSent.credit_movement,true);assert.equal(allCardSent.account_id,fixture.detail_card_id);
+   assert.ok(allCardSent.ids.includes(fixture.detail_card_ids['older-unallocated']));
    const olderUnallocated=page.getByRole('row').filter({hasText:'Fictional older unallocated card purchase'});
    await expect(olderUnallocated).toContainText('-$75.00');await expect(olderUnallocated).toContainText('Economic allocation Unavailable');
    await page.locator('#tr-back').click();await selectReportRange(page,'year');

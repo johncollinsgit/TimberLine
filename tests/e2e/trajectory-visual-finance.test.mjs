@@ -17,12 +17,12 @@ const report = {
   entries, periods: [{label: 'Feb', from: '2028-02-01', through: '2028-02-15', inflow_cents: 40000, spending_cents: 15000, comparison: {from: '2027-02-01', through: '2027-02-15', spending_cents: null}}],
   category_options: ['food', 'groceries', 'dining', 'office'], category_definitions: [{key: 'food', label: 'Food'}, {key: 'groceries', label: 'Groceries', parent_key: 'food'}, {key: 'dining', label: 'Dining', parent_key: 'food'}], coverage: {complete: false},
 };
-function fixture(apiOverride = null, onCategorySaved) {
+function fixture(apiOverride = null, onCategorySaved, onNavigate = () => {}) {
   const calls = [], changes = [], notices = [];
   const ctx = {space_id: 7, scope: 'personal', account_id: null, from: '2028-02-01', through: '2028-02-15'};
   const budgets = {rows: [{key: 'food', category: 'food', label: 'Food', target_cents: 20000, spent_cents: 15000, pending_cents: 2000, remaining_cents: 3000}], summary: {remaining_cents: 3000}};
   const api = async (path, method = 'GET', body) => {calls.push({path, method, body}); if (apiOverride) return apiOverride(path, method, body); if (method === 'PATCH') return {version: body.version + 1}; return path.includes('budget-envelopes') ? budgets : structuredClone(report);};
-  const ui = createVisualFinance({root: {querySelector: () => null}, getContext: () => ctx, api, endpoint: (path, id = ctx.space_id) => `/spaces/${id}${path}`, esc, precise, chart: () => {}, onBeforeChange: () => changes.push('remember'), onChange: () => changes.push('render'), onChanged: async () => changes.push('reload'), onCategorySaved, onNavigate: () => {}, onReviewTransaction: () => {}, onEditBudget: () => {}, onOpenBudget: row => changes.push({budget: row.key ?? row.category}), onAddDefinition: () => {}, notice: x => notices.push(x)});
+  const ui = createVisualFinance({root: {querySelector: () => null}, getContext: () => ctx, api, endpoint: (path, id = ctx.space_id) => `/spaces/${id}${path}`, esc, precise, chart: () => {}, onBeforeChange: () => changes.push('remember'), onChange: () => changes.push('render'), onChanged: async () => changes.push('reload'), onCategorySaved, onNavigate, onReviewTransaction: () => {}, onEditBudget: () => {}, onOpenBudget: row => changes.push({budget: row.key ?? row.category}), onAddDefinition: () => {}, notice: x => notices.push(x)});
   return {ui, calls, ctx, changes, notices};
 }
 
@@ -37,6 +37,24 @@ test('category and child drilldown cannot leak another attributed line from the 
   assert.deepEqual(financeSelectionRows(report, {direction: 'out', category: 'food', subcategory: 'groceries'}).entries.map(r => r.entry_key), ['line:1']);
   const scoped = {...report, categories: [{...report.categories[0], entry_keys: ['line:1']} ]};
   assert.deepEqual(financeSelectionRows(scoped, {direction: 'out', category: 'food'}).entries.map(r => r.entry_key), ['line:1']);
+});
+test('Needs a category opens Transactions with only the exact uncategorized split', async () => {
+  const data=structuredClone(report);
+  data.entries[2].category='uncategorized';
+  data.entries[2].merchant='Uncategorized split';
+  data.categories.push({key:'uncategorized',label:'Needs a category',ids:[1],entry_keys:['line:3']});
+  data.category_definitions.push({key:'uncategorized',label:'Needs a category'});
+  const visits=[];
+  const {ui,ctx}=fixture(path=>path.includes('budget-envelopes')?{rows:[]}:data,undefined,view=>visits.push(view));
+  await ui.refresh();
+  await ui.handleClick({dataset:{action:'vf-category',direction:'out',key:'uncategorized'}});
+  assert.deepEqual(visits,['category-transactions']);
+  ctx.view=visits[0];
+  const html=ui.render(ctx.view);
+  assert.match(html,/Needs a category/);
+  assert.match(html,/Uncategorized split/);
+  assert.doesNotMatch(html,/Fictional Market/);
+  assert.deepEqual(ui.getVisibleLedgerRows().map(row=>row.entry_key),['line:3']);
 });
 test('incoming refund receipts and economic refunds remain separate drilldown populations', () => {
   const refund = {...entries[3], direction: 'in', entry_key: 'cash:3'};

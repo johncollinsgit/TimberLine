@@ -101,7 +101,12 @@ export function initReportControls(root) {
     }
     const budgetControls = '.vf-section-heading>label, .vf-section-heading>[data-action="vf-legacy-budget"], .vf-section-heading>[data-action="vf-definitions"]';
     if (compact.matches) {
-      for (const action of headerActions) move(action, homeView && action.id==='tr-add' ? options.querySelector('.tr-report-utilities') : actions);
+      const plan = content.querySelector('[data-pt-wizard]');
+      const ledger = root.classList.contains('tr-phone-ledger');
+      for (const action of headerActions) {
+        const secondary = (homeView || plan) && action.id === 'tr-add' || (plan || ledger) && action.id === 'tr-add-account';
+        move(action, secondary ? options.querySelector('.tr-report-utilities') : actions);
+      }
       move(scope, context);
       for (const node of content.querySelectorAll(budgetControls)) move(node, analysis);
     } else {

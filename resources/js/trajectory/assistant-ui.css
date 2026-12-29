@@ -29,3 +29,8 @@
 .tr-ask-picker [data-assistant-choice] small{margin:0}
 .tr-assistant-content,.tr-assistant form{min-width:0}
 @media(max-width:700px){.tr-ask-picker>input{font-size:16px}.tr-ask-history summary{min-height:44px;align-content:center}.tr-assistant-content{padding:12px 14px}}
+.tr-assistant-progress{margin:10px 0;color:#466458;font-size:.84rem}
+.tr-assistant-panel [data-assistant-close]{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:#eef4f1;color:#254f43;font-size:22px}
+.tr-assistant-panel form button[type=submit]{border-color:#235e51;background:#235e51;color:#fff}
+.tr-assistant-panel form button[type=submit]:disabled{opacity:.6}
+.tr-assistant-panel .tr-ask-start button{min-height:44px;border-color:#d2e2d9;background:#f1f7f3;color:#235345}

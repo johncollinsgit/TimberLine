@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/trajectory/welcome', fn () => view('trajectory.welcome'))->name('trajectory.welcome');
 
+require __DIR__.'/trajectory-signup.php';
+
 Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')->group(function (): void {
     Route::get('/', [Trajectory::class, 'index'])->name('trajectory.index');
     Route::get('/session-token', [Trajectory::class, 'sessionToken']);
@@ -18,6 +20,8 @@ Route::middleware(['auth', 'verified', 'throttle:120,1'])->prefix('trajectory')-
     Route::post('/businesses', [Planning::class, 'addBusiness']);
     Route::post('/invites/accept', [Trajectory::class, 'acceptInvite'])->name('trajectory.acceptInvite');
     Route::prefix('/spaces/{space}')->whereNumber('space')->group(function (): void {
+        Route::patch('/household-runway', [\App\Http\Controllers\Trajectory\HouseholdRunwayController::class, 'update']);
+        Route::post('/household-runway/sales-history', [\App\Http\Controllers\Trajectory\HouseholdRunwayController::class, 'refreshSales'])->middleware('throttle:6,1,trajectory-runway-sales');
         Route::get('/annual-plan/accounts', [\App\Http\Controllers\Trajectory\AnnualCashPlanController::class, 'page'])->name('trajectory.annual-plan.accounts');
         Route::post('/annual-plan/accounts', [\App\Http\Controllers\Trajectory\AnnualCashPlanController::class, 'save']);
         Route::get('/annual-plan', [\App\Http\Controllers\Trajectory\CategoryPlanController::class, 'page'])->name('trajectory.annual-plan');
