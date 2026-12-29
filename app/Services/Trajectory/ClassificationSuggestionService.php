@@ -175,7 +175,7 @@ class ClassificationSuggestionService
 
                 continue;
             }
-            $hint = $parentChildren === [] ? $this->titleHint($tx->merchant) : null;
+            $hint = $parentChildren === [] ? $this->titleHint($tx->merchant, $space->kind) : null;
             $category = $hint && isset($labels[$hint]) ? $hint : null;
             $rows[] = [...$base, 'category' => $category, 'category_label' => $category ? $labels[$category] : null,
                 'confidence' => $category ? 'low' : 'none',
@@ -238,12 +238,13 @@ class ClassificationSuggestionService
             ->map(fn ($r) => $r->data['transaction_id'] ?? null)->filter()->unique()->values()->all();
     }
 
-    private function titleHint(string $merchant): ?string
+    private function titleHint(string $merchant, string $spaceKind): ?string
     {
         return match (true) {
             ! ClassificationService::isAmbiguousMerchant($merchant) && (bool) preg_match('/\bsubscription(?:s)?\b/iu', $merchant) => 'subscriptions',
             (bool) preg_match('/\b(mcdonald[’\x27]?s|taco bell|chipotle|burger king|wendy[’\x27]?s|chick[ -]fil[ -]a|domino[’\x27]?s|starbucks|caribou coffee|waffle house|cracker barrel)\b/iu', $merchant) => 'dining',
             (bool) preg_match('/\b(publix|aldi|ingles markets?|trader joe[’\x27]?s|whole foods market)\b/iu', $merchant) => 'groceries',
+            (bool) preg_match('/\bhome[\s-]*depot\b/iu', $merchant) => $spaceKind === 'business' ? 'materials' : 'housing',
             default => null,
         };
     }

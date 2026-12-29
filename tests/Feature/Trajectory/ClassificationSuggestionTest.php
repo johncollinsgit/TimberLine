@@ -126,6 +126,21 @@ class ClassificationSuggestionTest extends TestCase
         $this->postJson($this->base, $this->input($unknown))->assertOk()->assertJsonPath('rows.0.category', null)->assertJsonPath('rows.0.editable', true);
     }
 
+    public function test_hardware_hint_uses_the_current_space_and_requires_confirmation(): void
+    {
+        $household = $this->purchase('hardware-household', 'The Home Depot #42');
+        $business = $this->business();
+        $businessAccount = Account::create(['space_id' => $business->id, 'source_key' => 'suggestions:hardware', 'name' => 'Fictional business card', 'kind' => 'credit', 'currency' => 'USD']);
+        $materials = $this->purchase('hardware-business', 'Home Depot', account: $businessAccount);
+        $before = $this->facts();
+
+        $this->postJson($this->base, $this->input($household))->assertOk()
+            ->assertJsonPath('rows.0.category', 'housing')->assertJsonPath('rows.0.confidence', 'low');
+        $this->postJson('/trajectory/spaces/'.$business->id.'/classification-suggestions', $this->input($materials))->assertOk()
+            ->assertJsonPath('rows.0.category', 'materials')->assertJsonPath('rows.0.confidence', 'low');
+        $this->assertSame($before, $this->facts());
+    }
+
     public function test_payment_account_context_wins_and_future_removed_and_pending_history_is_excluded(): void
     {
         $other = Account::create(['space_id' => $this->space->id, 'source_key' => 'suggestions:other', 'name' => 'Other card', 'kind' => 'credit', 'currency' => 'USD', 'balance_cents' => 10000]);
