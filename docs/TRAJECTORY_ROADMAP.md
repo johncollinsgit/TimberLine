@@ -18,6 +18,12 @@ movement and older purchase. `trajectory-visual-finance.browser.mjs` serves
 the Home card preferences module in the isolated browser fixture. Both flows
 ran locally in Chromium and WebKit. Production verification remains pending.
 
+The customer setup regression exposed a race between saving a manual account
+and opening the refreshed account list. In `app.js` the save sheet now stays
+in place until the Accounts refresh finishes. The customer onboarding browser
+test holds the response to exercise that interval and uses a portable temporary
+SQLite path. Live phone and provider confirmation remain open.
+
 The three starting goals are savings runway, upcoming bills and debt payoff.
 Runway separates the one-month warning from the first month cash reaches zero.
 It compares updated gross-sales estimates with reviewed household receipts

@@ -1445,7 +1445,31 @@ function boot() {
     } catch(e){notice(e.message);}
   });
   function smsForm(){dialog('Text reminders',field('phone','Your mobile number','tel','+1',null,true)+field('consent','I want bill reminders, cash alerts, and weekly summaries','checkbox',false),async v=>{await api(endpoint('/sms/verify'),'POST',{phone:v.get('phone'),consent:v.get('consent')==='on'});dialog('Verify your phone',field('code','Code from your text','text','',null,true),async v2=>{await api(endpoint('/sms/confirm'),'POST',{code:v2.get('code')});},'Verify');return false;},'Send verification code');}
-  $('#tr-form').addEventListener('submit',async e=>{e.preventDefault();if(!formAction)return;$('#tr-save').disabled=true;$('#tr-form-error').hidden=true;try{const done=await formAction(new FormData($('#tr-form')));if(done!==false){$('#tr-dialog').close();await load();}}catch(e){$('#tr-form-error').textContent=e.message;$('#tr-form-error').hidden=false;}finally{$('#tr-save').disabled=false;}});
+  $('#tr-form').addEventListener('submit',async event=>{
+    event.preventDefault();
+    const action=formAction, save=$('#tr-save'), modal=$('#tr-dialog'), error=$('#tr-form-error');
+    if(!action||save.disabled)return;
+    save.disabled=true;
+    error.hidden=true;
+    try {
+      const done=await action(new FormData(event.currentTarget));
+      if(done===false)return;
+      // The Accounts toolbar is replaced by the fresh snapshot. Keep it behind
+      // the sheet until then so a newly opened menu cannot disappear on the user.
+      if(tab==='accounts'&&modal.open&&formAction===action){
+        save.textContent='Updating…';
+        await load();
+        if(formAction===action)modal.close();
+      }else{
+        if(formAction===action)modal.close();
+        await load();
+      }
+    }catch(e){
+      if(formAction===action){error.textContent=e.message;error.hidden=false;}
+    }finally{
+      save.disabled=false;
+    }
+  });
   function dismissDialog() {
     if (flowDialog) {
       if (dismissingFlowDialog) return;
