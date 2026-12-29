@@ -10,12 +10,15 @@ use App\Models\Trajectory\Transaction;
 use App\Models\User;
 use App\Services\Trajectory\AnnualCashPlanner;
 use App\Services\Trajectory\LedgerService;
+use App\Services\Trajectory\MetalsService;
 use App\Services\Trajectory\PilotService;
 use App\Services\Trajectory\ProfitLossRefreshService;
 use App\Services\Trajectory\ReconciliationService;
 use App\Services\Trajectory\RunwayRevenueService;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
     $this->travelTo(CarbonImmutable::parse('2027-02-10T12:00:00Z'));
@@ -78,6 +81,23 @@ test('adaptive sales estimates preserve current actuals and compare like periods
         'amount_cents' => 3360000, 'actual_through' => '2027-02-10', 'status' => 'estimated',
     ])->and($source->month($today->addMonth(), $today, $reports))->toMatchArray(['amount_cents' => 3600000])
         ->and($source->month($today->addMonths(2), $today, $reports)['amount_cents'])->toBeNull();
+});
+
+test('a fresh gold price keeps the last dated silver quote if only silver fails', function (): void {
+    config(['trajectory.goldapi_key' => 'fixture']);
+    $seenOn = time() - 360;
+    Cache::put('trajectory:metals:last', [
+        'silver' => ['price_cents' => 2800, 'timestamp' => $seenOn, 'source' => 'GoldAPI', 'unit' => 'troy_ounce'],
+    ], 3600);
+    Http::preventStrayRequests();
+    Http::fake([
+        'www.goldapi.io/api/price/XAU/USD' => Http::response(['price' => 2100, 'timestamp' => time()]),
+        'www.goldapi.io/api/price/XAG/USD' => Http::response([], 503),
+    ]);
+    $quotes = app(MetalsService::class)->quotes();
+    expect($quotes['status'])->toBe('stale_or_market_closed')
+        ->and($quotes['prices']['gold']['price_cents'])->toBe(210000)
+        ->and($quotes['prices']['silver']['timestamp'])->toBe($seenOn);
 });
 
 test('linked books forecast a household share and a cross-month bank match is counted once', function (): void {
