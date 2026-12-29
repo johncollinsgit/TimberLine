@@ -436,7 +436,7 @@ class AssistantService
     private function splitProposal(User $user, Space $space, string $question, \Illuminate\Support\Collection $selection, array $context): ?array
     {
         if (! preg_match('/\b(?:half|50\s*%)\s+(?:(?:to|for)\s+)?(.+?)\s*(?:,|and|\/)??\s+(?:half|50\s*%)\s+(?:(?:to|for)\s+)?(.+?)[.!]?$/i', $question, $matches)) {
-            return preg_match('/\bsplit\b/i', $question) ? ['reply' => 'Select one purchase and name both portions, for example “half household and half Modern Forestry”. I will show the exact amounts before saving.', 'clarification' => true] : null;
+            return preg_match('/\bsplit\b/i', $question) ? ['reply' => 'Select a purchase and name both portions, for example “half household and half my business”. I will show the exact amounts before saving.', 'clarification' => true] : null;
         }
         if ($selection->count() !== 1) {
             return ['reply' => 'Select one purchase before splitting its amount.', 'clarification' => true];

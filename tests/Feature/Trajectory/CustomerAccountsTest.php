@@ -56,6 +56,7 @@ test('the accounts projection returns balances and bank controls without buildin
     $id = $this->postJson($this->accountsUrl, ['name' => 'Test savings', 'kind' => 'cash', 'balance_cents' => 1200, 'observed_on' => now()->toDateString()])
         ->assertCreated()->json('id');
     $url = '/trajectory/spaces/'.$this->space->id.'/dashboard?projection=accounts';
+    $full = $this->getJson('/trajectory/spaces/'.$this->space->id.'/dashboard?account_id='.$id)->assertOk();
     $response = $this->getJson($url.'&account_id='.$id)
         ->assertOk()
         ->assertJsonPath('projection', 'accounts_context')
@@ -63,6 +64,7 @@ test('the accounts projection returns balances and bank controls without buildin
         ->assertJsonPath('accounts.0.balance_cents', 1200)
         ->assertJsonStructure(['scope_filter', 'settings', 'providers', 'connections', 'definitions', 'cash_source_version']);
     expect($response->json())->not->toHaveKeys(['transactions', 'forecast', 'money_flow', 'net_worth_history']);
+    expect(strlen($response->getContent()))->toBeLessThan(strlen($full->getContent()));
     $this->getJson($url.'&account_id=999999')->assertNotFound();
     $this->actingAs(User::factory()->create(['is_active' => true]))->getJson($url)->assertForbidden();
 });

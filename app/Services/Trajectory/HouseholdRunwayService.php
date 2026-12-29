@@ -69,10 +69,6 @@ class HouseholdRunwayService
         if ($household['monthly']['status'] !== 'estimated') {
             $issues[] = 'Confirm any missing spending history, bills or debt payments.';
         }
-        if ($config['contributions']) {
-            $issues[] = 'Planned contributions use their entered dates. Review a contribution if it posts on a different day.';
-        }
-
         // Posted cash is already reflected in the observed opening balance. Remove
         // mapped business receipts from the regular-income estimate before adding its share.
         $fundingAccounts = collect($household['cash']['accounts'])->pluck('id');
@@ -97,6 +93,7 @@ class HouseholdRunwayService
         $monthStart = $today->startOfMonth();
         $targetStart = CarbonImmutable::create($year, 1, 1, 0, 0, 0, $today->timezone);
         $targetEnd = $targetStart->endOfYear();
+        $forecastConfig = [...$config, 'contributions' => $this->outstandingContributions($space, $config['contributions'], $ledger, $fundingAccounts, $today)];
         $months = [];
         $bridge = [];
         $bankReserve = $household['cash']['medical_reserved_cents'];
@@ -120,9 +117,9 @@ class HouseholdRunwayService
             for ($month = $monthStart; $month->lte($targetEnd); $month = $month->addMonth()) {
                 $isBridge = $month->lt($targetStart);
                 if ($isBridge) {
-                    $bridge[] = $this->month($month, $today, [...$config, 'share_bps' => 0], $byMonth, $monthlyCost, $postedIncome, collect(), $prePlanIncome, collect(), $revenue);
+                    $bridge[] = $this->month($month, $today, [...$forecastConfig, 'share_bps' => 0], $byMonth, $monthlyCost, $postedIncome, collect(), $prePlanIncome, collect(), $revenue);
                 } else {
-                    $months[] = $this->month($month, $today, $config, $byMonth, $monthlyCost, $postedIncome, $companyReceipts, $otherIncome, $reports, $revenue);
+                    $months[] = $this->month($month, $today, $forecastConfig, $byMonth, $monthlyCost, $postedIncome, $companyReceipts, $otherIncome, $reports, $revenue);
                 }
             }
         }
@@ -142,6 +139,31 @@ class HouseholdRunwayService
             'can_edit' => $space->owner_user_id === $viewer->id, 'metals' => $metals, 'issues' => array_values(array_unique($issues)),
             'debt_forecast' => ($baseline['complete_debt_balances'] ?? false)
                 ? $this->debtForecast($months, $byMonth, $ledger, $excludedIds, $fundingAccounts) : []];
+    }
+
+    private function outstandingContributions(Space $space, array $planned, Collection $ledger, Collection $fundingAccounts, CarbonImmutable $today): array
+    {
+        $future = collect($planned)->where('date', '>', $today->toDateString())->values();
+        if ($future->isEmpty()) {
+            return [];
+        }
+        $posted = $ledger->where('editable', true)->where('reviewed', true)->whereIn('account_id', $fundingAccounts)
+            ->where('flow', 'transfer')->where('amount_cents', '<', 0)->where('date', '>=', $today->subDays(5)->toDateString())->unique('id');
+        $matched = app(ReconciliationService::class)->matchedHouseholdContributions($space, $future->pluck('business_space_id')->unique()->all(), $posted->pluck('id')->all());
+        foreach ($posted as $transfer) {
+            $business = $matched[$transfer['id']] ?? null;
+            if (! $business) {
+                continue;
+            }
+            $ends = CarbonImmutable::parse($transfer['date'], $today->timezone)->addDays(5)->toDateString();
+            $candidates = $future->where('business_space_id', $business)
+                ->where('amount_cents', -$transfer['amount_cents'])->where('date', '<=', $ends);
+            if ($candidates->count() === 1) {
+                $future->forget($candidates->keys()->first());
+            }
+        }
+
+        return $future->values()->all();
     }
 
     private function debtForecast(array $months, Collection $daily, Collection $ledger, array $excludedIds, Collection $fundingAccounts): array

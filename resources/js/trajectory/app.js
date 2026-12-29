@@ -851,7 +851,7 @@ function boot() {
     const m=data.medical;
     if(!m)return empty('Medical sharing is private to your household. Choose your Personal space.');
     const records=data.records.filter(r=>['medical_payment','medical_share','medical_membership'].includes(r.kind));
-    return `<div class="tr-notice">Track Prisma bills and Samaritan Ministries sharing from submission through payment. Received shares reimburse medical costs; expected shares stay outside income, net worth, and the baseline forecast.</div>
+    return `<div class="tr-notice">Track provider bills and medical sharing. Only received shares can help cover a bill.</div>
       <div class="tr-metrics">${metric('Still owed to providers',m.owed_cents,'Included in liabilities')}${metric('Paid to providers',m.paid_cents,'Opening payments + tracked payments')}${metric('Shares received',m.received_cents,'Actual receipts, separate from earnings')}${metric('Reserved for bills',m.reserve_cents,'Held from available cash')}</div>
       <div class="tr-actions tr-block">${btn('Add medical need','add','data-kind="medical_need"')}${btn('Monthly membership / share','membership')}${btn('Record monthly contribution','add','data-kind="medical_membership"')}</div>
       <p class="tr-subtle">Monthly membership contributions are a separate recurring health expense. Enter the amount as a negative number and confirm its payment account. Use Record monthly contribution to match each imported payment, including payments sent to different members. Those matches use the confirmed schedule without repeating historical payments. Provider plans here assume no interest and payments from cash; track lender financing separately.</p>
@@ -1001,7 +1001,12 @@ function boot() {
     if(kind==='tax_remittance'&&!taxRow){dialog('Choose tax bank evidence',`<p class="tr-subtle">Choose a posted bank movement from the selected report dates and account.</p><div class="tr-choices tr-block">${(data.sales_tax?.rows||[]).map(row=>btn(`${row.date} · ${row.account} · ${row.merchant} · ${precise(row.amount_cents)}`,'tax-annotate',`data-id="${row.transaction_id}"`)).join('')||'<p>No tax bank movements identified in this scope.</p>'}</div>`,null);return;}
     const d=kind==='tax_remittance'?taxRemittanceReview(record,taxRow):kind==='business_funding_plan'?{...(record?.data||preset),complete:false,reviewed_on:data.decision_support?.as_of||''}:kind==='lender_interest_ytd'?{...(record?.data||preset),reviewed:false}:record?.data||preset;
     if(!d){notice('Refresh this view before reviewing current bank evidence.');return;}
-    const defaults={ministry:'Samaritan Ministries',provider:'Prisma Health',reserve_shares:true,confirmed:false,reviewed:false,priority:1,purity_bps:9999,quantity:1,weight:1,distribution_retention_bps:10000};
+    const savedMedicalValue = (recordKind, key) => {
+      const values = [...new Set((data.records ?? []).filter(row => row.kind === recordKind && row.active !== false)
+        .map(row => row.data[key]).filter(Boolean))];
+      return values.length === 1 ? values[0] : '';
+    };
+    const defaults={ministry:savedMedicalValue('medical_need','ministry'),provider:savedMedicalValue('medical_bill','provider'),reserve_shares:true,confirmed:false,reviewed:false,priority:1,purity_bps:9999,quantity:1,weight:1,distribution_retention_bps:10000};
     const propertyFields=['secured_property_id','home_lien_type','home_credit_limit_cents','home_credit_limit_on','confirm_lien_inventory','liens_reviewed_on'];
     const definitions=Object.entries(data.definitions[kind]).filter(([key])=>scope==='personal'||!propertyFields.includes(key));
     let html=field('name','Name','text',record?.name||preset.name||'',null,true);
@@ -1329,7 +1334,7 @@ function boot() {
         dialog('Update observed balance',`<p class="tr-subtle">${esc(account.name)} · Record the lender’s actual balance and date. This does not create a payment or change transaction history.</p>${field('balance','Observed balance','number',account.balance_cents===null?'':account.balance_cents/100)}${field('observed_on','Balance date','date',data.household_cards?.as_of||data.range.end)}`,async v=>{await api(endpoint(`/accounts/${id}`),'PATCH',{balance_cents:minor(v.get('balance')),observed_on:v.get('observed_on')});});
       }
       else if(a==='account-activity'){await showTransactions({account_id:id});}
-      else if(a==='membership')recordForm('recurring',null,{name:'Monthly Samaritan sharing',merchant:'Samaritan Ministries',cadence:'monthly',category:'health',expense_type:'fixed',amount_cents:0});
+      else if(a==='membership')recordForm('recurring',null,{name:'Monthly medical sharing',cadence:'monthly',category:'health',expense_type:'fixed',amount_cents:0});
       else if(a==='medical-child')recordForm(target.dataset.kind,null,{[target.dataset.parentKey]:id});
       else if(a==='membership-match'){$('#tr-dialog').close();recordForm('medical_membership',null,{name:tx.merchant,transaction_id:tx.id,paid_on:tx.date,amount_cents:Math.abs(tx.amount_cents)});}
       else if(a==='medical-match'){$('#tr-dialog').close();recordForm(tx.amount_cents<0?'medical_payment':'medical_share',null,{name:tx.merchant,transaction_id:tx.id,paid_on:tx.date,amount_cents:Math.abs(tx.amount_cents),status:'received'});}

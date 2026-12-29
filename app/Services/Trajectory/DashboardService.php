@@ -212,8 +212,7 @@ class DashboardService
                 $dailyByAccount[$id][$bucket] = is_array($sum) ? array_map(fn ($v) => Money::ratio($v, 1, $denominator), $sum) : Money::ratio($sum, 1, $denominator);
             }
         }
-        $seasonalSources = ($seasonal || ($planningOnly && $space->kind === 'household' && ! $scopeAccount))
-            ? app(HistoryService::class)->seasonal($entries, $accounts, $schedules, $today) : [];
+        $seasonalSources = $seasonal ? app(HistoryService::class)->seasonal($entries, $accounts, $schedules, $today) : [];
         foreach ($seasonalSources as $id => $months) {
             $dailyByAccount[$id] ??= ['income' => 0, 'expense' => 0, 'categories' => []];
             $dailyByAccount[$id]['seasonal'] = $months;
@@ -384,6 +383,18 @@ class DashboardService
             $household = $space->kind === 'household' && ! $scopeAccount
                 ? app(HouseholdTrajectoryService::class)->build($space, $accounts, $entries, $records, $planning, $medical, $today)
                 : null;
+            $runwayBaseline = $baseline;
+            if ($household && ! $seasonal && $entries->where('reviewed', true)->whereIn('flow', ['expense', 'refund'])->isNotEmpty()) {
+                $seasonalRunway = app(HistoryService::class)->seasonal($entries->where('reviewed', true), $accounts, $schedules, $today);
+                if ($seasonalRunway !== []) {
+                    foreach ($seasonalRunway as $id => $months) {
+                        $dailyByAccount[$id] ??= ['income' => 0, 'expense' => 0, 'categories' => []];
+                        $dailyByAccount[$id]['seasonal'] = $months;
+                    }
+                    $runwayBaseline = $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), [], $today, 24,
+                        $medical['reserves'], dailyThrough: $runwayThrough);
+                }
+            }
 
             return [...$context,
                 'projection' => 'plan_context',
@@ -394,7 +405,7 @@ class DashboardService
                     'debt_payoff' => app(DebtPayoffPlanService::class)->current($space),
                     'household_trajectory' => $household,
                     'household_runway' => app(HouseholdRunwayService::class)->build($space, $viewer, $accounts, $records, $entries, $household,
-                        [...$baseline, 'complete_debt_balances' => $forecastDebts !== [] && ! $planning['debt_strategy']['missing'] && count($forecastDebts) === count($debts)], $today),
+                        [...$runwayBaseline, 'complete_debt_balances' => $forecastDebts !== [] && ! $planning['debt_strategy']['missing'] && count($forecastDebts) === count($debts)], $today),
                 ] : []),
                 'workspace_settings' => array_intersect_key($space->settings ?? [], array_flip(['income_categories', 'flexible_monthly_cents', 'debt_extra_cents', 'debt_target_months'])),
             ];

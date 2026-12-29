@@ -64,30 +64,41 @@ class ReconciliationService
     /** Call with an authorized household and an authorized linked business. */
     public function matchedOwnerReceipts(Space $household, Space $business, array $ids): array
     {
-        $flows = ['owner_wages', 'owner_distribution'];
-        $incoming = Transaction::query()->where('space_id', $household->id)->whereIn('id', $ids)
-            ->whereIn('flow', $flows)->where('amount_cents', '>', 0)->where('reviewed', true)
+        return array_keys($this->matchedAcrossSpaces($household, [$business->id], $ids, ['owner_wages', 'owner_distribution'], true));
+    }
+
+    /** Call with authorized businesses linked to the household. */
+    public function matchedHouseholdContributions(Space $household, array $businesses, array $ids): array
+    {
+        return $this->matchedAcrossSpaces($household, $businesses, $ids, ['transfer'], false);
+    }
+
+    private function matchedAcrossSpaces(Space $household, array $businesses, array $ids, array $flows, bool $isReceipt): array
+    {
+        $householdRows = Transaction::query()->where('space_id', $household->id)->whereIn('id', $ids)
+            ->whereIn('flow', $flows)->where('amount_cents', $isReceipt ? '>' : '<', 0)->where('reviewed', true)
             ->where('pending', false)->where('removed', false)->get()->keyBy('id');
-        if ($incoming->isEmpty()) {
+        if ($householdRows->isEmpty()) {
             return [];
         }
 
-        $links = $this->receipts($incoming->keys());
+        $links = $this->receipts($householdRows->keys());
         $otherIds = $links->map(fn (Event $event) => $event->after['paired_transaction_id'] ?? null)->filter();
-        $outgoing = Transaction::query()->where('space_id', $business->id)->whereIn('id', $otherIds)
+        $other = Transaction::query()->whereIn('space_id', $businesses)->whereIn('id', $otherIds)
             ->whereIn('flow', $flows)->where('pending', false)->where('removed', false)->get()->keyBy('id');
-        $reverse = $this->receipts($outgoing->keys());
+        $reverse = $this->receipts($other->keys());
 
-        return $incoming->filter(function (Transaction $receipt) use ($links, $outgoing, $reverse) {
-            $matched = $links->get($receipt->id);
-            $sent = $outgoing->get($matched?->after['paired_transaction_id'] ?? null);
-            $paired = $sent ? $reverse->get($sent->id) : null;
+        return $householdRows->mapWithKeys(function (Transaction $row) use ($links, $other, $reverse) {
+            $matched = $links->get($row->id);
+            $counterpart = $other->get($matched?->after['paired_transaction_id'] ?? null);
+            $paired = $counterpart ? $reverse->get($counterpart->id) : null;
+            $valid = $matched && $counterpart && $paired && $paired->space_id === $counterpart->space_id
+                && $matched->space_id === $row->space_id && ($paired->after['paired_transaction_id'] ?? null) === $row->id
+                && $counterpart->reviewed && $counterpart->flow === $row->flow && -$counterpart->amount_cents === $row->amount_cents
+                && $this->currentVersion($matched, $row->version) && $this->currentVersion($paired, $counterpart->version);
 
-            return $matched && $sent && $paired && $paired->space_id === $sent->space_id
-                && $matched->space_id === $receipt->space_id && $paired->after['paired_transaction_id'] === $receipt->id
-                && $sent->reviewed && $sent->flow === $receipt->flow && -$sent->amount_cents === $receipt->amount_cents
-                && $this->currentVersion($matched, $receipt->version) && $this->currentVersion($paired, $sent->version);
-        })->keys()->all();
+            return $valid ? [$row->id => $counterpart->space_id] : [];
+        })->all();
     }
 
     private function posted(Collection $spaces)
