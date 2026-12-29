@@ -93,14 +93,15 @@ final class MonthlyAdPilot
 
     public function sources(Maker $maker, Identity $owner)
     {
-        return LocalAd::with('listing')->where('marketplace_local_ads.maker_id', $maker->id)->where('marketplace_local_ads.status', 'approved')
+        return LocalAd::with('listing.maker')->where('marketplace_local_ads.maker_id', $maker->id)->where('marketplace_local_ads.status', 'approved')
             ->where('marketplace_local_ads.approved_by', $owner->id)->where('marketplace_local_ads.ends_on', '<', self::today())
-            ->whereHas('listing', fn ($query) => $query->publiclyVisible()->inStock()->where('maker_id', $maker->id))
+            ->whereHas('listing', fn ($query) => $query->publiclyVisible()->where('maker_id', $maker->id))
             ->join('marketplace_ad_requests as source_request', 'source_request.id', '=', 'marketplace_local_ads.request_id')
             ->whereIn('source_request.placement', array_keys(MarketplaceAdvertising::LOCAL_DESTINATIONS))
             ->where('source_request.status', 'reviewing')->where('source_request.maker_id', $maker->id)
             ->orderByDesc('marketplace_local_ads.approved_at')
-            ->select('marketplace_local_ads.*', 'source_request.placement')->get();
+            ->select('marketplace_local_ads.*', 'source_request.placement')->get()
+            ->filter(fn (LocalAd $ad) => $ad->listing && MarketplaceAdvertising::monthlyProductAvailable($ad->listing));
     }
 
     public function draft(Maker $maker, Identity $owner, array $selection): Operation
@@ -200,10 +201,11 @@ final class MonthlyAdPilot
             return false;
         }
         $source = LocalAd::where('revision', $data['revision'])->where('status', 'approved')->find($data['source']);
-        $listing = Listing::publiclyVisible()->inStock()->where('maker_id', $maker->id)->find($data['listing_id']);
+        $listing = Listing::publiclyVisible()->where('maker_id', $maker->id)->find($data['listing_id']);
         $sourceApproved = DB::table('marketplace_ad_requests')->where('id', $data['source'])->where('maker_id', $maker->id)
             ->where('status', 'reviewing')->where('placement', $data['placement'])->exists();
         if (! $source || ! $sourceApproved || (int) $source->approved_by !== $owner->id || ! $listing
+            || ! MarketplaceAdvertising::monthlyProductAvailable($listing)
             || ($data['photo'] && ! in_array($data['photo'], $listing->images ?? [], true))) {
             return false;
         }

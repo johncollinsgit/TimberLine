@@ -5,6 +5,7 @@ use App\Models\Marketplace\Checkout;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\InventoryLevel;
 use App\Models\Marketplace\Listing;
+use App\Models\Marketplace\LocalAd;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
@@ -17,13 +18,18 @@ use App\Services\Marketplace\BagDelivery;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceCheckout;
+use App\Services\Marketplace\MarketplaceLocalAds;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceRates;
 use App\Services\Marketplace\MarketplaceStock;
+use App\Services\Marketplace\MonthlyAdPilot;
 use App\Services\Marketplace\SellerLaunch;
 use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\ShopifyStudioReservations;
+use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Session\ArraySessionHandler;
+use Illuminate\Session\Store as RequestSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -79,6 +85,39 @@ function studioOwnerFixture(Maker $maker): Identity
 
     return $identity;
 }
+
+it('uses the reviewed Shopify pickup stock for monthly ad setup and sponsored placement', function () {
+    config(['marketplace_monthly_ads.sandbox' => true, 'marketplace_monthly_ads.monthly_cents' => 2500]);
+    $owner = studioOwnerFixture($this->maker);
+    $yesterday = now(config('marketplace.timezone'))->subDay()->toDateString();
+    $today = MonthlyAdPilot::today();
+    $reviewer = User::factory()->create();
+    $id = DB::table('marketplace_ad_requests')->insertGetId(['maker_id' => $this->maker->id, 'placement' => 'maker_feed',
+        'title' => 'Wick Trimmer', 'brief' => 'A candle-care tool', 'budget_cents' => 0,
+        'desired_start' => $yesterday, 'status' => 'reviewing', 'created_at' => now(), 'updated_at' => now()]);
+    $ad = LocalAd::create(['request_id' => $id, 'maker_id' => $this->maker->id, 'listing_id' => $this->listing->id,
+        'revision' => Str::uuid()->toString(), 'status' => 'approved', 'headline' => 'Wick Trimmer', 'copy' => 'A candle-care tool',
+        'photo_url' => $this->listing->images[0], 'starts_on' => $yesterday, 'ends_on' => $yesterday,
+        'approved_by' => $owner->id, 'reviewer_id' => $reviewer->id, 'approved_at' => now()]);
+    expect(Listing::whereKey($this->listing->id)->inStock()->exists())->toBeFalse();
+    $pilot = app(MonthlyAdPilot::class);
+    expect($pilot->sources($this->maker, $owner)->pluck('request_id')->all())->toBe([$id]);
+    $this->shop->available = 0;
+    expect($pilot->sources($this->maker, $owner))->toBeEmpty();
+
+    $ad->update(['starts_on' => $today, 'ends_on' => $today]);
+    Operation::create(['uuid' => Str::uuid()->toString(), 'kind' => MonthlyAdPilot::DELIVERY,
+        'subject_id' => $id, 'connection_id' => 0, 'status' => 'paid', 'payload' => []]);
+    $request = Request::create('https://marketsandmakers.test/stories', server: ['HTTP_USER_AGENT' => 'Mozilla/5.0 Chrome/131 Safari/537.36']);
+    $request->setLaravelSession(new RequestSession('local-ad-proof', new ArraySessionHandler(5)));
+    $ads = app(MarketplaceLocalAds::class);
+    expect($ads->placement($request))->toBeNull();
+    $this->shop->available = 1;
+    $this->travel(21)->seconds();
+    expect($ads->placement($request)['ad']->request_id)->toBe($id);
+    config(['marketplace_monthly_ads.sandbox' => false]);
+    expect($ads->placement($request))->toBeNull();
+});
 
 it('keeps studio setup focused on the pending item without offering an impossible pickup test', function () {
     $this->withoutVite();

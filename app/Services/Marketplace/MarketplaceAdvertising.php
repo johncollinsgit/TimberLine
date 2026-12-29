@@ -2,8 +2,10 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\LocalAd;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -12,6 +14,23 @@ class MarketplaceAdvertising
     public const LOCAL_DESTINATIONS = ['maker_feed' => 'Public Maker Feed', 'home' => 'Markets & Makers home page'];
 
     public const PLACEMENTS = ['maker_feed' => 'Maker Feed spotlight', 'home' => 'Home page spotlight', 'shop' => 'Shop category feature', 'market' => 'Market week', 'mondays' => 'Market Mondays', 'region' => 'Monthly regional sponsorship'];
+
+    public static function monthlyProductAvailable(Listing $listing, bool $forDisplay = false): bool
+    {
+        $maker = $listing->maker;
+        if (! $maker) {
+            return false;
+        }
+        if (ShopifyLocationStock::pilotListingId($maker) !== $listing->id) {
+            return Listing::whereKey($listing->id)->inStock()->exists();
+        }
+
+        $available = fn (): bool => array_sum(app(ShopifyLocationStock::class)->studioLevels($listing) ?? []) > 0;
+
+        // Keep Shopify out of the feed's hot path. Payments and renewals always check fresh stock.
+        return $forDisplay ? Cache::remember('marketplace.ad-stock:'.$listing->id.':'.$listing->revision.':'.$listing->price_cents,
+            now()->addSeconds(20), $available) : $available();
+    }
 
     public static function prices(?array $policy = null): array
     {
