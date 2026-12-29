@@ -53,7 +53,7 @@
         <script src="/images/marketplace/opening.js" defer></script>
     @endif
 </head>
-<body class="@yield('page-class') @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
+<body class="@yield('page-class'){{ View::hasSection('film-home') ? ' mm-film-home' : '' }} @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif
 @sectionMissing('body-mode')
@@ -88,7 +88,7 @@
     @include('marketplace.partials.mobile-navigation')
     <a class="wordmark" href="{{ $homeHref }}" aria-label="{{ $marketBrand::spoken().' home' }}" data-member-home>
         @if($basketPreview ?? false)
-            @include('marketplace.partials.basket-wordmark', ['compactLogo' => $socialHome])
+            @include('marketplace.partials.basket-wordmark', ['compactLogo' => $socialHome, 'onDark' => View::hasSection('film-home')])
         @else
         <picture>
             <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/images/marketplace/tent-opening.webp">

@@ -1,3 +1,9 @@
+## Markets & Makers · Guest Home, signup and maker tools
+
+Guest Home keeps search and two actions in place while the five local market films change. The player pauses for search, opening signup and the menu. Reduced motion and data saving start with still photos. Shop by craft opens the catalog categories. Signed-in Home and search results keep their own navigation.
+
+Email signup leads to a recoverable shop preview. The maker workspace links to products, variants, pickup and shipping settings, activity, and eligible video uploads. The personal account groups profiles, saved items and alerts.
+
 ## Markets & Makers · Maker Dashboard and applications · December 28, 2026
 
 Shops in review get one setup action. Approved makers can compare views, net sales, pickups and shipments by date and open a day’s orders. My applications keeps a private draft for an external market, highlights changes and lets the owner attach a receipt. The save indicator waits for server confirmation. See the [maker workflow](../markets-and-makers/maker-dashboard-applications.md).

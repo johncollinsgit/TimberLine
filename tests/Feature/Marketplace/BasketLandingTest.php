@@ -73,17 +73,17 @@ it('uses public products, markets and the existing destinations in the gated dis
     }
     $home = $this->get($this->base.'/')->assertOk()->assertSee('data-basket-feature')
         ->assertSee('basket/landing.css')->assertSee('basket/landing.js')
-        ->assertSee('Social media,')->assertSee('made neighborly.')->assertSee('Saturdays.')->assertSee('name="find"', false)
-        ->assertSee('Local shops')->assertSee('Follow makers')->assertSee('Market calendar')->assertSee('Start a Circle')
-        ->assertSee('Explore Community')->assertSee('Shop handmade')->assertSee('Search markets, makers, goods')
+        ->assertSee('Find us between')->assertSee('Saturdays.')->assertSee('name="find"', false)
+        ->assertSee('Shop handmade')->assertSee('Find a market')->assertSee('Search markets, makers & goods')
+        ->assertSee('Shop by craft')->assertSee('Start a shop')->assertSee('List a market')
         ->assertSee('Speckled stoneware')->assertSee('$28.00')->assertSee('Spring Market')->assertSee('Western NC')
         ->assertDontSee('class="home-personal"', false)->assertSee('muted playsinline loop preload="none"', false)
         ->assertDontSee('Your community')->assertDontSee('What brings you by?');
-    $home->assertSeeInOrder(['data-slide="discover"', 'Shop handmade', 'data-slide="saturdays"', 'Meet the makers',
-        'data-slide="markets"', 'Find a market', 'data-slide="clips"', 'Watch Clips', 'data-slide="community"', 'Explore Community'], false);
-    $home->assertSeeTextInOrder(['Travelers Rest, SC', 'Shop local.', 'Order from Markets & Makers.',
-        'Pick up locally or choose shipping when available.', 'Greenville, SC', 'Anderson, SC', 'Saluda, NC', 'Banner Elk, NC'])
-        ->assertSee('href="'.$this->base.'/watch/clips"', false)->assertDontSee('/films/wheel');
+    $home->assertSeeTextInOrder(['Travelers Rest, SC', 'Greenville, SC', 'Anderson, SC', 'Saluda, NC', 'Banner Elk, NC',
+        'Find us between', 'Saturdays.', 'Shop handmade', 'Find a market'])
+        ->assertSee('/watch/clips')->assertDontSee('/films/wheel')->assertDontSee('mb-next-slide')
+        ->assertSee('class="mb-film-progress"', false)->assertSee('class="mb-film-dot"', false);
+    expect(substr_count($home->getContent(), 'class="mb-film-dot"'))->toBe(5);
     expect(substr_count($home->getContent(), 'class="mb-film-place"'))->toBe(5);
     foreach (['travelers-rest', 'greenville', 'anderson', 'saluda', 'banner-elk'] as $film) {
         $home->assertSee('poster="/images/marketplace/films/'.$film.'.webp"', false);
@@ -91,15 +91,19 @@ it('uses public products, markets and the existing destinations in the gated dis
             expect(filesize(public_path('images/marketplace/films/'.$film.$suffix)))->toBeGreaterThan(0);
         }
     }
-    foreach (['/shop', '/markets', '/stories', '/watch', '/sell', '/organizer/setup', '/products/example-ceramics', '/markets/example-market'] as $path) {
+    foreach (['/shop', '/markets', '/join/maker', '/shop/category/art-prints', '/shop/category/ceramics', '/shop/category/jewelry', '/shop/category/candles', '/organizer/setup', '/products/example-ceramics', '/markets/example-market'] as $path) {
         $home->assertSee('href="'.$this->base.$path.'"', false);
     }
+    foreach (['/stories', '/watch', '/sell', '/makers'] as $path) {
+        $home->assertSee('href="'.$path.'"', false);
+    }
+    $home->assertSee('/markets#map');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         $directory = storage_path('framework/testing/basket-review');
         File::ensureDirectoryExists($directory);
         File::put($directory.'/home.html', $home->getContent());
         config(['marketplace.profile' => 'markets']);
-        $tent = $this->get($this->base.'/')->assertOk()->assertSee('made neighborly.')
+        $tent = $this->get($this->base.'/')->assertOk()->assertSee('Find us between')->assertSee('/tent/cream.svg')
             ->assertSee('data-tent-logo')->assertSee('Markets & Makers')->assertDontSee('Maker & Basket');
         File::put(storage_path('framework/testing/basket-review/tent-home.html'), $tent->getContent());
         config(['marketplace.profile' => null]);
