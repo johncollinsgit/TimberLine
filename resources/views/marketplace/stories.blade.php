@@ -5,7 +5,7 @@
 @section('hide-footer', true)
 @push('head') @vite('resources/js/marketplace-videos.js') @endpush
 @section('content')
-<div class="stories-layout">
+<div class="stories-layout" @if($basketPreview ?? false) data-community-stream @endif>
     @include('marketplace.partials.community-menu')
     <div class="stories-main">
         <header class="stories-heading"><div><h1 id="feed-title">{{ ($basketPreview ?? false) ? 'Community' : 'Real Local Stories' }}</h1>@unless($basketPreview ?? false)<p>Only good news.</p>@endunless</div>
@@ -30,12 +30,16 @@
         </nav>
         @if(!$starting && $authors->isNotEmpty())
             @php($composePersonal = request('compose') === 'personal' && $authors->has('customer'))
+            @if($basketPreview ?? false)
+                @include('marketplace.community.story-composer', ['viewer' => $identity])
+            @else
             <details class="community-compose stories-compose" @if($errors->any() || $composePersonal) open @endif>
-                <summary>{{ ($basketPreview ?? false) ? 'Share a post or photo' : 'Share something good' }}</summary>
+                <summary>Share something good</summary>
                 @include('marketplace.community.story-authors', ['viewer' => $identity])
             </details>
+            @endif
         @endif
-        <section id="feed" class="craft-feed stories-stream" aria-labelledby="feed-title" data-feed-page="{{ $feedPage }}" data-feed-scope="{{ $feedScope }}" @if($feedCursor) data-feed-cursor="{{ $feedCursor }}" @endif>
+        <section id="feed" class="craft-feed stories-stream" @if(($basketPreview ?? false) && config('marketplace.story_autoplay')) data-story-playback @endif aria-labelledby="feed-title" data-feed-page="{{ $feedPage }}" data-feed-scope="{{ $feedScope }}" @if($feedCursor) data-feed-cursor="{{ $feedCursor }}" @endif>
             @if($previousPage)<a class="feed-page-link" rel="prev" href="{{ $previousPage }}">Newer stories</a>@endif
             @if($starting)
                 @include('marketplace.partials.first-follows')
@@ -105,4 +109,7 @@
     </div>
     @include('marketplace.partials.community-maker-rail')
 </div>
+@if($basketPreview ?? false)
+    @include('marketplace.partials.story-discussion')
+@endif
 @endsection

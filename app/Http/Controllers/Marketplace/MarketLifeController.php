@@ -154,6 +154,8 @@ class MarketLifeController extends Controller
     {
         $member = $this->member($request);
         $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now())->findOrFail($marketId);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+        abort_if($market->hasCancellationNotice, 410);
         DB::transaction(function () use ($member, $market, $plus) {
             // Saving again from a receipt must leave any existing reminders untouched.
             if (! DB::table('marketplace_saved_events')->where(['identity_id' => $member->id, 'market_id' => $market->id])->lockForUpdate()->first()) {
@@ -161,7 +163,9 @@ class MarketLifeController extends Controller
             }
         }, 3);
 
-        return $this->home('Saved '.$market->name.'.');
+        return $request->expectsJson()
+            ? response()->json(['selected' => true])->header('Cache-Control', 'private, no-store')
+            : $this->home('Saved '.$market->name.'.');
     }
 
     public function follow(Request $request, int $makerId, MakerFollows $follows)

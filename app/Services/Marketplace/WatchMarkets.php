@@ -25,16 +25,22 @@ final class WatchMarkets
      * Only feature explicitly linked events. A maker appearing at a market does
      * not mean that market is in every video they upload.
      */
-    public static function forVideos(Collection $videos): Collection
+    public static function references(Collection $videos): Collection
     {
         $pattern = self::pattern();
-        $slugs = $videos->mapWithKeys(static function ($video) use ($pattern) {
+
+        return $videos->mapWithKeys(static function ($video) use ($pattern) {
             preg_match_all($pattern, (string) $video->description, $matches);
 
             $tag = $video->studio_options['market_id'] ?? null;
 
             return [$video->id => collect($matches[1])->when($tag, fn ($links) => $links->prepend((int) $tag))->uniqueStrict()->take(4)];
         });
+    }
+
+    public static function forVideos(Collection $videos): Collection
+    {
+        $slugs = self::references($videos);
         if ($slugs->flatten()->isEmpty()) {
             return $slugs;
         }

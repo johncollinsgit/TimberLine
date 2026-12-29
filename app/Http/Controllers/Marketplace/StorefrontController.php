@@ -99,6 +99,9 @@ class StorefrontController extends Controller
         $feedScope = hash_hmac('sha256', 'feed:'.(int) $following.':'.($identity?->id ?? 'guest'), config('app.key'));
         $invitation = $following ? null : $feed->invitation($posts, $identity, false);
         $data = $pages + compact('reactions', 'following', 'identity', 'followedMakers', 'feedScope', 'invitation');
+        if (MarketplaceBrand::basket()) {
+            $data['storyPreviews'] = app(\App\Services\Marketplace\StoryDiscussions::class)->previews($posts->getCollection(), $identity);
+        }
 
         // Fetch just the next group of posts. The same URL still works as a normal link.
         if ($request->wantsJson()) {
@@ -124,6 +127,10 @@ class StorefrontController extends Controller
             $localAd = ! $following && $firstPage && $posts->isNotEmpty()
                 ? app(\App\Services\Marketplace\MarketplaceLocalAds::class)->placement($request) : null;
             $authors = $identity ? app(\App\Services\Marketplace\CommunityAuthors::class)->postChoices($identity) : collect();
+            if (MarketplaceBrand::basket() && $authors->isNotEmpty() && ! $starting) {
+                $data['storyStudios'] = DB::table('marketplace_video_invitations')
+                    ->whereIn('maker_id', $authors->pluck('maker_id')->filter())->pluck('maker_id')->flip();
+            }
             $nearbyShoppers = app(\App\Services\Marketplace\CommunityPeople::class)->nearby($identity);
             $response = response()->view('marketplace.stories', $data + compact('makers', 'marketSuggestions', 'localAd', 'authors', 'starting', 'near', 'firstPage', 'hasTown', 'hasLocalMakers', 'newNearby', 'nearbyShoppers'));
         }
@@ -362,7 +369,7 @@ class StorefrontController extends Controller
         $identity = $access->identity($request);
         abort_unless($identity, 403);
         $context = $request->validate(['following' => 'required|boolean', 'feed' => 'sometimes|in:all,following',
-            'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^post-(maker|video|listing)-[0-9]+$/D'],
+            'posts' => 'sometimes|integer|min:1', 'post_anchor' => ['sometimes', 'regex:/^(?:post-(?:maker|video|listing)|community)-[0-9]+$/D'],
             'after' => ['sometimes', 'regex:/^[A-Za-z0-9_-]{1,250}$/D'],
             'directory' => 'sometimes|array:view,q,page', 'directory.view' => 'nullable|in:all,new,local',
             'directory.q' => 'nullable|string|max:100', 'directory.page' => 'nullable|integer|min:1']);

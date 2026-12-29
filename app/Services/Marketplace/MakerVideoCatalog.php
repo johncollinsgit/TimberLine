@@ -4,17 +4,39 @@ namespace App\Services\Marketplace;
 
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\MakerVideoTag;
 use App\Models\Marketplace\VideoCatalogSource;
 use App\Models\TenantSite;
 use App\Models\WebsiteProductVariant;
 use App\Services\ManagedWebsite\ConnectedWebsiteService;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 class MakerVideoCatalog
 {
+    /** Ordered, local product references for published videos on a Stories page.
+     * Provider-only tags still go through Watch's on-demand availability check. */
+    public function storyKeys(Collection $videos): Collection
+    {
+        if ($videos->isEmpty()) {
+            return collect();
+        }
+        $tags = MakerVideoTag::whereIn('video_id', $videos->pluck('id'))->where('active', true)
+            ->orderBy('start_seconds')->orderBy('id')->get(['id', 'video_id', 'product_key']);
+        $options = TaggedStoreOptions::forTags($tags);
+
+        return $tags->groupBy('video_id')->map(fn ($group) => $group->map(function ($tag) use ($options) {
+            if ($options->has($tag->id)) {
+                return 'selection:'.$options[$tag->id];
+            }
+
+            return preg_match('/^(marketplace|editorial):[1-9][0-9]{0,17}$/D', $tag->product_key) ? $tag->product_key : null;
+        })->filter()->values());
+    }
+
     public function options(Maker $maker): array
     {
         $cards = [];

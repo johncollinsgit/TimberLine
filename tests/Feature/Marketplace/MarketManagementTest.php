@@ -478,6 +478,65 @@ test('export the Markets and Makers guest film with early access for browser che
     file_put_contents($directory.'/film-home.html', $home->getContent());
 });
 
+test('community stream keeps discussion and follow controls attached to a playable edition', function (): void {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true, 'marketplace.customer_posts' => true, 'marketplace.story_autoplay' => true]);
+    $export = getenv('MARKETPLACE_CONSOLE_FIXTURES') === '1';
+    if ($export) {
+        $this->withVite();
+    }
+    $f = marketAdminFixture();
+    $maker = $f['maker'];
+    $f['listing']->forceFill(['title' => 'Speckled stoneware mug', 'images' => ['/images/marketplace/categories/ceramics.jpg'],
+        'stock_quantity' => 4, 'created_at' => now()->subHour()])->save();
+    $maker->update(['name' => 'River Clay Studio', 'image_url' => '/images/marketplace/categories/ceramics.jpg', 'approved_at' => now()->subYear()]);
+    DB::table('marketplace_video_invitations')->insert(['maker_id' => $maker->id]);
+    $reader = Identity::create(['email' => 'shopper@market.example.test', 'active' => true]);
+    $entry = fn (array $data) => \App\Models\Marketplace\CommunityEntry::create($data + [
+        'request_key' => (string) Str::uuid(), 'actor_kind' => 'customer', 'identity_id' => $reader->id,
+        'public_name' => 'Rowan', 'status' => 'published', 'published_at' => now()->subMinutes(2),
+    ]);
+    $story = $entry(['actor_kind' => 'maker', 'identity_id' => $f['identity']->id, 'maker_id' => $maker->id,
+        'public_name' => $maker->name, 'body' => 'The first blue mugs came out of the kiln today. See you on Saturday!']);
+    $neighbor = Identity::create(['email' => 'neighbor@market.example.test', 'active' => true]);
+    $question = $entry(['parent_id' => $story->id, 'identity_id' => $neighbor->id, 'body' => 'Can I pick one up at the market?']);
+    \Illuminate\Support\Facades\Storage::set('marketplace_video', \Illuminate\Support\Facades\Storage::fake('community_stream'));
+    \Illuminate\Support\Facades\Storage::disk('marketplace_video')->put('demo.mp4', 'fixture');
+    $film = MakerVideo::create(['maker_id' => $maker->id, 'format' => 'short', 'title' => 'Throwing a breakfast bowl on the wheel',
+        'source_type' => 'video/mp4', 'source_path' => 'raw.mp4', 'render_path' => 'demo.mp4', 'status' => 'approved',
+        'captions' => 'WEBVTT', 'duration' => 38, 'publish_at' => now()->subMinute(), 'revision' => 2, 'views' => 125]);
+    $note = $entry(['video_id' => $film->id, 'video_revision' => 2, 'identity_id' => $neighbor->id, 'body' => 'Will you make one in green?']);
+    foreach ([$question, $note] as $comment) {
+        DB::table('marketplace_community_likes')->insert(['entry_id' => $comment->id, 'identity_id' => $reader->id]);
+    }
+    $base = 'https://marketsandmakers.test';
+    $guest = $this->get($base.'/stories')->assertOk()->assertSee('data-story-playback')->assertSee('data-story-video')
+        ->assertSee('story_revision=2')->assertDontSee('story-compose')->assertDontSee('Suggested friends');
+    $member = $this->withSession(['marketplace_identity' => $reader->id])->get($base.'/stories')->assertOk()
+        ->assertSee('data-story-follow')->assertSee('data-friend-widget')->assertSee('data-story-discussion')->assertSee('Share a post or photo')
+        ->assertSee('Can I pick one up at the market?')->assertDontSee('Post for a shop or market');
+    $panel = $this->get($base.'/community/posts/'.$story->id.'?respond='.$question->id, ['X-Story-Discussion' => '1'])->assertOk();
+    $video = $this->get($base.'/watch/'.$film->id.'?comments='.$film->id.'&story_revision=2&answer='.$note->id, ['X-Story-Discussion' => '1'])->assertOk();
+    $author = $this->withSession(['marketplace_identity' => $f['identity']->id])->get($base.'/stories?compose=personal')
+        ->assertOk()->assertSee('Post for a shop or market')->assertSee('Add video');
+    if ($export) {
+        $dir = storage_path('framework/testing/marketplace-console');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        foreach (compact('guest', 'member', 'author', 'panel') + ['video-panel' => $video] as $role => $page) {
+            file_put_contents($dir.'/community-'.$role.'.html', $page->getContent());
+        }
+    }
+    $this->getJson($base.'/stories')->assertOk()->assertSee('data-story-video')->assertSee('data-story-preview');
+    $watch = $base.'/watch/'.$film->id;
+    $this->get($watch.'/film?story_revision=1')->assertNotFound();
+    $this->get($watch.'/captions.vtt?story_revision=1')->assertNotFound();
+    $this->get($watch.'/captions.vtt?story_revision=2')->assertOk();
+    $this->post($watch.'/play?story_revision=1')->assertNotFound();
+    expect((int) $film->fresh()->views)->toBe(125);
+    config(['marketplace.story_autoplay' => false]);
+    $this->get($base.'/stories')->assertOk()->assertDontSee('data-story-playback')->assertDontSee('data-story-video')->assertSee($watch);
+    Http::assertNothingSent();
+});
+
 test('export marketplace management browser fixtures', function (): void {
     if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');
@@ -1420,5 +1479,50 @@ test('new listing retries keep a single family and private draft variant photos 
     expect($drafts)->toHaveCount(2)->and($drafts[0]->images)->not->toBe($drafts[1]->images);
     foreach ($drafts as $item) {
         \Illuminate\Support\Facades\Storage::disk('local')->assertExists($item->images[0]);
+    }
+});
+
+test('opens the exact story variant and retrieves the saved market and product on the shopper account', function () {
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES') === '1') {
+        $this->withVite();
+        $path = storage_path('framework/testing/marketplace-console/story-finds');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($path);
+    }
+    config(['marketplace.story_autoplay' => false, 'marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
+    $site = 'https://marketsandmakers.test';
+    ['maker' => $maker, 'identity' => $owner, 'listing' => $large] = marketAdminFixture();
+    $viewer = Identity::create(['email' => 'reader@stories.test', 'active' => true]);
+    $event = Market::create(['name' => 'Saturday gathering', 'slug' => 'gathering', 'status' => 'published',
+        'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'timezone' => 'America/New_York', 'address' => 'Easley, SC', 'created_by' => 1]);
+    $event->makers()->attach($maker->id, ['status' => 'approved', 'booth' => 'B4']);
+    $large->update(['title' => 'Cobalt cup', 'slug' => 'blue-cup', 'variant_label' => 'Large', 'variant_family_id' => $large->id, 'stock_quantity' => 2,
+        'price_cents' => 3100, 'images' => ['/images/marketplace/categories/ceramics.jpg']]);
+    $large->replicate()->fill(['slug' => 'small-cup', 'variant_label' => 'Small', 'price_cents' => 1900])->save();
+    \Illuminate\Support\Facades\Storage::fake('marketplace_video')->put('test.mp4', 'local example');
+    $video = MakerVideo::create(['maker_id' => $maker->id, 'title' => 'A morning in the studio', 'format' => 'short', 'status' => 'approved',
+        'publish_at' => now()->subMinutes(3), 'revision' => 1, 'source_type' => 'video/mp4', 'source_path' => 'raw.mp4', 'render_path' => 'test.mp4']);
+    $video->tags()->create(['product_key' => 'marketplace:'.$large->id, 'label' => 'Cup']);
+    foreach (['Meet me at the market this weekend.' => ['event' => $event->id],
+        'Discover how the glaze changes in the kiln.' => ['video_ref' => $video->id.':1']] as $body => $link) {
+        CommunityEntry::create(['identity_id' => $owner->id, 'request_key' => Str::uuid(), 'actor_kind' => 'maker', 'maker_id' => $maker->id,
+            'public_name' => $maker->name, 'body' => $body, 'status' => 'published', 'published_at' => now(), 'story_context' => ['format' => 'update'] + $link]);
+    }
+    $feed = $this->withSession(['marketplace_identity' => $viewer->id])->get($site.'/stories')->assertOk()->assertSee('Cobalt cup · Large')->assertSee('Booth B4');
+    $actions = $feed->viewData('posts');
+    $product = $actions->where('kind', 'video')->sole()['action'];
+    $date = $actions->where('kind', 'community')->firstWhere('action.kind', 'date')['action'];
+    $cup = $this->get($product['url'])->assertOk()->assertSee('Small · $19.00')->assertSee('/products/small-cup');
+    $variant = $this->get($site.'/products/small-cup')->assertOk()->assertSee('Large · $31.00')->assertSessionMissing('marketplace_cart');
+    $this->postJson($product['save'], ['selected' => 1])->assertOk()->assertExactJson(['selected' => true]);
+    $this->postJson($date['save'])->assertOk()->assertExactJson(['selected' => true]);
+    $markets = $this->get($site.'/account/my-markets')->assertOk()->assertSee($event->name);
+    $favorites = $this->get($site.'/account/favorites?view=saved')->assertOk()->assertSee('Cobalt cup');
+    $this->assertDatabaseCount('marketplace_market_rsvps', 0);
+    $this->assertDatabaseCount('marketplace_product_preferences', 1);
+    $this->assertDatabaseHas('marketplace_product_preferences', ['listing_id' => $large->id, 'kind' => 'saved']);
+    if (isset($path)) {
+        foreach (compact('feed', 'cup', 'variant', 'markets', 'favorites') as $name => $response) {
+            \Illuminate\Support\Facades\File::put($path.'/'.$name.'.html', $response->getContent());
+        }
     }
 });

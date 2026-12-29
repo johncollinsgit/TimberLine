@@ -56,7 +56,9 @@ async function toggleLike(button) {
             other.title = state.liked ? 'Unlike video' : 'Like video';
             other.setAttribute('aria-description', format.format(state.likes) + (state.likes === 1 ? ' like' : ' likes'));
             other.setAttribute('aria-label', other.title);
-            other.querySelector('.video-total').textContent = format.format(state.likes);
+            const total = other.querySelector('.video-total');
+            total.textContent = format.format(state.likes);
+            if (total.hasAttribute('data-count')) total.dataset.count = state.likes;
         }
     } catch {
         notify(button, 'Couldn’t save your like. Please try again.');

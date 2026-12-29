@@ -1,0 +1,67 @@
+html[data-basket-preview] .stories-stream .story-find {
+    display: grid;
+    flex: 1 1 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 10px;
+    color: #244331;
+    background: #f3f4e9;
+    padding: 10px;
+    border-radius: 14px;
+    margin: 12px 0;
+    font-size: .875rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+html[data-basket-preview] .stories-stream .community-entry > .story-find { margin-inline: 14px; }
+html[data-basket-preview] .stories-stream .story-video .story-find { margin-block: 4px; }
+
+html[data-basket-preview] .stories-stream .story-find :is(.story-find-link, .story-find-save) {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 10px;
+    color: inherit;
+    text-decoration: none;
+}
+
+html[data-basket-preview] .stories-stream .story-find-link img {
+    flex: 0 0 auto;
+    width: 58px;
+    height: 58px;
+    border-radius: 9px;
+    object-fit: cover;
+}
+
+html[data-basket-preview] .stories-stream .story-find-link svg { flex-shrink: 0; }
+html[data-basket-preview] .stories-stream .story-find-link :is(strong, b, .story-find-rating) { display: block; }
+html[data-basket-preview] .stories-stream .story-find-link:hover strong { text-decoration: underline; }
+html[data-basket-preview] .stories-stream .story-find form { margin: 0; }
+html[data-basket-preview] .stories-stream .story-find [hidden] { display: none; }
+html[data-basket-preview] .stories-stream .story-find .story-find-save {
+    background: #244331;
+    border: 1px solid #244331;
+    border-radius: 24px;
+    color: #fffdf6;
+    padding: 7px 12px;
+    font: inherit;
+    font-weight: 650;
+    justify-content: center;
+    cursor: pointer;
+}
+
+html[data-basket-preview] .stories-stream .story-find [data-story-saved].story-find-save {
+    background: transparent;
+    color: #244331;
+}
+
+html[data-basket-preview] .stories-stream .story-find :focus-visible { outline: 3px solid #a04326; outline-offset: 3px; }
+html[data-basket-preview] .stories-stream .story-find [role=status] { grid-column: 1 / -1; color: #873718; }
+
+@media (max-width: 375px) {
+    html[data-basket-preview] .stories-stream .story-find { grid-template-columns: minmax(0, 1fr); row-gap: 6px; }
+    html[data-basket-preview] .stories-stream .story-find .story-find-save { width: 100%; }
+    html[data-basket-preview] .stories-stream .story-find [role=status]:empty { display: none; }
+}

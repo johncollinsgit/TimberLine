@@ -4,6 +4,12 @@ Guest Home keeps search and two actions in place while the five local market fil
 
 Email signup leads to a recoverable shop preview. The maker workspace links to products, variants, pickup and shipping settings, activity, and eligible video uploads. The personal account groups profiles, saved items and alerts.
 
+## Markets & Makers · Community
+
+Community puts the author and Follow first. Members can post personally or choose an authorized shop or market. Switching identities keeps the personal draft separate. Eligible videos start muted as you scroll. Reduced motion and data saving keep the Watch link and cover. Set `MARKETPLACE_STORY_AUTOPLAY=false` and refresh the config cache to disable inline playback independently.
+
+A top comment opens its discussion in place. Tagged products and upcoming markets offer private saves. Saving a date does not RSVP or subscribe anyone to reminders. Following stays chronological. See [Community checks](../markets-and-makers/community-stories.md).
+
 ## Markets & Makers · Maker Dashboard and applications · December 28, 2026
 
 Shops in review get one setup action. Approved makers can compare views, net sales, pickups and shipments by date and open a day’s orders. My applications keeps a private draft for an external market, highlights changes and lets the owner attach a receipt. The save indicator waits for server confirmation. See the [maker workflow](../markets-and-makers/maker-dashboard-applications.md).

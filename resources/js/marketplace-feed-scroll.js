@@ -25,9 +25,11 @@ function rememberPlace(feed) {
     if (history.state?.watchPlace?.id === saved.id) return;
     const post = document.getElementById(saved.id);
     if (!post || !feed.contains(post)) return;
-    const restore = () => requestAnimationFrame(() => {
+    // As with Watch, let WebKit apply its fragment scroll before correcting
+    // the card offset. A first-frame correction can be overwritten on Back.
+    const restore = () => requestAnimationFrame(() => requestAnimationFrame(() => {
         window.scrollBy({top: post.getBoundingClientRect().top - saved.top, behavior: 'instant'});
-    });
+    }));
     if (document.readyState === 'complete') restore();
     else window.addEventListener('pageshow', restore, {once: true});
 }

@@ -45,6 +45,9 @@
         @endif
         </div>
         @endif
+        @if(!empty($isStoryFeed) && $entry->actor_kind === 'maker' && $entry->maker && $entry->identity_id !== $viewer?->id)
+            @include('marketplace.partials.story-follow', ['maker' => $entry->maker, 'anchor' => 'community-'.$entry->id])
+        @endif
         @if(!empty($profilePinned))<span class="sp-pin">Pinned</span>@endif
     </header>
     @if($entry->body && !$entry->story_context)
@@ -75,6 +78,9 @@
     @endif
     @if($entry->story_context)
         @include('marketplace.community.story-links')
+    @endif
+    @if(!empty($isStoryFeed) && !$entry->story_context && !empty($post['action']))
+        @include('marketplace.partials.story-action', ['storyAction' => $post['action']])
     @endif
     <div class="inline-actions community-actions" @unless($entry->parent_id) id="story-actions-{{ $entry->id }}" @endunless>
         @if($entry->parent_id)
@@ -112,6 +118,9 @@
         @endif
         <small data-community-status role="status"></small>
     </div>
+    @if(!empty($isStoryFeed))
+        @include('marketplace.partials.story-preview', ['discussionKey' => 'community-'.$entry->id])
+    @endif
     @if(isset($profilePerson) && $viewer && $viewer->id === $entry->identity_id)
         @include('marketplace.social.profile-post', ['profile' => $profilePerson, 'show' => false])
     @endif

@@ -5,6 +5,7 @@ namespace App\Services\Marketplace;
 use App\Models\Marketplace\CommunityEntry;
 use App\Models\Marketplace\Identity;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 final class TopComment
 {
@@ -18,9 +19,26 @@ final class TopComment
         return self::winner(CommunityEntry::published($video, false)->where('video_revision', $revision)->whereNull('parent_id'), $viewer);
     }
 
+    private static function winner(Builder $comments, ?Identity $viewer): ?int
+    {
+        $winner = self::candidates($comments)->orderByDesc('votes')->oldest('published_at')->oldest('id')->first();
+
+        // A hidden winner leaves the badge empty rather than awarding a different person.
+        return $viewer && $winner && VideoComments::blocked($viewer->id, $winner->identity_id) ? null : $winner?->id;
+    }
+
+    /** Rank before applying participant blocks, using the same tie-break as the full discussion. */
+    public static function leaders(Builder $comments): \Illuminate\Database\Query\Builder
+    {
+        $ranked = DB::query()->fromSub(self::candidates($comments), 'candidates')
+            ->selectRaw('id, row_number() over (partition by parent_id, video_id, video_revision order by votes desc, published_at, id) as placement');
+
+        return DB::query()->fromSub($ranked, 'ranked')->where('placement', 1)->select('id');
+    }
+
     // Recompute against the published discussion so reports, blocks and withdrawals
     // never leave a stale award on a profile. Each identity has one vote per entry.
-    private static function winner(Builder $comments, ?Identity $viewer): ?int
+    private static function candidates(Builder $comments): Builder
     {
         $eligible = static function ($votes) {
             $author = 'marketplace_community_entries.identity_id';
@@ -35,11 +53,7 @@ final class TopComment
                         ->orWhere(fn ($pair) => $pair->whereColumn('f.low_id', $voter)->whereColumn('f.high_id', $author))));
         };
 
-        $winner = $comments->whereNull('reported_at')->select('id', 'identity_id')
-            ->whereHas('likes', $eligible)->withCount(['likes as votes' => $eligible])
-            ->orderByDesc('votes')->oldest('published_at')->oldest('id')->first();
-
-        // A hidden winner leaves the badge empty rather than awarding a different person.
-        return $viewer && $winner && VideoComments::blocked($viewer->id, $winner->identity_id) ? null : $winner?->id;
+        return $comments->whereNull('reported_at')->select('id', 'identity_id', 'parent_id', 'video_id', 'video_revision', 'published_at')
+            ->whereHas('likes', $eligible)->withCount(['likes as votes' => $eligible]);
     }
 }

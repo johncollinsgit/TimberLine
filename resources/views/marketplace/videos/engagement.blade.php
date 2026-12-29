@@ -10,7 +10,8 @@
         @if($stats['signedIn']) data-like-url="{{ route('marketplace.public.watch.like', $video->id) }}"
         @else @if($tray) data-clip-login @endif data-sign-in="{{ route('marketplace.public.account', $tray ? ['role' => 'customer', 'return_clip' => $video->id.'-like'] : []) }}" @endif>
         <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M20.3 5.5a5.5 5.5 0 0 0-7.8 0l-.5.6-.5-.6a5.5 5.5 0 0 0-7.8 7.8L12 21l8.3-7.7a5.5 5.5 0 0 0 0-7.8Z"/></svg>
-        <span class="video-total" aria-live="polite">{{ number_format($stats['likes']) }}</span>
+        @if(!empty($isStoryFeed))<span class="story-verb" aria-hidden="true">Like</span>@endif
+        <span @if(!empty($isStoryFeed)) data-count="{{ $stats['likes'] }}" @endif class="video-total" aria-live="polite">{{ number_format($stats['likes']) }}</span>
     </button>
     @if($stats['comments'] !== null)
         @if($tray)
@@ -21,7 +22,8 @@
             aria-label="Comments" title="Comments" aria-description="{{ number_format($stats['comments']) }} {{ Str::plural('comment', $stats['comments']) }}">
         @endif
             <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21.5 11.4c0 4.8-4.3 8.6-9.5 8.6a10 10 0 0 1-4.4-1L3 20.7l1.3-4.4a8 8 0 0 1-1.8-4.9c0-4.8 4.3-8.6 9.5-8.6s9.5 3.8 9.5 8.6Z"/></svg>
-            <span class="video-total">{{ number_format($stats['comments']) }}</span>
+            @if(!empty($isStoryFeed))<span class="story-verb" aria-hidden="true">Comment</span>@endif
+            <span @if(!empty($isStoryFeed)) data-count="{{ $stats['comments'] }}" @endif class="video-total">{{ number_format($stats['comments']) }}</span>
         @if($tray)</button>@else</a>@endif
     @endif
 @if(!$tray)

@@ -1,5 +1,12 @@
 <aside class="stories-shortcuts" aria-label="Explore">
-    @include('marketplace.partials.community-shoppers')
+    @if(($basketPreview ?? false) && request()->routeIs('marketplace.public.stories'))
+        @if($identity || $nearbyShoppers?->isNotEmpty())
+            @include('marketplace.partials.community-shoppers')
+        @endif
+        <a href="{{ route('marketplace.public.stories') }}" aria-current="page">@include('marketplace.partials.header-icon', ['icon'=>'stories']) Community</a>
+    @else
+        @include('marketplace.partials.community-shoppers')
+    @endif
     <a href="{{ \App\Services\Marketplace\MemberHome::current()?->homeLink ?? route('marketplace.public.home') }}" data-member-home>@include('marketplace.partials.header-icon', ['icon'=>'home']) Home</a>
     <a class="stories-find-people" href="{{ route('marketplace.public.community.people') }}" @if(request()->routeIs('marketplace.public.community.people')) aria-current="page" @endif>
         @include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Find people

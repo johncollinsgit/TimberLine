@@ -136,7 +136,8 @@ it('keeps local introductions out of guest, hidden and partial feeds and skips p
                 'actor_kind' => 'person', 'accepted' => $name === 'A Friend', 'requested_by' => $name === 'B Requested' ? $this->reader->id : null]);
         }
     }
-    $this->get($feed)->assertOk()->assertSee('shopper-scene')->assertDontSee('C Neighbor');
+    $this->get($feed)->assertOk()->assertDontSee('shopper-scene')->assertDontSee('data-friend-widget')
+        ->assertDontSee('data-nearby-shoppers')->assertDontSee('C Neighbor')->assertSee('Find people');
     $this->withSession($this->more)->get($feed)->assertOk()->assertSee('data-nearby-shoppers')
         ->assertSee('C Neighbor')->assertSee('D Neighbor')->assertSee('E Neighbor')->assertDontSee('F Neighbor')
         ->assertDontSee('A Friend')->assertDontSee('B Requested');

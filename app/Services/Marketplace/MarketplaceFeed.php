@@ -176,11 +176,11 @@ class MarketplaceFeed
     public function page(?Identity $identity, bool $following): array
     {
         $makers = Maker::where('status', 'approved');
-        $listings = Listing::where('status', 'approved')->whereHas('maker', fn ($query) => $query->where('status', 'approved'));
+        $listings = Listing::publiclyVisible();
         $videos = MakerVideo::published();
-        $profiles = (clone $makers)->selectRaw("'maker' as kind, id, id as maker_id, coalesce(approved_at, created_at, '1970-01-01 00:00:00') as posted_at");
-        $goods = (clone $listings)->selectRaw("'listing' as kind, id, maker_id, coalesce(created_at, '1970-01-01 00:00:00') as posted_at");
-        $films = (clone $videos)->selectRaw("'video' as kind, id, maker_id, publish_at as posted_at");
+        $profiles = (clone $makers)->selectRaw("'maker' as kind, id, id as maker_id, coalesce(approved_at, created_at, '1970-01-01 00:00:00') as posted_at, null as market_id, null as person_id");
+        $goods = (clone $listings)->selectRaw("'listing' as kind, id, maker_id, coalesce(created_at, '1970-01-01 00:00:00') as posted_at, null as market_id, null as person_id");
+        $films = (clone $videos)->selectRaw("'video' as kind, id, maker_id, publish_at as posted_at, null as market_id, null as person_id");
         $community = CommunityEntry::published()->whereNull('parent_id')->where('published_at', '<=', now())
             // Circle conversations stay inside their circle, even for a member.
             ->whereNotIn('id', DB::table('marketplace_circle_posts')->select('entry_id'))
@@ -208,14 +208,25 @@ class MarketplaceFeed
                 }
             });
         }
-        $updates = $community->selectRaw("'community' as kind, id, maker_id, published_at as posted_at");
+        // Prefer the founder's own public discussion to its standalone clip.
+        // Resolve the edition against the same audience before counting or paging.
+        if (! $following && config('marketplace.customer_posts') && ($clip = MakerWelcome::clip(null, $identity))) {
+            $shared = (clone $community)->where('actor_kind', 'customer')->whereNull('maker_id')->whereNull('market_id')
+                ->where('story_context->format', 'welcome')->where('story_context->video_ref', $clip->id.':'.$clip->revision)
+                ->whereIn('identity_id', Membership::where('maker_id', $clip->maker_id)
+                    ->where('role', 'owner')->where('active', true)->select('identity_id'))->exists();
+            if ($shared) {
+                $films->where(fn ($q) => $q->whereKeyNot($clip->id)->orWhere('revision', '!=', $clip->revision));
+            }
+        }
+        $updates = $community->selectRaw("'community' as kind, id, maker_id, published_at as posted_at, market_id, case when actor_kind = 'customer' then identity_id end as person_id");
         $query = DB::query()->fromSub($profiles->unionAll($goods)->unionAll($films)->unionAll($updates), 'posts');
         if ($identity) {
             $query->where(fn ($q) => $q->whereNull('maker_id')
                 ->orWhereNotIn('maker_id', app(MakerCommunity::class)->blockedShops($identity)));
         }
         $query->orderByDesc('posted_at')->orderBy('kind')->orderByDesc('id');
-        [$posts, $feedPage, $feedCursor, $nextPage, $previousPage] = $this->pageLinks($query, $following);
+        [$posts, $feedPage, $feedCursor, $nextPage, $previousPage] = $this->pageLinks($query, $following, $identity);
         $groups = $posts->getCollection()->groupBy('kind');
         $records = [];
         foreach (['maker' => $makers, 'listing' => $listings->with('maker'), 'video' => $videos->with('maker')] as $kind => $source) {
@@ -230,19 +241,19 @@ class MarketplaceFeed
 
             return ['kind' => $row->kind, 'record' => $record, 'maker' => $row->kind === 'maker' ? $record : $record->maker];
         })->filter()->values();
-        $posts->setCollection($cards);
+        $posts->setCollection(MarketplaceBrand::basket() ? app(StoryFinds::class)->attach($cards, $identity) : $cards);
 
         return compact('posts', 'feedPage', 'feedCursor', 'nextPage', 'previousPage');
     }
 
-    private function pageLinks(Builder $query, bool $following): array
+    private function pageLinks(Builder $query, bool $following, ?Identity $viewer): array
     {
         $number = LengthAwarePaginator::resolveCurrentPage('posts');
         abort_if($number > intdiv(PHP_INT_MAX, self::PAGE_SIZE), 404);
         $encoded = $following ? request()->query('after') : null;
         // Existing numbered links continue to work. New requests advance from the last delivered ordered row.
         if (! $following || ($number > 1 && $encoded === null)) {
-            $page = $this->paginate($query, $following, $number)->withQueryString()->fragment('feed');
+            $page = $this->paginate($query, $following, $number, $viewer)->withQueryString()->fragment('feed');
 
             return [$page, $number, null, $page->nextPageUrl(), $page->previousPageUrl()];
         }
@@ -272,34 +283,69 @@ class MarketplaceFeed
         return new Cursor(['posted_at' => $parts['posted_at'], 'kind' => $parts['kind'], 'id' => (int) $parts['id']], $parts['_pointsToNextItems']);
     }
 
-    private function paginate(Builder $query, bool $following, int $number): LengthAwarePaginator
+    private function paginate(Builder $query, bool $following, int $number, ?Identity $viewer): LengthAwarePaginator
     {
         if ($following || $number > self::DISCOVERY_PAGES) {
             return $query->paginate(self::PAGE_SIZE, ['*'], 'posts', $number);
         }
 
-        // Mix only the opening page. Rebuild the same bounded sequence of IDs
-        // before slicing any affected page so promoted posts don't appear twice.
+        // Compute the same bounded order before slicing every affected page.
+        // Only recent posts move. Older work stays in chronological order.
         $limit = self::PAGE_SIZE * self::DISCOVERY_PAGES;
         $rows = (clone $query)->limit($limit)->get();
         $total = $rows->count() < $limit ? $rows->count() : $query->getCountForPagination();
-        $opening = collect();
+        $ordered = collect();
         if ($newest = $rows->first()?->posted_at) {
             // Anchor freshness to the newest post so time alone can't shift page boundaries.
             $since = CarbonImmutable::parse($newest)->subDays(self::DISCOVERY_DAYS)->toDateTimeString();
             $recent = $rows->takeWhile(fn ($row) => $row->posted_at >= $since);
-            while ($recent->isNotEmpty() && $opening->count() < self::PAGE_SIZE) {
-                $round = $recent->unique('maker_id')->take(self::PAGE_SIZE - $opening->count());
-                $opening = $opening->union($round);
-                $recent = $recent->except($round->keys());
+            $author = static fn ($row) => $row->maker_id ? 'maker:'.$row->maker_id
+                : ($row->market_id ? 'market:'.$row->market_id : 'person:'.$row->person_id);
+            $opening = $this->neighbors($recent, $viewer)->union($recent);
+            while ($opening->isNotEmpty() && $ordered->count() < self::PAGE_SIZE) {
+                $round = $opening->unique($author)->take(self::PAGE_SIZE - $ordered->count());
+                $ordered = $ordered->union($round);
+                $opening = $recent->except($ordered->keys());
+            }
+            // Break longer runs, including across page boundaries. Never discard
+            // posts when only one author is left in the discovery window.
+            $rest = $recent->except($ordered->keys());
+            while ($rest->isNotEmpty()) {
+                $key = $rest->keys()->first();
+                $last = $author($rest[$key]);
+                if ($ordered->take(-2)->every(fn ($row) => $author($row) === $last)) {
+                    $key = $rest->search(fn ($row) => $author($row) !== $last);
+                    if ($key === false) {
+                        break;
+                    }
+                }
+                $ordered->put($key, $rest->pull($key));
             }
         }
 
         // Original row offsets are unique across all kinds, even when their IDs overlap.
-        $items = $opening->union($rows)->values()->forPage($number, self::PAGE_SIZE);
+        $items = $ordered->union($rows)->values()->forPage($number, self::PAGE_SIZE);
 
         return new LengthAwarePaginator($items, $total, self::PAGE_SIZE, $number, [
             'path' => LengthAwarePaginator::resolveCurrentPath(), 'pageName' => 'posts',
         ]);
+    }
+
+    /** Keep the latest story first, then make room for a public friend post,
+     * a maker in the viewer's town and a market update when available. */
+    private function neighbors(Collection $recent, ?Identity $viewer): Collection
+    {
+        $first = $recent->take(1);
+        if ($viewer && $recent->pluck('person_id')->filter()->isNotEmpty()) {
+            $friends = app(MakerCommunity::class)->edges('person', $viewer->id, $recent->pluck('person_id')->filter()->all())
+                ->where('accepted', true)->keys();
+            $first = $first->union($recent->whereIn('person_id', $friends)->take(1));
+        }
+        if ($viewer && ($town = $this->suggestionTown($viewer)) !== '') {
+            $local = Maker::whereKey($recent->pluck('maker_id')->filter())->whereRaw('lower(city) = lower(?)', [$town])->pluck('id');
+            $first = $first->union($recent->whereIn('maker_id', $local)->take(1));
+        }
+
+        return $first->union($recent->whereNotNull('market_id')->take(1));
     }
 }

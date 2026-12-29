@@ -85,23 +85,34 @@ final class StudioStories
     /** Use the shop's published inventory. A reviewed referral links only to its product page. */
     public function products(Maker $maker, ?string $only = null): Collection
     {
-        $items = collect();
-        if ($only === null || str_starts_with($only, 'marketplace:')) {
-            $items = Listing::publiclyVisible()->where('maker_id', $maker->id)->inStock()
-                ->when($only !== null, fn ($q) => $q->whereKey((int) substr($only, 12)))
-                ->orderBy('title')->get(['id', 'slug', 'title', 'variant_label', 'images', 'price_cents'])
-                ->mapWithKeys(fn ($item) => ['marketplace:'.$item->id => [
+        return $this->productCards(collect([$maker]), $only === null ? null : collect([$only]))->get($maker->id, collect());
+    }
+
+    /** Resolve the same approved options for a whole page. A key is scoped to its own shop. */
+    public function productCards(Collection $makers, ?Collection $keys): Collection
+    {
+        $items = $makers->mapWithKeys(fn ($maker) => [$maker->id => collect()]);
+        $ids = $keys?->filter(fn ($key) => is_string($key) && preg_match('/^(marketplace|selection|editorial):[1-9][0-9]{0,17}$/D', $key))
+            ->groupBy(fn ($key) => explode(':', $key)[0])->map(fn ($group) => $group->map(fn ($key) => (int) explode(':', $key)[1]));
+        if ($ids === null || $ids->has('marketplace')) {
+            $rows = Listing::publiclyVisible()->whereIn('maker_id', $items->keys())->inStock()
+                ->when($ids !== null, fn ($q) => $q->whereKey($ids['marketplace']))
+                ->orderBy('title')->get(['id', 'maker_id', 'slug', 'title', 'variant_label', 'images', 'price_cents']);
+            foreach ($rows as $item) {
+                $items[$item->maker_id]->put('marketplace:'.$item->id, [
                     'label' => implode(' · ', array_filter([$item->title, $item->variant_label])),
+                    'slug' => $item->slug,
                     'url' => route('marketplace.public.product', $item->slug),
                     'photo' => is_string($item->images[0] ?? null) ? $item->images[0] : null,
                     'price' => '$'.number_format($item->price_cents / 100, 2),
-                ]]);
+                ]);
+            }
         }
-        if ($only === null || str_starts_with($only, 'selection:')) {
+        if ($ids === null || $ids->has('selection')) {
             // A post points to the shared option, never to the cheapest sibling or a supplied URL.
-            $rows = ChannelVariant::publiclyVisible()->where('maker_id', $maker->id)
-                ->when($only !== null, fn ($q) => $q->whereKey((int) substr($only, 10)))
-                ->orderBy('title')->orderBy('id')->get(['id', 'title', 'snapshot']);
+            $rows = ChannelVariant::publiclyVisible()->whereIn('maker_id', $items->keys())
+                ->when($ids !== null, fn ($q) => $q->whereKey($ids['selection']))
+                ->orderBy('title')->orderBy('id')->get(['id', 'maker_id', 'title', 'snapshot']);
             foreach ($rows as $row) {
                 $snapshot = $row->snapshot;
                 $cents = $snapshot['price_cents'] ?? null;
@@ -109,7 +120,7 @@ final class StudioStories
                     continue;
                 }
                 $option = $snapshot['option'] ?? null;
-                $items->put('selection:'.$row->id, [
+                $items[$row->maker_id]->put('selection:'.$row->id, [
                     'label' => $row->title.(filled($option) && $option !== 'Default Title' ? ' · '.$option : ''),
                     'url' => route('marketplace.public.selected-catalog.visit', $row->id),
                     'photo' => $snapshot['photo'] ?? null,
@@ -118,12 +129,16 @@ final class StudioStories
                 ]);
             }
         }
-        if ($only === null || str_starts_with($only, 'editorial:')) {
+        foreach ($makers as $maker) {
+            if ($ids !== null && ! $ids->has('editorial')) {
+                break;
+            }
             foreach (app(EditorialShopCatalog::class)->reviewedFor($maker) as $item) {
                 $id = 'editorial:'.$item['preference_id'];
-                if ($item['preference_id'] && $item['purchase_mode'] === 'checkout' && ($only === null || $only === $id)) {
-                    $items->put($id, [
+                if ($item['preference_id'] && $item['purchase_mode'] === 'checkout' && ($keys === null || $keys->containsStrict($id))) {
+                    $items[$maker->id]->put($id, [
                         'label' => implode(' · ', array_filter([$item['title'], $item['variant_label'] ?? null])),
+                        'slug' => $item['slug'],
                         'url' => route('marketplace.public.shop.good', [$maker->slug, $item['slug']]),
                         'photo' => $item['photo_url'] ?? null,
                         'price' => isset($item['price_cents'])
@@ -149,15 +164,15 @@ final class StudioStories
         return $videos;
     }
 
-    private function video(Maker $maker, string $reference): ?MakerVideo
+    private function video(Maker $maker, string $reference, ?Collection $feedVideos = null): ?MakerVideo
     {
         if (! preg_match(self::VIDEO_REFERENCE, $reference, $parts)) {
             return null;
         }
-        $video = MakerVideo::published()->where('maker_id', $maker->id)->where('source_type', '!=', MakerVideo::YOUTUBE)
-            ->where('revision', (int) $parts[2])->find((int) $parts[1]);
+        $video = $feedVideos !== null ? $feedVideos->get((int) $parts[1]) : MakerVideo::published()->find((int) $parts[1]);
 
-        return $video?->isPlayable() ? $video : null;
+        return $video && $video->maker_id === $maker->id && $video->source_type !== MakerVideo::YOUTUBE
+            && $video->revision === (int) $parts[2] && $video->isPlayable() ? $video : null;
     }
 
     public function makerStory(Request $request, Maker $maker): array
@@ -261,7 +276,7 @@ final class StudioStories
     }
 
     /** Resolve a post at submission, approval and display. Never embed a submitted URL or a stale booth. */
-    public function links(CommunityEntry $entry, ?Collection $feedDates = null, ?Identity $viewer = null): array
+    public function links(CommunityEntry $entry, ?Collection $feedDates = null, ?Identity $viewer = null, ?array $feed = null): array
     {
         $story = $entry->story_context;
         $links = [];
@@ -275,7 +290,8 @@ final class StudioStories
         }
         $shop = $entry->actor_kind === 'maker' ? $entry->maker : null;
         if ($shop?->status === 'approved' && isset($story['product'])) {
-            $product = $this->products($shop, $story['product'])->get($story['product']);
+            $products = $feed === null ? $this->products($shop, $story['product']) : $feed['products']->get($shop->id);
+            $product = $products?->get($story['product']);
             if ($product) {
                 if ($entry->status === 'published' && str_starts_with($story['product'], 'selection:')) {
                     $product['url'] = route('marketplace.public.selected-catalog.visit', [
@@ -290,7 +306,7 @@ final class StudioStories
                 ];
             }
         }
-        if ($shop?->status === 'approved' && isset($story['video_ref']) && ($video = $this->video($shop, $story['video_ref']))) {
+        if ($shop?->status === 'approved' && isset($story['video_ref']) && ($video = $this->video($shop, $story['video_ref'], $feed['videos'] ?? null))) {
             $parameters = ['videoId' => $video->id, 'story_revision' => $video->revision];
             $links['video'] = [
                 'label' => $video->title,
@@ -313,7 +329,8 @@ final class StudioStories
             return $links;
         }
         if ($event->superseded_by_market_id) {
-            $replacement = $this->publicMarkets()->find($event->superseded_by_market_id);
+            $replacement = $feed === null ? $this->publicMarkets()->find($event->superseded_by_market_id)
+                : $feed['replacements']->get($event->superseded_by_market_id);
             $links['event'] = $replacement
                 ? [...$this->eventLink($replacement), 'moved' => true, 'action' => 'View current date']
                 : ['moved' => true];
@@ -334,7 +351,9 @@ final class StudioStories
             return $links + ['event' => $this->eventLink($event)];
         }
         $vendorId = $shop?->id ?? $story['vendor'] ?? null;
-        $vendor = $vendorId ? $this->vendors($event, $vendorId)->get($vendorId) : null;
+        $vendors = fn ($ids) => $feed === null ? $this->vendors($event, $ids)
+            : $feed['vendors']->get($event->id, collect())->only((array) $ids);
+        $vendor = $vendorId ? $vendors($vendorId)->get($vendorId) : null;
         if ($shop && ! $vendor) {
             return $ended ? $links : $links + ['event' => [...$this->eventLink($event), 'lineup_changed' => true]];
         }
@@ -343,7 +362,7 @@ final class StudioStories
         }
         if ($organizer) {
             $featured = isset($story['vendors']) && $story['format'] === 'recap'
-                ? $this->vendors($event, $story['vendors'])->mapWithKeys(fn ($shop, $id) => ['vendor:'.$id => $shop])
+                ? $vendors($story['vendors'])->mapWithKeys(fn ($shop, $id) => ['vendor:'.$id => $shop])
                 : collect($vendor ? ['vendor' => $vendor] : []);
             foreach ($featured as $key => $maker) {
                 $links[$key] = [

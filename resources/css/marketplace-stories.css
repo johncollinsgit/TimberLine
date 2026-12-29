@@ -1,0 +1,119 @@
+/* Only the light Community feed. Watch and the original theme keep their palettes. */
+@media (min-width:1001px) {
+    .stories-layout[data-community-stream] { --stories-width:clamp(480px,41vw,566px); column-gap:clamp(22px,2.6vw,38px) }
+}
+@media (min-width:701px) and (max-width:1000px) {
+    .stories-layout[data-community-stream] { --stories-width:clamp(440px,58vw,540px) }
+}
+[data-community-stream] .stories-heading { flex-wrap:wrap; gap:4px }
+html[data-basket-preview] [data-community-stream] .stories-heading .mb-friends { min-height:44px; border-radius:24px; display:inline-flex; align-items:center; padding:8px 12px }
+[data-community-stream] .stories-main .stories-filter { justify-content:space-between; flex-wrap:wrap; gap:0 }
+[data-community-stream] .stories-main .stories-filter a { min-width:44px; min-height:44px; padding-inline:6px; text-align:center; flex:1 0 auto }
+html[data-basket-preview] [data-community-stream] .stories-main .stories-filter:has(.stories-people-tab) a { flex:1 0 auto; padding-inline:2px }
+[data-community-stream] #feed.stories-stream .craft-post {
+    --ink:#202e25; --muted:#535f53; --leaf:#235236; --line:#e1e2d6; color:var(--ink); color-scheme:light;
+}
+[data-community-stream] #feed.stories-stream .craft-post :is(.post-author,.post-title a,.video-social,.video-heart,.video-chat,.post-share>summary,.post-title h2) { color:#1f372b }
+[data-community-stream] #feed .craft-post .post-author .craft-initial { background:#edf2e6; color:#214630 }
+[data-community-stream] #feed .post-title { min-width:0; align-items:start; overflow-wrap:anywhere }
+[data-community-stream] #feed .post-title h2 { font:600 17px/1.32 var(--mb-sans),sans-serif; letter-spacing:-.01em }
+[data-community-stream] #feed .story-video .video-views { color:#535f53; font-size:13px }
+[data-community-stream] #feed .story-video .post-copy { padding:12px 14px 4px; gap:6px }
+[data-community-stream] #feed .story-video .post-author small.sr-only {
+    position:static!important; display:block; clip-path:none; clip:auto; height:auto; width:auto; margin:2px 0 0;
+    overflow:visible; font:400 13px/1.35 var(--mb-sans); color:var(--muted); white-space:normal;
+}
+[data-community-stream] #feed :is(.post-author,.community-byline)>:is(div,span):not(.craft-avatar) { min-width:0; overflow-wrap:anywhere }
+[data-community-stream] #feed .community-byline>:is(form,.follow-action) { margin-left:auto }
+[data-community-stream] #feed header [data-story-follow] { flex:0 0 auto; margin-block:0 }
+[data-community-stream] [data-story-follow] small:not(:empty) { display:block; max-width:90px; font-size:13px }
+[data-community-stream] #feed header .follow-action {
+    display:inline-flex; align-items:center; justify-content:center; flex:none; border-radius:26px; background:#eaf1e5; border:1px solid transparent;
+    color:#1b3e2c; font:600 14px/1.2 var(--mb-sans); min-width:75px; width:auto; min-height:44px; padding:8px 12px;
+}
+[data-community-stream] #feed header .follow-action[aria-pressed=true] { background:transparent; border-color:#c3cebc }
+[data-community-stream] #feed header .follow-action:is(:hover,:focus-visible) { background:#dce9d9 }
+[data-community-stream] #feed .post-share>summary svg { width:21px; height:21px }
+[data-community-stream] #feed .story-video .video-social { flex:1 1 100%; flex-wrap:wrap; gap:4px; align-items:center }
+[data-community-stream] #feed .story-video .video-social :is(.video-heart,.video-chat) {
+    display:inline-flex; align-items:center; gap:5px; min-width:44px; min-height:44px; width:auto; padding:0 6px; font-size:14px;
+}
+[data-community-stream] #feed .story-video .video-social :is(.video-heart,.video-chat) svg { width:20px; height:20px }
+[data-community-stream] #feed .story-video .video-heart[aria-pressed=true] { color:#a73d27 }
+[data-community-stream] #feed .story-video .video-total[data-count="0"] { display:none }
+[data-community-stream] #feed .community-actions { display:flex; flex-wrap:wrap; align-items:center; gap:0 clamp(8px,3vw,18px) }
+[data-community-stream] #feed .community-actions .story-action-label { display:inline }
+[data-community-stream] #feed .community-actions :is(.story-comment,.story-like,.story-share>summary) { min-width:44px; min-height:44px }
+@media (max-width:370px) {
+    [data-community-stream] #feed .community-actions .story-action-label,
+    [data-community-stream] #feed .story-video .story-verb { display:none }
+    html[data-basket-preview] [data-community-stream] .stories-heading .mb-friends { font-size:13px; padding-inline:10px }
+}
+.story-compose { padding:0; margin:0 0 12px; border:0 }
+.story-compose>summary {
+    cursor:pointer; min-height:48px; border:1px solid #d8ddce; padding:10px 16px; border-radius:28px; display:flex;
+    gap:12px; align-items:center; background:#fffefa; color:#294631; font:550 15px/1.35 var(--mb-sans); list-style:none;
+}
+.story-compose>summary::-webkit-details-marker,.story-writing summary::-webkit-details-marker { display:none }
+.story-compose>summary svg:last-child { margin-left:auto }
+.story-compose>summary:hover { background:#f4f8ef }
+html[data-basket-preview] [data-community-stream] :is(.story-compose>summary,.story-editor button,.story-writing summary):focus-visible {
+    outline:2px solid #35624b; outline-offset:-2px;
+}
+html[data-basket-preview] [data-community-stream] .story-compose>summary:focus:not(:focus-visible) { outline:none }
+html[data-basket-preview] [data-community-stream] .story-compose>summary:focus-visible { background:#f0f5ec }
+.story-editor {
+    width:min(500px,100%); max-width:100%; max-height:90dvh; padding:0; border:1px solid #d8ddce; border-radius:22px;
+    background:#fffdf8; color:#193a2e; box-shadow:0 18px 65px #132c2233; overscroll-behavior:contain;
+}
+.story-editor::backdrop { background:#142d25a1 }
+html:has(.story-editor[open]) { overflow:hidden }
+.story-editor>header { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; padding:8px 14px 8px 18px; border-bottom:1px solid #e4e3d9; background:#fffdf8 }
+.story-editor>header h2:focus { outline:none }
+.story-editor>header h2 { font:500 24px/1.25 Georgia,serif; margin:0 }
+.story-editor>header button { display:grid; place-items:center; padding:0; width:44px; height:44px; border:0; border-radius:50%; background:#edf2e9; color:#183f29; cursor:pointer }
+.story-writing { padding:10px 18px 18px; font:500 15px/1.4 var(--mb-sans) }
+.story-writing details { padding:0; margin:0; border:0 }
+.story-writing summary { display:flex; align-items:center; gap:8px; list-style:none; min-height:44px; color:#214630; cursor:pointer; font-weight:650 }
+.story-writing summary::after { content:""; margin:0 6px 3px auto; width:9px; height:9px; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg) }
+.story-writing details[open]>summary::after { transform:rotate(225deg); margin-top:6px }
+.story-identities>div { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:8px 0; border-top:1px solid #e4e3d9 }
+.story-identities strong { flex:1 1 120px; overflow-wrap:anywhere }
+.story-identities a,.story-writing button[type=button] { padding:10px 12px; border:0; border-radius:24px; background:#eaf1e5; color:#1b3e2c; min-height:44px; font:600 14px/1.6 var(--mb-sans); cursor:pointer }
+.story-writing .community-form { background:transparent; border:0; margin:0; display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:0 }
+.story-writing .community-form label { min-width:0; margin:0 }
+.story-writing .community-form .fine-print { margin:0; color:#505c51; font-size:13px }
+.story-writing .community-form :is(input:not([type=checkbox]),textarea) { font-size:16px; width:100%; min-width:0; min-height:44px; border-radius:12px }
+.story-writing .community-form textarea { resize:vertical; min-height:96px }
+.story-writing .community-form .check { display:flex; align-items:center; gap:10px; padding:10px; border-radius:12px; background:#f0f3ec; min-height:48px; cursor:pointer; font-size:14px }
+.story-writing .community-form .check input { flex:none; margin:0; width:20px; height:20px; accent-color:#234936 }
+.story-writing .community-form .button { justify-self:stretch; min-height:46px; border-radius:24px }
+.story-writing .story-photo-preview { max-height:220px; max-width:100%; border-radius:12px; margin:8px auto }
+@media (max-width:700px) {
+    .story-compose { margin-inline:12px }
+    .story-editor { margin:auto auto 0; border-radius:22px 22px 0 0; padding-bottom:env(safe-area-inset-bottom) }
+}
+/* The dialog is the only container. Leave the identity and writing area unboxed. */
+.story-editor .story-writing .community-form { box-shadow:none; border:0; border-radius:0; background:transparent; padding:0 }
+.story-editor .story-writing [hidden] { display:none }
+.story-editor .story-writing .writing-as { display:flex; flex-direction:row; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:10px; cursor:text; padding:5px 0; width:100% }
+.story-editor .writing-as>svg { flex:none; margin-left:auto }
+.story-editor .writing-avatar { width:42px; height:42px; border-radius:50%; background:#e7efe3; display:grid; place-items:center; color:#274c33; flex:none }
+.story-editor .writing-as>span:nth-child(2) { flex:auto; min-width:0; font:500 13px/1.3 var(--mb-sans); color:#526151 }
+.story-editor .story-writing .writing-as input,.story-editor .story-writing .community-form textarea {
+    border:none; box-shadow:none; background:transparent; border-radius:0; font:400 19px/1.48 var(--mb-sans);
+    padding:8px 1px; color:#172d23; margin:0;
+}
+.story-editor .story-writing .writing-as input { min-height:26px; padding:0; font:600 16px/1.35 var(--mb-sans) }
+.story-editor .story-writing .community-form textarea { min-height:116px; resize:none }
+.story-editor .story-writing .writing-as input::placeholder,.story-editor .story-writing textarea::placeholder { color:#5a655c; opacity:1 }
+.story-editor .story-writing .writing-as input:focus,.story-editor .story-writing .community-form textarea:focus {
+    outline:none; box-shadow:0 2px #477357;
+}
+.story-editor .story-writing form>details { border-block:1px solid #e2e4dc; padding-block:3px }
+.story-editor .story-writing form>details[open] { padding-bottom:10px }
+.story-editor .story-writing form>details[open] label { margin-block:8px }
+.story-editor .story-who { display:flex; padding:0; border-bottom:1px solid #e2e4dc; margin-bottom:10px; gap:18px }
+.story-editor .story-who button[type=button] { background:none; padding:6px 0; border-radius:0; border-bottom:3px solid transparent; color:#536153 }
+.story-editor .story-who button[aria-pressed=true] { color:#214630; border-bottom-color:currentColor }
+.story-editor .story-writing .community-form .button { border-radius:24px }
