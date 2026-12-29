@@ -1,4 +1,14 @@
 import '../css/marketplace-account.css';
+import '../css/marketplace-maker-introduction.css';
+
+const fees = document.querySelector('[data-intro-example]');
+if (fees?.showModal) {
+    document.querySelector('[data-intro-fees]').addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        fees.showModal();
+    });
+}
 
 // Keep the single-use code out of query strings and history. Never sign in on a GET.
 const shopifyLogin = document.querySelector('[data-shopify-login]');

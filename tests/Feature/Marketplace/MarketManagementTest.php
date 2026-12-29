@@ -474,6 +474,8 @@ test('export marketplace management browser fixtures', function (): void {
     if (! is_dir($directory)) {
         mkdir($directory, 0755, true);
     }
+    // Exercise the optional provider handoff here. The onboarding fixtures cover email-first signup.
+    config(['marketplace.maker_provider_signup' => true]);
     $f = marketAdminFixture();
     $f['listing']->update(['images' => ['/images/marketplace/studio.jpg']]);
     foreach ([1, 2, 3] as $week) {
@@ -1092,6 +1094,13 @@ test('export maker Shopify onboarding browser fixtures', function () {
         'services.google.redirect' => 'https://app.theeverbranch.test/auth/google/callback',
         'marketplace.studio_meta.id' => 'fixture', 'marketplace.studio_meta.secret' => 'fixture']);
     $record('login', '/account?role=maker');
+    config(['marketplace.applications' => true, 'marketplace_applications.ai_model' => 'fixture',
+        'marketplace_applications.ai_key' => 'fixture', 'marketplace.maker_provider_signup' => false]);
+    $founder = Maker::create(['slug' => 'john-collins-moloul', 'name' => 'John Collins', 'city' => 'Greenville', 'story' => 'Local maker', 'status' => 'approved']);
+    \Illuminate\Support\Facades\Storage::fake('marketplace_video')->put('welcome.mp4', 'movie');
+    MakerVideo::create(['id' => \App\Services\Marketplace\MakerWelcome::VIDEO, 'status' => 'approved', 'maker_id' => $founder->id,
+        'format' => 'short', 'title' => 'Welcome to Markets & Makers', 'duration' => 46.6, 'publish_at' => now(),
+        'revision' => \App\Services\Marketplace\MakerWelcome::REVISION, 'source_type' => 'video/mp4', 'source_path' => 'original.mp4', 'render_path' => 'welcome.mp4']);
     $record('join', '/join/maker');
     $record('welcome', '/sell');
     $owner = Identity::create(['email' => 'new@market.example.test', 'active' => true]);
@@ -1110,12 +1119,20 @@ test('export maker Shopify onboarding browser fixtures', function () {
     $url = 'https://river.example.test';
     $token = app(\App\Services\Marketplace\ShopIntake::class)->preview($owner, [
         'type' => 'website', 'url' => $url, 'label' => 'river.example.test', 'platform' => 'Shopify',
-        'profile' => ['name' => 'River Clay', 'logo' => null], 'items' => $items,
+        'profile' => ['name' => 'River Clay', 'logo' => null, 'city' => 'Easley', 'story' => 'Handmade home goods.'], 'items' => $items,
     ]);
-    $this->withSession(['_old_input' => ['shop_preview' => $token, 'website' => $url, 'name' => 'River Clay',
-        'city' => 'Easley', 'story' => 'Handmade home goods.']]);
-    $record('website', '/sell');
-    $this->session(['_old_input' => []]);
+    $record('website', '/sell?preview='.$token);
+    $large = [];
+    foreach (range(1, 90) as $number) {
+        foreach (range(1, $number <= 81 ? 4 : 3) as $size) {
+            $large[] = $files->item('Candle '.$number, $size.' oz', '12.00', 'Candles', 'Soy wax', '', '');
+        }
+    }
+    $token = app(\App\Services\Marketplace\ShopIntake::class)->preview($owner, [
+        'type' => 'website', 'url' => $url, 'label' => 'river.example.test', 'platform' => 'Shopify',
+        'profile' => ['name' => 'River Candle', 'logo' => null], 'items' => $large,
+    ]);
+    $record('catalog', '/sell?preview='.$token);
     $signing = Str::random(56);
     cache()->put('mm-shopify-handoff:'.hash('sha256', $signing), ['domain' => 'river-clay.myshopify.com', 'staff' => 'fixture'], 60);
     $this->get($host.'/shopify/connect/'.$signing)->assertRedirect($host.'/sell');

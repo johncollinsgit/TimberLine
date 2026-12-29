@@ -1,0 +1,141 @@
+html[data-basket-preview] .market-guest-account #main:has(> .maker-introduction) {
+    background: #faf7ef;
+    padding: 0;
+    justify-content: flex-start;
+}
+.market-guest-account #main:has(> .maker-introduction) > .notice {
+    margin: 14px auto 0;
+    width: min(94%, 38rem);
+}
+.maker-introduction {
+    width: 100%;
+    --ink: #1c4736;
+    --line: #dfdccc;
+    --title: 'Baskervville', Georgia, serif;
+    color: #20392b;
+    font: 16px/1.46 'DM Sans', sans-serif;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: clamp(18px, 4vh, 50px) 40px 30px;
+    display: grid;
+    grid-template-columns: minmax(0,1.38fr) minmax(0,1fr);
+    gap: clamp(28px,4vw,72px);
+    align-items: center;
+}
+.maker-introduction :is(h1,h2,p) { margin: 0; color: inherit; text-wrap: pretty; }
+.maker-introduction a:not(.founder-welcome), .maker-introduction .intro-demo {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    font: 650 15px/1.35 'DM Sans', sans-serif; text-decoration: none;
+    background: transparent; color: var(--ink); border: none; min-height: 44px; padding: 0; cursor: pointer;
+}
+.maker-introduction :is(a,button,input):focus-visible { outline: 3px solid #b4522f; outline-offset: 3px; }
+.maker-introduction svg:not(.founder-welcome svg) {
+    stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+    fill: none; width: 22px; height: 22px; flex: none;
+}
+.intro-meadow, .intro-plus { position: relative; isolation: isolate; overflow: hidden; }
+.intro-meadow {
+    background: #fffcf5; border-radius: 24px; min-height: clamp(218px,30vh,272px);
+    display: grid; align-items: center; padding: 28px 34px;
+}
+.intro-meadow::before, .intro-plus::before {
+    content: ''; position: absolute; z-index: -1; inset: 0;
+    background: radial-gradient(ellipse at 15% 45%,#fffaf093,transparent 65%),
+        linear-gradient(90deg,#fffaf0f5,#fffaf0e8 36%,#fffaf0bf 59%,#fffaf000 79%),
+        url('/images/marketplace/welcome/makers-meadow.webp') 50% 60%/cover;
+}
+.maker-introduction h1 { font: 400 clamp(36px,3.55vw,51px)/1.105 var(--title); letter-spacing: -.045em; color: #193b2b; }
+.intro-meadow span { display: block; }
+.intro-meadow em { font-style: normal; color: #a84427; }
+.intro-benefits section { display: grid; grid-template-columns: 48px 1fr; gap: 16px; padding: clamp(15px,2vh,20px) 5px; }
+.intro-benefits section + section { border-top: 1px solid var(--line); }
+.intro-icon { height: 48px; display: grid; place-items: center; border-radius: 50%; background: #e7eddf; color: #315842; }
+.intro-benefits h2 { font: 700 19px/1.28 'DM Sans', sans-serif; letter-spacing: -.02em; margin-bottom: 4px; }
+.maker-introduction p { font: inherit; color: #465548; }
+.maker-introduction .intro-story a { position: relative; font-size: 14px; min-height: 24px; gap: 3px; }
+.intro-story a::after { content: ''; position: absolute; inset: -10px 0; }
+.maker-introduction .intro-story a svg { width: 17px; height: 17px; stroke-width: 2.6; }
+.intro-plus { padding: 18px 30% 18px 23px; border: 1px solid #e2d7bc; border-radius: 19px; background: #f8efdb; }
+.intro-plus::before {
+    background: linear-gradient(90deg,#fbf2de 54%,#fbf2def0 63%,transparent 87%),
+        url('/images/marketplace/welcome/market.webp') right center / 43% auto no-repeat;
+}
+.intro-plus h2 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 12px; font: 400 26px/1.25 var(--title); letter-spacing: -.03em; }
+.intro-plus strong { font: 700 16px 'DM Sans', sans-serif; color: #994127; letter-spacing: 0; }
+.intro-plus small { display: block; font-size: 14px; margin: 6px 0; color: #575641; }
+.intro-plus p { margin-top: 6px; }
+.intro-card {
+    background: #fffefa; border-radius: 24px; border: 1px solid var(--line);
+    padding: clamp(24px,3.6vh,34px) clamp(25px,2.7vw,44px); box-shadow: 0 8px 32px #43290808;
+}
+.intro-form h2 { font: 400 clamp(28px,2.7vw,34px)/1.19 var(--title); letter-spacing: -.042em; }
+.intro-form p { margin: 8px 0 21px; }
+.intro-form .stack { display: grid; gap: 11px; }
+.intro-form label { display: grid; gap: 6px; font-size: 15px; font-weight: 600; }
+.intro-form input[type=email] {
+    width: 100%; min-width: 0; background: white; min-height: 50px; margin: 0;
+    border: 1px solid #a3b2a1; border-radius: 12px; padding: 0 14px; font: 400 16px 'DM Sans', sans-serif; color: #1a3426;
+}
+.maker-introduction .button:is(a,button) {
+    background: var(--ink); color: white; min-height: 50px; width: 100%; border-radius: 40px;
+    font: 700 16px/1.35 'DM Sans', sans-serif;
+}
+.maker-introduction .button:hover { background: #2c5944; }
+.intro-form small { font-size: 14px; color: #596556; text-align: center; }
+.intro-return {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    border-top: 1px solid var(--line); margin-top: 16px; padding-top: 13px; font-size: 14px; color: #52604f;
+}
+.maker-introduction .intro-return a { padding: 0 16px; white-space: nowrap; background: #edf1e7; border-radius: 40px; }
+.intro-card .founder-welcome { margin: 16px 0 4px; }
+.maker-introduction .intro-demo { width: 100%; }
+.intro-actions nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 5px; }
+.maker-introduction nav a { font-size: 14px; color: #4c5b4d; }
+.maker-introduction dialog { margin: auto; max-width: min(94vw,440px); border: 1px solid var(--line); border-radius: 22px; background: #fffef9; color: inherit; padding: 24px; }
+.maker-introduction dialog::backdrop { background: #11271977; }
+.maker-introduction dialog h2 { font: 400 28px var(--title); letter-spacing: -.03em; }
+.maker-introduction dialog dl div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.maker-introduction dialog dd { font-weight: 700; margin: 0; }
+.maker-introduction dialog p { font-size: 15px; margin-bottom: 18px; }
+
+@media (max-width:1100px) {
+    .maker-introduction { padding-inline: 24px; grid-template-columns: minmax(0,1.18fr) minmax(0,1fr); }
+    .intro-plus { padding-right: 17%; }
+    .intro-plus::before { background: linear-gradient(90deg,#fbf2de 54%,#fbf2def0 76%,transparent 100%), url('/images/marketplace/welcome/market.webp') right center/auto 100% no-repeat; }
+}
+@media (max-width:900px) {
+    .maker-introduction { max-width: 600px; display: flex; flex-direction: column; align-items: stretch; padding: 14px 15px; gap: 0; }
+    .intro-story, .intro-actions, .intro-card { display: contents; }
+    .intro-meadow { border-radius: 17px; min-height: 155px; padding: 17px 15px; }
+    .maker-introduction h1 { font-size: clamp(25px,7.25vw,37px); line-height: 1.12; }
+    .intro-benefits section { grid-template-columns: 38px 1fr; gap: 11px; padding: 12px 2px; }
+    .intro-benefits h2 { font-size: 17px; }
+    .maker-introduction p { font-size: 15px; line-height: 1.38; }
+    .intro-icon { height: 38px; }
+    .intro-form { order: 1; padding: 17px 16px 10px; border: 1px solid var(--line); border-radius: 17px; margin: 2px 0 14px; background: #fffefa; }
+    .intro-form h2 { font-size: 26px; }
+    .intro-form p { font-size: 14px; margin: 5px 0 11px; }
+    .intro-form small { font-size: 13px; }
+    .intro-return { margin-top: 10px; padding-top: 6px; }
+    .intro-plus { order: 2; padding: 16px 18% 16px 17px; border-radius: 17px; }
+    .intro-plus h2 { font-size: 23px; gap: 8px; }
+    .intro-plus strong { font-size: 15px; }
+    .intro-plus small { font-size: 13px; }
+    .intro-card .founder-welcome { order: 3; }
+    .intro-card .intro-demo { order: 4; }
+    .intro-actions nav { order: 5; border-top: 1px solid var(--line); }
+}
+@media (max-width:900px) {
+    .intro-benefits h2, .maker-introduction .button, .intro-plus strong,
+    .maker-introduction .intro-story a, .maker-introduction .intro-return a { -webkit-text-stroke: .35px; }
+}
+@media (max-width:375px) {
+    .maker-introduction { padding: 10px; }
+    .intro-form h2 { font-size: 24px; }
+    .intro-return { font-size: 13px; }
+    .maker-introduction .intro-return a { padding: 0 11px; }
+    .intro-meadow { min-height: 125px; }
+    .intro-benefits section { gap: 8px; padding-block: 10px; }
+    .intro-benefits h2 { font-size: 16px; }
+    .intro-plus { padding-right: 14%; }
+}

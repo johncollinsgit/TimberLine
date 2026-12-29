@@ -138,7 +138,7 @@ test('community providers reuse the registered callback and link a confirmed inb
             expect($query['state'])->toStartWith('mm.')->and($query['code_challenge_method'])->toBe('S256')
                 ->and($query['prompt'])->toBe('select_account');
         } else {
-            expect($query['scope'] ?? '')->toBe('');
+            expect($query['scope'])->toBe('public_profile');
         }
         $params = ['state' => $query['state'], 'code' => 'fixture-code'];
         $forward = $this->get($registered.'?'.http_build_query($params))->assertRedirect();
@@ -270,6 +270,68 @@ test('new members choose a workspace for email and either social provider before
             ->assertSee('Sign up with '.ucfirst($provider))->assertDontSee('Email me a link to join');
     }
     Mail::assertNothingSent();
+});
+
+test('Facebook maker and organizer signup explicitly request the basic profile only', function (string $path) {
+    $response = $this->post($this->site.'/join/'.$path.'/auth/facebook')->assertRedirect();
+    parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+    expect($query['scope'])->toBe('public_profile');
+    expect($query['redirect_uri'])->toBe($this->site.'/studio-auth/meta/callback');
+})->with(['maker', 'organizer']);
+
+test('an old Google callback cannot spend a later maker signup, even across the shared callback', function () {
+    $email = 'maker@example.test';
+    $http = new Client(['handler' => HandlerStack::create(new MockHandler([
+        new Response(200, [], json_encode(['access_token' => 'fixture-access'])),
+        new Response(200, [], json_encode(['sub' => '30894', 'email' => $email])),
+    ]))]);
+    Socialite::shouldReceive('buildProvider')->andReturnUsing(fn ($class, $config) => (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http));
+    $start = $this->site.'/join/maker/auth/google';
+    $states = [];
+    foreach ([31, 42] as $market) {
+        $response = $this->post($start, ['market' => $market])->assertRedirect();
+        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+        $states[] = $query['state'];
+    }
+    $return = function ($state) {
+        $relay = $this->get($this->googleReturn.'?'.http_build_query(['state' => $state, 'code' => '4/fixture', 'role' => 'market']))->assertRedirect();
+
+        return $this->get($relay->headers->get('Location'));
+    };
+    $return($states[0])->assertRedirect($this->site.'/join/maker?market=42')
+        ->assertSessionHas('state', $states[1])->assertSessionHas('code_verifier')->assertSessionMissing('marketplace_identity');
+    Mail::assertNothingSent();
+    $return($states[1])->assertRedirect()->assertSessionMissing('marketplace_oauth')->assertSessionMissing('code_verifier');
+    $this->assertDatabaseCount('marketplace_social_logins', 0);
+    $url = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    expect($url)->toContain('role=maker', 'market=42');
+    $this->get($url)->assertSee('Connect Google and sign in');
+    $this->post($url)->assertRedirect()->assertSessionHas('marketplace_identity');
+    $this->assertDatabaseHas('marketplace_social_logins', ['provider' => 'google', 'subject' => '30894']);
+    Mail::assertSentCount(1);
+});
+
+test('a failed Google exchange offers email on maker signup and logs no codes or provider body', function () {
+    $http = new Client(['handler' => HandlerStack::create(new MockHandler([
+        new Response(400, [], json_encode(['error' => 'invalid_grant', 'error_description' => 'sensitive details'])),
+    ]))]);
+    Socialite::shouldReceive('buildProvider')->andReturnUsing(fn ($class, $config) => (new $class(request(), $config['client_id'], $config['client_secret'], $config['redirect']))->setHttpClient($http));
+    $join = $this->site.'/join/maker';
+    $start = $this->post($join.'/auth/google', ['market' => 42])->assertRedirect();
+    parse_str(parse_url($start->headers->get('Location'), PHP_URL_QUERY), $query);
+    \Illuminate\Support\Facades\Log::spy();
+    $this->get($this->site.'/account/auth/google/callback?'.http_build_query(['state' => $query['state'], 'code' => 'sensitive code', 'market' => 99]))
+        ->assertRedirect($join.'?market=42')->assertSessionMissing('marketplace_identity')
+        ->assertSessionMissing('code_verifier')->assertSessionMissing('marketplace_oauth');
+    \Illuminate\Support\Facades\Log::shouldHaveReceived('warning')->with('marketplace.social_login.failed',
+        ['provider' => 'google', 'role' => 'maker', 'reason' => 'exchange_invalid_grant'])->once();
+    $this->get($join.'?market=42')->assertOk()->assertSee('Continue with email')
+        ->assertSee('name="market" value="42"', false)->assertDontSee('social-login-google')
+        ->assertDontSee('sensitive details')->assertDontSee('sensitive code');
+    Mail::assertNothingSent();
+    $this->post($join, ['email' => 'private@example.test', 'market' => 42, 'maker_guide' => 1])
+        ->assertRedirect($this->site.'/sell')->assertSessionHas('maker_link_sent');
+    Mail::assertSentCount(1);
 });
 
 test('expired or mismatched social state never opens a marketplace session', function () {
@@ -451,6 +513,7 @@ test('guided sign up keeps the maker role through email verification and returns
 });
 
 test('each signup URL binds its role and link previews use the branded landscape card', function () {
+    config(['marketplace.maker_provider_signup' => true]);
     $this->get($this->site.'/join')->assertOk()->assertDontSee('type="radio"', false)
         ->assertSee('Find us between Saturdays')->assertSee($this->site.'/images/marketplace/between-saturdays.jpg');
     foreach (['shopper' => 'customer', 'maker' => 'maker', 'organizer' => 'market'] as $path => $role) {

@@ -48,6 +48,11 @@
     @else
     @php($makerInvitation = $joining && $role === 'maker' && request()->query('via') === 'invite')
     @php($organizerCard = $joining && $role === 'market' && request()->query('via') === 'invite' && !$pendingProvider)
+    @php($context = array_filter(['role' => $role, ...$makerClaim, ...request()->only('maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(['role' => $role, ...request()->only('claim_market', 'action')]), ...\App\Services\Marketplace\MemberSession::shopperIntent(request()->only(\App\Services\Marketplace\MemberSession::SHOPPER_DESTINATIONS))]))
+    @if($joining && $role === 'maker' && !$makerClaim && !$makerInvitation && !$pendingProvider && !$followMaker
+        && !config('marketplace.maker_provider_signup') && \App\Services\Marketplace\MarketplaceBrand::tent())
+        @include('marketplace.partials.maker-introduction')
+    @else
     <section @class(['account-entry', 'maker-invite-entry' => $makerInvitation || $organizerCard]) aria-labelledby="account-entry-title">
         @if($makerInvitation)
             <img class="maker-invite-art" src="/images/marketplace/pottery-workbench.webp" alt="" width="1140" height="760" fetchpriority="high">
@@ -56,7 +61,6 @@
         @endif
         <div>
         @php($accessMode = in_array(request('access'), ['reset', 'email'], true) ? request('access') : null)
-        @php($context = array_filter(['role' => $role, ...$makerClaim, ...request()->only('maker', 'follow', 'security'), ...\App\Services\Marketplace\MemberSession::organizerIntent(['role' => $role, ...request()->only('claim_market', 'action')]), ...\App\Services\Marketplace\MemberSession::shopperIntent(request()->only(\App\Services\Marketplace\MemberSession::SHOPPER_DESTINATIONS))]))
         <h1 id="account-entry-title">{{ $joining ? match ($role) { 'customer' => 'Join as a Shopper', 'maker' => $makerClaim ? 'Claim your maker page' : 'Start your maker page', 'market' => 'Organize a market', default => 'Create your account' } : match ($accessMode) { 'reset' => 'Set or reset your password', 'email' => 'Sign in with an email link', default => ($basketPreview ?? false) ? 'Sign in' : 'Sign in to Markets & Makers' } }}</h1>
         @if($makerClaim)
             <p class="account-entry-note">After signing in, you’ll return to the listing to request an ownership review.</p>
@@ -111,7 +115,7 @@
             <div class="join-follow-maker">@include('marketplace.partials.craft-avatar', ['maker' => $followMaker])<strong>Follow {{ $followMaker->name }}</strong></div>
         @endif
         @php($makerEntry = $role === 'maker' && !$makerClaim && !$pendingProvider && ($joining || !$accessMode) && empty($context['security']) && !$resumingPayouts)
-        @if($makerEntry)
+        @if($makerEntry && (!$joining || config('marketplace.maker_provider_signup')) && !session('maker_email_recovery'))
             @include('marketplace.partials.maker-login', ['entry' => $joining ? 'signup' : 'signin', 'context' => $context])
         @endif
         @if($joining)
@@ -123,22 +127,7 @@
                     @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => 'facebook'])
                 </form>
             @endif
-            <form id="community-access" action="{{ route('marketplace.public.join.submit', ['path' => $joinPath]) }}" method="post" class="stack">@csrf
-                <input type="hidden" name="entry" value="signup">
-                <input type="hidden" name="role" value="{{ $role }}">
-                @foreach(Arr::except($context, ['role']) as $key => $value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
-                @if($role === 'maker' && !$makerClaim)<input type="hidden" name="maker_guide" value="1">@endif
-                @unless($pendingProvider)
-                    <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" required></label>
-                    <button class="button">{{ $makerInvitation ? 'Email me a link' : 'Continue with email' }}</button>
-                    @unless($makerInvitation)
-                        <small>Use the link within 15 minutes to set a password.</small>
-                    @endunless
-                @endunless
-                @unless($makerEntry)
-                    @include('marketplace.partials.social-login', ['signup' => true, 'accountForm' => true, 'onlyProvider' => $pendingProvider, 'hideFacebook' => $role === 'customer' && !$pendingProvider])
-                @endunless
-            </form>
+            @include('marketplace.partials.join-form')
         @elseif($accessMode)
             <p>{{ $accessMode === 'reset' ? 'We’ll email you a link to choose a password for your market account.' : 'Your link works once and expires in 15 minutes.' }}</p>
             <form method="post" class="stack" action="{{ route('marketplace.public.account.link') }}">@csrf
@@ -173,6 +162,7 @@
         </nav>
         </div>
     </section>
+    @endif
     @endif
 @else
 <div class="page-shell customer-account">

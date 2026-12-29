@@ -36,6 +36,44 @@ async function onboarding(page: Page, baseURL: string) {
     return {open, errors};
 }
 
+test('email-first signup explains the offer and fees without losing the address', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('join');
+    const form = page.locator('#community-access');
+    await expect(form).toHaveAttribute('action', /\/join\/maker$/);
+    await expect(page.locator('.maker-login')).toHaveCount(0);
+    await expect(page.getByText('No listing fees. Pay when you sell.')).toBeVisible();
+    await expect(page.locator('.intro-plus')).toContainText('$8/month');
+    await expect(page.locator('.intro-plus')).toContainText('AI application assistant');
+    await expect(page.locator('.founder-welcome')).toBeVisible();
+    await form.getByRole('textbox').fill('maker@example.test');
+    await page.getByRole('link', {name: 'Selling fees', exact: true}).click();
+    const dialog = page.getByRole('dialog', {name: 'What you pay'});
+    await expect(dialog).toContainText('$43.25');
+    await dialog.getByRole('button', {name: 'Close'}).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(form.getByRole('textbox')).toHaveValue('maker@example.test');
+    await expect(form.getByRole('button', {name: 'Continue with email'})).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('a large import can be refreshed and selected by product or variant', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('catalog');
+    await page.reload();
+    const picker = page.locator('[data-product-picker]');
+    await expect(picker.locator('.guide-product')).toHaveCount(90);
+    await picker.getByRole('button', {name: 'Select all', exact: true}).click();
+    await expect(page.locator('[data-selection-count]')).toHaveText('90 products · 351 options');
+    await picker.locator('[data-filter-products]').fill('Candle 90');
+    await expect(picker.locator('.guide-product:visible')).toHaveCount(1);
+    await picker.locator('.guide-product:visible summary').click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.getByRole('checkbox').first().uncheck();
+    await expect(page.locator('[data-selection-count]')).toHaveText('90 products · 350 options');
+    expect(errors).toEqual([]);
+});
+
 test('a new maker chooses Shopify, can back out, and must approve the correct store', async ({page, baseURL}) => {
     const {open, errors} = await onboarding(page, baseURL!);
     await open('sell');

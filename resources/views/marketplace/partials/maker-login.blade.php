@@ -1,6 +1,6 @@
 @php
     $signingIn = $entry === 'signin';
-    $shopifyLogin = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled()
+    $shopifyLogin = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->canStartInstall()
         && !cache()->has('mm-shopify-handoff:'.hash('sha256', (string) session('mm_shopify_link')))
         && !session()->has('mm_shopify_disconnect');
 @endphp

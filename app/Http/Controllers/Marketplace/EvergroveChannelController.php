@@ -66,7 +66,7 @@ class EvergroveChannelController extends Controller
     {
         abort_if($access->identity($request), 403);
         $data = $request->validate(['entry' => 'required|in:signup,signin', 'market' => 'nullable|integer|min:1']);
-        if ($install->enabled()) {
+        if ($install->canStartInstall()) {
             $request->session()->forget(['mm_shopify_link', 'marketplace_link_provider']);
             $request->session()->put('mm_shopify_signin', [...$data, 'expires' => now()->addMinutes(30)->timestamp]);
         }
@@ -126,7 +126,7 @@ class EvergroveChannelController extends Controller
 
     private function openShopify(EvergroveChannelInstallation $install)
     {
-        if (! $install->enabled()) {
+        if (! $install->canStartInstall()) {
             return back()->withErrors(['store' => 'Shopify setup is paused. You can connect later.']);
         }
 
@@ -143,7 +143,7 @@ class EvergroveChannelController extends Controller
             return $this->openShopify($install);
         }
         $stores = $catalog->connections($maker, $owner->id)->get();
-        $enabled = $install->enabled();
+        $enabled = $install->canStartInstall();
 
         return response()->view('marketplace.shopify-setup', compact('maker', 'stores', 'enabled'))
             ->header('Cache-Control', 'private, no-store');

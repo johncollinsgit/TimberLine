@@ -46,14 +46,23 @@ class MakerController extends Controller
     public function index(Request $request, MarketplaceAccess $access, ShopIntake $intake)
     {
         $identity = $access->identity($request);
-        $preview = $identity ? $intake->read($identity, old('shop_preview')) : null;
+        // A second page load (or another tab) can consume flash input before the picker opens.
+        // Resolve the opaque preview only in the current maker's encrypted cache namespace.
+        $previewKey = $request->query('preview', old('shop_preview'));
+        $preview = $identity ? $intake->read($identity, $previewKey) : null;
+        $previewMissing = $identity && $request->query->has('preview') && ! $preview;
+        $fields = $preview ? ['website' => $preview['url'], ...$preview['profile']] : [];
+        if (! $request->query->has('preview') || ($preview && $previewKey === old('shop_preview'))) {
+            $fields = array_replace($fields, $request->session()->getOldInput());
+        }
         $memberships = $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect();
         $hasShops = $memberships->contains('role', 'owner');
 
         $handle = $identity ? $request->session()->get('mm_shopify_link') : null;
         $shopifyDomain = $handle ? cache()->get('mm-shopify-handoff:'.hash('sha256', $handle))['domain'] ?? null : null;
 
-        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops', 'shopifyDomain'))
+        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops', 'shopifyDomain', 'previewKey', 'previewMissing', 'fields'))
+            ->header('Referrer-Policy', 'same-origin')
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -69,12 +78,13 @@ class MakerController extends Controller
         } else {
             $source = $web->preview($data['website'], true);
         }
-        $fields = ['website' => $source['url'], 'shop_preview' => $intake->preview($identity, $source)];
         foreach (['name', 'city', 'story', 'category'] as $key) {
-            $fields[$key] = ($data[$key] ?? '') ?: ($source['profile'][$key] ?? null);
+            if (filled($data[$key] ?? null)) {
+                $source['profile'][$key] = $data[$key];
+            }
         }
 
-        return redirect()->route('marketplace.public.sell')->withInput($fields);
+        return redirect()->route('marketplace.public.sell', ['preview' => $intake->preview($identity, $source)]);
     }
 
     public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog, ShopIntake $intake)
