@@ -50,7 +50,7 @@ import './visual-finance.css';
 import './report-header.css';
 import {initTrajectoryAssistant} from './assistant-ui.js';
 import {canRefreshFinance, createForegroundRefresh, sameFinancialSnapshot} from './foreground-refresh.js';
-import {isVisualFinanceView,isMetadataContext,isPlanContext,isAccountsContext,validateAccountsContext,validatePlanContext,visualContextPath,validateVisualContext,visualBootstrapMetadata,visualBootstrapRequest,createRangeSnapshotCache} from './bootstrap.js';
+import {isVisualFinanceView,isMetadataContext,isPlanContext,isAccountsContext,isBillsContext,validateAccountsContext,validatePlanContext,visualContextPath,validateVisualContext,visualBootstrapMetadata,visualBootstrapRequest,createRangeSnapshotCache} from './bootstrap.js';
 import {createDonutExplanation} from './donut-explanation.js';
 
 const root = document.querySelector('#trajectory');
@@ -234,6 +234,7 @@ function boot() {
     const planOnly=scope!=='both'&&isPlanView(tab)&&!full;
     const ledgerOnly=tab==='home-transactions'&&!full;
     const accountsOnly=tab==='accounts'&&scope!=='both'&&!full;
+    const combinedBillsOnly=tab==='home-bills'&&scope==='both'&&personalSpace&&businessSpace&&!full;
     assistantFocusedTransaction=null;
     if(!reuse){if(periodChange)rememberRangeProjection();else rangeSnapshots.clear();}
     if (!active) {
@@ -255,7 +256,7 @@ function boot() {
       render();return true;
     }
     const requestedVersion = ++loadVersion;
-    const reuseDashboard=reuse&&!!data&&loadedDashboardContext===reportContext()&&(houseOnly ? data.projection==='house_context' : planOnly ? isPlanContext(data) : ledgerOnly ? !isMetadataContext(data)||data.projection==='transaction_context' : accountsOnly ? isAccountsContext(data)||!isMetadataContext(data) : primary && data.projection==='visual_context' || !isMetadataContext(data));
+    const reuseDashboard=reuse&&!!data&&loadedDashboardContext===reportContext()&&(houseOnly ? data.projection==='house_context' : planOnly ? isPlanContext(data) : ledgerOnly ? !isMetadataContext(data)||data.projection==='transaction_context' : accountsOnly ? isAccountsContext(data)||!isMetadataContext(data) : combinedBillsOnly ? isBillsContext(data)||!isMetadataContext(data) : primary && data.projection==='visual_context' || !isMetadataContext(data));
     if(!reuseDashboard)loadedDashboardContext=null;
     if(!reuseDashboard&&displayedReportContext!==null&&displayedReportContext!==reportContext()){
       filter={};flowDialog=null;navigation.length=0;$('#tr-back').hidden=true;$('#tr-dialog').close();clearReportContent();data=null;
@@ -349,6 +350,24 @@ function boot() {
           else if(result.space?.id!==space?.id||result.space?.kind!==space?.kind||(result.scope_filter?.account_id??null)!==accountFilter||!result.summary||!result.connections) {
             throw Error('Accounts did not match the selected workspace. Refresh to try again.');
           }
+        } else if(combinedBillsOnly){
+          const month=calendarMonth??(reportingRange==='custom'?$('#tr-end').value.slice(0,7):null);
+          const readBills=async (space, forMonth)=>{
+            const raw=await api(endpoint(visualContextPath(null,forMonth),space.id),'GET',null,controller.signal);
+            return validateVisualContext(raw,space);
+          };
+          const [personal,business]=await Promise.all([readBills(personalSpace,month),readBills(businessSpace,month)]);
+          const selectedMonth=month??personal.today.slice(0,7);
+          const company=business.monthly_bills?.month===selectedMonth?business:await readBills(businessSpace,selectedMonth);
+          const reports=[personal,company];
+          const range=monthRange(selectedMonth);
+          result={
+            projection:'bills_context',
+            space:{id:null,kind:'combined'},
+            today:personal.today,
+            range:{key:reportingRange,...range,end:range.end>personal.today?personal.today:range.end},
+            by_space:Object.fromEntries(reports.map(report=>[report.space.id,report])),
+          };
         } else if(scope==='both'&&personalSpace&&businessSpace){
           const [personal,business]=await Promise.all([api(dashboardPath(personalSpace.id),'GET',null,controller.signal),api(dashboardPath(businessSpace.id),'GET',null,controller.signal)]);
           const [combined,...budgets] = await Promise.all([
@@ -602,7 +621,8 @@ function boot() {
     budgetDetail?.contextChanged?.();
     updateHomeHeader();
     if (data?.projection === 'future_home') {renderFuture();return;}
-    if(!data||isMetadataContext(data)&&!(data.projection==='transaction_context'?tab==='home-transactions':isVisualFinanceView(tab))&&!(isPlanContext(data)&&isPlanView(tab))&&!(tab==='house'&&data.projection==='house_context')&&!(tab==='accounts'&&isAccountsContext(data))){renderBootstrap();return;}
+    const scopedBills=isBillsContext(data)&&(tab==='home-bills'||tab==='transactions'&&evidenceRows);
+    if(!data||isMetadataContext(data)&&!(data.projection==='transaction_context'?tab==='home-transactions':isVisualFinanceView(tab))&&!(isPlanContext(data)&&isPlanView(tab))&&!(tab==='house'&&data.projection==='house_context')&&!(tab==='accounts'&&isAccountsContext(data))&&!scopedBills){renderBootstrap();return;}
     if(moneyFlowMode==='inflows'&&!data.money_flow?.family_inflows)moneyFlowMode='spending';
     charts.forEach(c=>c.destroy());charts=[];chartTables={};
     syncSectionTabs();

@@ -2,7 +2,8 @@ export const isVisualFinanceView = view => ['overview','home-pies','home-bills',
 export const isVisualContext = value => value?.projection === 'visual_context';
 export const isPlanContext = value => value?.projection === 'plan_context';
 export const isAccountsContext = value => value?.projection === 'accounts_context';
-export const isMetadataContext = value => isVisualContext(value) || isPlanContext(value) || isAccountsContext(value) || ['house_context','transaction_context'].includes(value?.projection);
+export const isBillsContext = value => value?.projection === 'bills_context';
+export const isMetadataContext = value => isVisualContext(value) || isPlanContext(value) || isAccountsContext(value) || isBillsContext(value) || ['house_context','transaction_context'].includes(value?.projection);
 export function validateAccountsContext(value, space, accountId) {
   validateVisualContext({...value, projection:'visual_context'}, space, accountId);
   if (!isAccountsContext(value) || !Array.isArray(value.connections) || !value.providers || !value.settings) {

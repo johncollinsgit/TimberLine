@@ -109,8 +109,10 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await expect(content).toContainText('Calendar-month obligations');
   await page.getByRole('button',{name:'Next month'}).click();await ready();
   assert.equal(await month.getAttribute('value'),initial);
+  const bothBillsStart=reads.length;
   await selectReportScope(page,'both');await ready();
   await expect(content.locator('[data-home-space]')).toHaveCount(2);
+  assert.ok(!reads.slice(bothBillsStart).some(url=>url.pathname.endsWith('/dashboard')));
   const futureBoth=reads.length;
   await page.getByRole('button',{name:'Next month'}).click();await ready();
   await selectHome('Summary');await ready();
