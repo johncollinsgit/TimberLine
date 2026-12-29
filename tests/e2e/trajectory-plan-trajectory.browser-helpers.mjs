@@ -54,9 +54,10 @@ async function checkDebtPlanning(page, origin, books, database) {
     const inventoryReady = responseFor(page, 'debt-scenarios', 'POST');
     if (route === 'navigation') {
       await page.goto(origin + '/trajectory?tab=planning');
-      await expect(page.locator('[data-pt-monthly]')).toBeVisible();
+      const wizard = page.getByRole('region',{name:'Planning goals'});
+      await expect(wizard).toBeVisible();
       await expect(panel).toHaveCount(0);
-      await primaryTab(page, 'debt');
+      await wizard.getByRole('button',{name:/Debt payoff/}).click();
     } else {
       await page.goto(origin + '/trajectory?tab=' + route);
     }
@@ -72,7 +73,7 @@ async function checkDebtPlanning(page, origin, books, database) {
   }
   const {saved, report, monthly} = await openDebt('navigation');
   await page.goBack();
-  await expect(page.locator('[data-pt-monthly]')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Planning goals'})).toBeVisible();
   await expect(panel).toHaveCount(0);
   assert.equal(new URL(page.url()).search, '?tab=planning');
   await page.goForward();

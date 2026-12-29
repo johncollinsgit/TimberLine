@@ -98,6 +98,7 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
   function metalValues(report) {
     let remainingReserve = Number(report.config?.silver_reserve_ounces ?? 0);
     let first = 0, reserve = 0, missingFirst = false, missingReserve = false;
+    const byMetal = {};
     for (const lot of report.metals ?? []) {
       const fine = Number(lot.fine_ounces);
       if (!Number.isFinite(fine) || fine <= 0) {
@@ -117,8 +118,12 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
       const held = Math.round(estimated * protectedOunces / fine);
       first += estimated - held;
       reserve += held;
+      const group = byMetal[lot.metal] ?? {fine:0,net:0};
+      group.fine += fine - protectedOunces;
+      group.net += estimated - held;
+      byMetal[lot.metal] = group;
     }
-    return {first:missingFirst ? null : first, reserve:missingReserve || remainingReserve > 0 ? null : reserve};
+    return {first:missingFirst ? null : first, reserve:missingReserve || remainingReserve > 0 ? null : reserve, byMetal};
   }
   function laterShortfall(model) {
     if (model?.gapMonth) return 'Next gap in ' + monthName(model.gapMonth);
@@ -130,6 +135,11 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
     const values = metalValues(report);
     const backup = draft.withMetals ? projectMetalsBackup(inputs,projected,values.first,values.reserve) : {};
     const totalReserve = report.config?.silver_reserve_ounces ?? 0;
+    const portions = projected.gapCents > 0 && values.first > 0 ? ['gold','silver'].flatMap(metal => {
+      const tier = values.byMetal[metal];
+      if (!tier || tier.net < projected.gapCents || tier.fine <= 0) return [];
+      return [ounces(Math.min(tier.fine, Math.ceil(projected.gapCents * tier.fine / tier.net * 1000) / 1000)) + ' oz ' + metal];
+    }) : [];
     return '<div class="pt-runway-backup"><h3>Metals backup</h3>' +
       '<div class="pt-runway-fact"><span>First sale estimate</span><strong>' + esc(cash(values.first)) + '</strong></div>' +
       (totalReserve ? '<div class="pt-runway-fact"><span>Last resort · ' + esc(ounces(totalReserve)) +
@@ -138,7 +148,9 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
         (draft.withMetals ? 'checked' : '') + '> Show what a sale could cover</label>' : '') +
       (backup.first ? '<p class="pt-runway-note">First sale · ' + esc(laterShortfall(backup.first)) + '</p>' : '') +
       (backup.reserve ? '<p class="pt-runway-note">With last-resort silver · ' + esc(laterShortfall(backup.reserve)) + '</p>' : '') +
-      '<details><summary>Holdings and prices</summary><ul class="pt-runway-prices">' + report.metals.map(lot =>
+      '<details><summary>Holdings and prices</summary>' +
+      (portions.length ? '<p class="pt-runway-note">Estimated to cover the first gap · ' + esc(portions.join(' or ')) + '</p>' : '') +
+      '<ul class="pt-runway-prices">' + report.metals.map(lot =>
         '<li><strong>' + esc(lot.name) + '</strong><span>' + esc(Number(lot.fine_ounces) > 0 ? ounces(lot.fine_ounces) + ' oz fine' : 'Weight unknown') +
         ' · ' + esc(cash(lot.estimated_net_cents)) + '</span><small>' + esc([lot.status?.replaceAll('_',' '),lot.quote_at].filter(Boolean).join(' · ')) +
         '</small></li>').join('') + '</ul><p class="pt-runway-note">Estimated proceeds can change. This scenario assumes a sale before the first uncovered month.</p></details></div>';
@@ -171,9 +183,11 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
     const business = config?.business_name ?? report.businesses?.find(row => Number(row.id) === Number(config?.business_space_id))?.name;
     const reserve = numberValue(projected.reserve)
       ? '<div class="pt-runway-fact"><span>One month of living expenses</span><strong>' + esc(cash(projected.reserve)) + '</strong></div>' : '';
+    const opening = numberValue(input.available_cents)
+      ? '<div class="pt-runway-fact"><span>Opening cash available</span><strong>' + esc(cash(input.available_cents)) + '</strong></div>' : '';
     const businessName = !input.manual && business && numberValue(config?.share_bps)
       ? '<div class="pt-runway-fact"><span>' + esc(business) + '</span><strong>' + esc(dollars(config.share_bps)) + '% of gross sales</strong></div>' : '';
-    const evidence = reserve || businessName ? '<div class="pt-runway-basis">' + reserve + businessName + '</div>' : '';
+    const evidence = reserve || opening || businessName ? '<div class="pt-runway-basis">' + opening + reserve + businessName + '</div>' : '';
     return '<div class="pt-runway-hero"><div class="pt-runway-top"><span>' +
       esc(input.manual ? 'Your estimate' : 'Cash forecast') + '</span><span>' + esc(String(report.year ?? '')) +
       '</span></div><div class="pt-runway-dates"><div><strong>' + esc(milestoneDate(projected,'reserveMonth')) +
