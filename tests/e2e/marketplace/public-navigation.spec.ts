@@ -129,6 +129,40 @@ test('first-time visitors choose a clear destination without a welcome gate', as
     await expect(page).toHaveURL('/markets');
 });
 
+test('early access returns focus without interrupting a new homepage search', async ({page, baseURL}) => {
+    const origin = new URL(baseURL!).origin;
+    const html = readFileSync('storage/framework/testing/marketplace-console/film-home.html', 'utf8')
+        .replaceAll('https://marketsandmakers.test', origin).replaceAll('http://localhost', origin);
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
+        if (url.pathname === '/') return route.fulfill({contentType: 'text/html', body: html});
+        return route.continue();
+    });
+    await page.goto('/');
+    const trigger = page.locator('[data-opening-trigger]');
+    const search = page.getByRole('searchbox');
+    await trigger.focus();
+    await trigger.click();
+    await expect(page.locator('#mm-opening')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    // A visitor can move to search before the browser delivers the queued close event.
+    await page.locator('#mm-opening').evaluate(dialog => new Promise<void>(resolve => {
+        dialog.addEventListener('close', () => resolve(), {once: true});
+        dialog.querySelector<HTMLButtonElement>('[data-opening-dismiss]')!.click();
+        document.querySelector<HTMLInputElement>('.mb-search-row input[name=find]')!.focus();
+    }));
+    await expect(search).toBeFocused();
+    await page.keyboard.type('local');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => search.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(4);
+    await expect(page.locator('.mb-film-dot[aria-current="true"]')).toHaveCount(1);
+    await expect(page.locator('.mb-film-dot').first()).toHaveAttribute('aria-current', 'true');
+});
+
 test('home product rows scroll by a page and the search keeps the requested phrase', async ({ page }) => {
     await page.setViewportSize({width: 1366, height: 768});
     await loadPublicPages(page);

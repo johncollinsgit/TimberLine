@@ -50,7 +50,7 @@
     @endif
     @if($showOpening || request()->routeIs('marketplace.public.opening'))
         <link rel="stylesheet" href="/images/marketplace/opening.css">
-        <script src="/images/marketplace/opening.js" defer></script>
+        <script src="/images/marketplace/opening.js?v=2" defer></script>
     @endif
 </head>
 <body class="@yield('page-class'){{ View::hasSection('film-home') ? ' mm-film-home' : '' }} @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">

@@ -19,7 +19,13 @@
             if (event.clientX < rect.left || event.clientX > rect.right ||
                 event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
         });
-        dialog.addEventListener('close', () => trigger.focus({preventScroll: true}));
+        dialog.addEventListener('close', () => {
+            // The close event is queued. A visitor may already be typing in Search.
+            const active = document.activeElement;
+            if (!dialog.open && (active === document.body || dialog.contains(active))) {
+                trigger.focus({preventScroll: true});
+            }
+        });
     }
     form.addEventListener('submit', async event => {
         event.preventDefault();

@@ -463,6 +463,21 @@ test('export maker dashboard and private application browser fixtures', function
     file_put_contents($directory.'/maker-private-draft.html', $this->get($drafts.'/'.$draft->id)->assertOk()->assertSee('data-answers', false)->getContent());
 });
 
+test('export the Markets and Makers guest film with early access for browser checks', function (): void {
+    if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');
+    }
+    $this->withVite();
+    marketAdminFixture();
+    $this->travelTo(now()->parse('2026-12-23 15:00:00 UTC'));
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $directory = storage_path('framework/testing/marketplace-console');
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    $home = $this->get('https://marketsandmakers.test/')->assertOk()
+        ->assertSee('mm-film-home')->assertSee('data-opening-trigger')->assertSee('mb-film-dot');
+    file_put_contents($directory.'/film-home.html', $home->getContent());
+});
+
 test('export marketplace management browser fixtures', function (): void {
     if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');
