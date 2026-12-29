@@ -42,7 +42,20 @@ test('a tagged cup opens its exact option and Back restores the original story a
     await cup.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
     // The QA router serves a landscape placeholder even for a vertical clip.
     // Measure the reader's position after its intrinsic dimensions have settled.
-    await post.locator('.post-clip img').last().evaluate((image: HTMLImageElement) => image.decode());
+    // WebKit can abort decode() while the lazy poster is selecting its source.
+    // Require a loaded, successfully decoded image before measuring the card.
+    const poster = post.locator('.post-clip img').last();
+    await expect.poll(() => poster.evaluate(async (image: HTMLImageElement) => {
+        if (!image.complete || !image.naturalWidth) return false;
+        const src = image.currentSrc;
+        try {
+            await image.decode();
+            return image.currentSrc === src && image.naturalWidth > 0;
+        } catch (error) {
+            if (error instanceof DOMException && error.name === 'EncodingError') return false;
+            throw error;
+        }
+    })).toBe(true);
     await page.evaluate(() => document.fonts.ready);
     const before = await post.evaluate(el => el.getBoundingClientRect().top);
     await cup.click();
