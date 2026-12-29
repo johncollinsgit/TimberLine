@@ -11,6 +11,13 @@ and `plan-wizard.css` support month selection and a reversible income preview.
 Local Chromium and WebKit runs covered 320, 390, 430 and 1440 pixels with a
 disposable household. Device and live provider acceptance remain open.
 
+Release #1043 stopped at the WebKit phone check for credit card evidence.
+`trajectory-money-flow.browser.mjs` now waits for the updated reporting period
+and scrolls the purchase button into view before checking the account, credit
+movement and older purchase. `trajectory-visual-finance.browser.mjs` serves
+the Home card preferences module in the isolated browser fixture. Both flows
+ran locally in Chromium and WebKit. Production verification remains pending.
+
 The three starting goals are savings runway, upcoming bills and debt payoff.
 Runway separates the one-month warning from the first month cash reaches zero.
 It compares updated gross-sales estimates with reviewed household receipts
