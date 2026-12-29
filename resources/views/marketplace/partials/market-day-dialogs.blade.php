@@ -72,7 +72,8 @@
     </form>
 </dialog>
 <audio data-day-song preload="none" src="{{ $art }}market-entrance.mp3"></audio>
-<dialog class="day-modal" id="day-welcome" aria-labelledby="day-greeting">
+<dialog class="day-modal" id="day-welcome" aria-labelledby="day-greeting"
+    @if(!\App\Services\Marketplace\MemberHome::current()?->needsChoice) data-day-autostart @endif>
     <div class="day-welcome-content">
         <button class="day-icon" aria-label="Skip welcome" data-day-close>×</button>
         <img class="day-welcome-art" src="{{ $art }}market.webp" alt="">

@@ -1231,7 +1231,7 @@ it('renders the new shop with current public goods, guest entry and private pers
     };
     $home = $this->get($this->base.'/')->assertOk()->assertSee('landPin', false)->assertSee('Travelers Rest, SC');
     $capture($home, 'home');
-    $guest = $this->get($url)->assertOk()->assertSee('Shop by collection')->assertSee('Modern Forestry')->assertSee('day-welcome')
+    $guest = $this->get($url)->assertOk()->assertSee('Shop by collection')->assertSee('Modern Forestry')->assertSee('day-welcome')->assertSee('data-day-autostart', false)
         ->assertSee('data-day-trees', false)->assertDontSee('Sponsored')->assertDontSee('Shop for pickup')->assertDontSee('Add for shipping')
         ->assertDontSee('data-day-follow', false)->assertDontSee('For you');
     $capture($guest, 'shop');
@@ -1240,8 +1240,13 @@ it('renders the new shop with current public goods, guest entry and private pers
     $capture($this->get($url.'/category/candles')->assertOk()->assertDontSee('day-welcome'), 'category');
     $this->withSession(['marketplace_identity' => $this->shopper->id]);
     $this->postJson($this->base.'/makers/modern-forestry-nmeiji/follow', ['following' => true])->assertOk();
-    $page = $this->get($url)->assertOk()->assertSee('1 maker you follow')->assertSee('day-following')->assertSee('For you')->assertSee('data-day-follow', false);
+    $page = $this->get($url)->assertOk()->assertSee('data-day-autostart', false)->assertSee('1 maker you follow')->assertSee('day-following')->assertSee('For you')->assertSee('data-day-follow', false);
     $capture($page, 'member');
+    foreach ([$this->seller, $this->host] as $member) {
+        $this->withSession(['marketplace_identity' => $member->id])->get($url)->assertOk()
+            ->assertSee('first=1', false)->assertDontSee('data-day-autostart', false)->assertSee('Replay welcome');
+    }
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
     $this->maker->update(['status' => 'suspended']);
-    $this->get($url)->assertOk()->assertDontSee('data-day-trees',false)->assertDontSee('Modern Forestry')->assertDontSee('1 maker you follow');
+    $this->get($url)->assertOk()->assertDontSee('data-day-trees', false)->assertDontSee('Modern Forestry')->assertDontSee('1 maker you follow');
 });

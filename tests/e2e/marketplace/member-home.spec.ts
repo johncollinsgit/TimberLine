@@ -59,6 +59,9 @@ test('first Home opens the role picker, and settings can reopen it later', async
         return route.fulfill({contentType:'text/html', body:html});
     });
     await page.goto('/qa/start');
+    const welcome = page.locator('#day-welcome');
+    await expect(welcome).toBeAttached();
+    await expect(welcome).toBeHidden();
     const trigger = page.locator('a[data-member-home][href*="first=1"]:visible').first();
     await trigger.click();
     const picker = page.locator('dialog[data-home-dialog]');
@@ -69,6 +72,10 @@ test('first Home opens the role picker, and settings can reopen it later', async
     await page.keyboard.press('Escape');
     await expect(picker).toHaveCount(0);
     await expect(trigger).toBeFocused();
+    await page.getByRole('button', { name: 'Replay welcome' }).click();
+    await expect(welcome).toBeVisible();
+    await welcome.getByRole('button', { name: 'Skip welcome' }).click();
+    await expect(welcome).toBeHidden();
     await page.goto('/qa/root');
     await expect(picker).toBeVisible();
     await picker.locator('[data-home-close]').click();

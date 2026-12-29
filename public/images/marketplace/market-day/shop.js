@@ -157,5 +157,6 @@
         motion.addEventListener('change',()=>{paused=motion.matches; sync();});
         document.addEventListener('visibilitychange',sync);
     }
-    if (!storage.get('visited') && !location.search && !location.hash && !document.querySelector('[role="alert"]')) open(welcome);
+    if (welcome.hasAttribute('data-day-autostart') && !storage.get('visited')
+        && !location.search && !location.hash && !document.querySelector('[role="alert"]')) open(welcome);
 })();
