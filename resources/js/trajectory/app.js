@@ -1223,7 +1223,7 @@ function boot() {
       event.preventDefault();transactionQuery=new FormData(event.target).get('query')??'';transactionPage=0;
       event.target.querySelector('input')?.blur();
       render();
-      if (matchMedia('(pointer: fine)').matches) $('#tr-transaction-search input')?.focus({preventScroll:true});
+      if (matchMedia('(min-width: 901px) and (pointer: fine)').matches) $('#tr-transaction-search input')?.focus({preventScroll:true});
       return;
     }
     if (!event.target.matches('[data-plan-question]')) return;
