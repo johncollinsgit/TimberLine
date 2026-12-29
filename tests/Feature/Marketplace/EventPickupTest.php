@@ -1167,3 +1167,81 @@ test('an existing pickup hold without a cancellation clock keeps remedies after 
     expect($record->fresh()->status)->toBe('alternative_requested')->and($record->fresh()->refund_key)->toBeNull();
     Http::assertNothingSent();
 });
+
+test('market day separates confirmed attendance from pickup stock and enforces maker deadlines', function () {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $offer = enrolledPickup($this);
+    $inventory = InventoryLevel::create(['listing_id' => $offer->listing_id, 'shopify_location_gid' => $this->location->shopify_location_gid, 'quantity' => 3]);
+    $this->listing->update(['stock_quantity' => 3, 'images' => ['/images/marketplace/categories/art-prints.jpg']]);
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $shop = $this->base.'/shop';
+    $this->get($shop)->assertOk()->assertSee('Shop for pickup')->assertSee('See lineup')
+        ->assertSee('#event-pickup-'.$offer->id)->assertSee('Review pickup')->assertDontSee('Add for shipping')
+        ->assertDontSee($this->seller->email)->assertDontSee('Sponsored');
+    $this->post($this->base.'/products/'.$this->listing->slug.'/preferences/saved', ['selected' => 1, 'from' => 'shop', 'market' => 'winter'])
+        ->assertRedirect($shop.'?market=winter#shop-listing-'.$this->listing->id);
+    $this->get($shop)->assertOk()->assertSee('day-saved');
+    $inventory->update(['quantity' => 0]);
+    $this->get($shop)->assertOk()->assertSee('See lineup')->assertDontSee('Shop for pickup');
+    $inventory->update(['quantity' => 1]);
+    $this->travelTo(app(EventPickupOffers::class)->offerCutoff($offer));
+    $this->get($shop)->assertOk()->assertSee('See lineup')->assertDontSee('Shop for pickup');
+    $this->market->makers()->updateExistingPivot($this->maker->id, ['status' => 'invited']);
+    $this->get($shop)->assertOk()->assertDontSee('See lineup');
+});
+
+test('market day remembers only opted in dates and skips cancelled, expired and unpublished markets', function () {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $next = $this->market->replicate()->fill(['slug' => 'spring', 'name' => 'Spring Market', 'pickup_location_id' => null, 'starts_at' => now()->addWeek(), 'ends_at' => now()->addDays(8)]);
+    $next->save();
+    $shop = $this->base.'/shop';
+    $this->post($shop.'/market', ['market' => 'spring'])->assertRedirect($shop.'?market=spring')->assertCookieMissing('mm_preferred_market');
+    $this->post($shop.'/market', ['market' => 'spring', 'remember' => 'save'])->assertCookie('mm_preferred_market', 'spring');
+    $this->withCookie('mm_preferred_market', 'spring')->get($shop)->assertOk()->assertViewHas('day', fn ($day) => $day['market']->is($next));
+    $this->get($shop.'?market=winter')->assertViewHas('day', fn ($day) => $day['market']->is($this->market));
+    $this->post($shop.'/market', ['market' => 'spring', 'remember' => 'clear'])->assertCookieExpired('mm_preferred_market');
+    cancelFixtureMarket($this);
+    $this->get($shop.'?market=winter')->assertOk()->assertDontSee('Winter market')->assertSee('Spring Market');
+    $next->update(['status' => 'draft']);
+    $this->get($shop)->assertOk()->assertDontSee('Spring Market');
+    $this->post($shop.'/market', ['market' => 'spring', 'remember' => 'save'])->assertSessionHasErrors('market');
+    $next->update(['status' => $this->market->status]);
+    $this->travel(10)->days();
+    $this->get($shop)->assertOk()->assertSee('Shop local makers')->assertDontSee('Winter market');
+});
+
+it('renders the new shop with current public goods, guest entry and private personalization', function () {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets', 'marketplace.checkout_enabled' => false]);
+    $this->market->update(['address' => 'Market Square, Greenville, SC 29601', 'name' => 'Greenville Saturday Market']);
+    $this->maker->update(['name' => 'Modern Forestry', 'slug' => 'modern-forestry-nmeiji', 'city' => 'Powdersville']);
+    foreach (range(1, 6) as $i) {
+        $row = $this->market->replicate()->fill(['name' => 'Travelers Rest Farmers Market', 'address' => 'Travelers Rest, SC', 'slug' => 'rest-'.$i, 'pickup_location_id' => null, 'starts_at' => now()->addWeeks($i), 'ends_at' => now()->addWeeks($i)->addHours(4)]);
+        $row->save();
+    }
+    $this->listing->update(['images' => ['/images/marketplace/categories/art-prints.jpg'], 'stock_quantity' => 4]);
+    $this->withSession(['marketplace_identity' => null]);
+    $url = $this->base.'/shop';
+    if (getenv('DAY_CAPTURE')) {
+        $this->withVite();
+    }
+    $capture = function ($page, $name) {
+        if ($dir = getenv('DAY_CAPTURE')) {
+            file_put_contents($dir.'/'.$name.'.html', $page->getContent());
+        }
+    };
+    $home = $this->get($this->base.'/')->assertOk()->assertSee('landPin', false)->assertSee('Travelers Rest, SC');
+    $capture($home, 'home');
+    $guest = $this->get($url)->assertOk()->assertSee('Shop by collection')->assertSee('Modern Forestry')->assertSee('day-welcome')
+        ->assertSee('data-day-trees', false)->assertDontSee('Sponsored')->assertDontSee('Shop for pickup')->assertDontSee('Add for shipping')
+        ->assertDontSee('data-day-follow', false)->assertDontSee('For you');
+    $capture($guest, 'shop');
+    $capture($this->get($url.'?market=rest-1')->assertOk(), 'other');
+    $capture($this->get($url.'?q=garland')->assertOk()->assertDontSee('day-welcome'), 'search');
+    $capture($this->get($url.'/category/candles')->assertOk()->assertDontSee('day-welcome'), 'category');
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $this->postJson($this->base.'/makers/modern-forestry-nmeiji/follow', ['following' => true])->assertOk();
+    $page = $this->get($url)->assertOk()->assertSee('1 maker you follow')->assertSee('day-following')->assertSee('For you')->assertSee('data-day-follow', false);
+    $capture($page, 'member');
+    $this->maker->update(['status' => 'suspended']);
+    $this->get($url)->assertOk()->assertDontSee('data-day-trees',false)->assertDontSee('Modern Forestry')->assertDontSee('1 maker you follow');
+});

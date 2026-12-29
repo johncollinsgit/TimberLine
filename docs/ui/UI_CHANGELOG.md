@@ -1,3 +1,7 @@
+## Markets & Makers · Shop and Home
+
+Shop opens with the next public market or the visitor’s chosen date, then live collections, a featured maker and the catalog. The welcome, guitar and market film have separate controls. The location pin on Home follows the active film and respects reduced motion. See [Shop discovery](../markets-and-makers/shop-discovery.md).
+
 ## Markets & Makers · Guest Home, signup and maker tools
 
 Guest Home keeps search and two actions in place while the five local market films change. The player pauses for search, opening signup and the menu. Reduced motion and data saving start with still photos. Shop by craft opens the catalog categories. Signed-in Home and search results keep their own navigation.
