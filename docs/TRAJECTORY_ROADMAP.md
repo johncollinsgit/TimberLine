@@ -18,6 +18,20 @@ Newly learned exact merchant rules store the source amount sign and only apply t
 
 Tested for Personal and Business in PR #771. The AnnualCashPlanner and AnnualCashProjection services build a rolling monthly worksheet from synced balances and reviewed bank history. The annual cash plan view previews income and allocation changes, identifies the first account shortfall, and publishes monthly cash targets from a saved plan. Eight focused tests passed with 99 assertions. Desktop and phone browser checks covered recalculation, filtering, and navigation from a shortfall to its account and month. Production release and live verification are pending.
 
+## Standalone signup
+
+**Tested locally.** The dedicated host runs the existing Trajectory app with its
+own session, sign-in and verified household setup. Existing customers keep
+their finance permissions. See the [standalone sign-in runbook](operations/trajectory-runbook.md#standalone-trajectory-sign-in).
+The implementation lives in `routes/trajectory-signup.php`,
+`SignupController.php`, the host and Fortify middleware, and the Trajectory
+auth views. `StandaloneSignupTest.php` checks the access boundaries, signup
+replay, existing login and both host and space restrictions on the bank
+callback. Scoped Trajectory, host and auth regressions passed 66 tests. A
+desktop Chromium customer completed signup and opened a private plan using
+the built app and a disposable database. DNS, mail delivery, physical phone
+checks and protected production acceptance remain pending.
+
 ## Task register
 
 Use Investigation, Not Started, In Progress, Implemented, Tested, Deployed and Verified. A local test result applies to the fixture and commit under test. Each row carries the requirement, acceptance, status, files, test evidence, open issue and release status. The production release section records the deployed commit, protected checks and live customer results. A deployment result applies to the shipped code. Each row records the acceptance evidence for its own workflow.

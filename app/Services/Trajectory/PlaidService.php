@@ -7,6 +7,7 @@ use App\Models\Trajectory\Connection;
 use App\Models\Trajectory\Space;
 use App\Models\Trajectory\Transaction;
 use App\Models\User;
+use App\Support\Auth\TrajectoryApp;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
@@ -31,12 +32,13 @@ class PlaidService
 
     private function redirectUri(): ?string
     {
-        $uri = config('trajectory.plaid.redirect_uri');
+        $standalone = TrajectoryApp::onHost(request());
+        $uri = config($standalone ? 'trajectory.standalone.plaid_redirect_uri' : 'trajectory.plaid.redirect_uri');
         if (! is_string($uri) || ! filter_var($uri, FILTER_VALIDATE_URL)) {
             return null;
         }
         $parts = parse_url($uri);
-        $origin = parse_url((string) config('app.url'));
+        $origin = parse_url($standalone ? request()->getSchemeAndHttpHost() : (string) config('app.url'));
         if (($parts['scheme'] ?? '') !== 'https' || strtolower($parts['host'] ?? '') !== strtolower($origin['host'] ?? '')
             || ($parts['port'] ?? null) !== ($origin['port'] ?? null) || ($parts['path'] ?? '') !== '/trajectory'
             || isset($parts['query']) || isset($parts['fragment'])
@@ -74,7 +76,7 @@ class PlaidService
     {
         abort_unless($this->linkReady($space), 503, 'Bank sign-in is being prepared for mobile. Existing feeds and statement imports remain available.');
         abort_if($connection && ($connection->space_id !== $space->id || $connection->status === 'disconnected'), 410, 'Reconnect this bank with a new sign-in.');
-        $payload = ['client_name' => 'Everbranch Trajectory', 'language' => 'en', 'country_codes' => ['US'], 'user' => ['client_user_id' => 'trajectory:user:'.($actorId ?? $space->owner_user_id).':space:'.$space->id]];
+        $payload = ['client_name' => TrajectoryApp::onHost(request()) ? 'Trajectory' : 'Everbranch Trajectory', 'language' => 'en', 'country_codes' => ['US'], 'user' => ['client_user_id' => 'trajectory:user:'.($actorId ?? $space->owner_user_id).':space:'.$space->id]];
         if ($connection) {
             $payload['access_token'] = $connection->access_token;
         } else {

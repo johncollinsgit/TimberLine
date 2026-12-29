@@ -152,6 +152,10 @@ class GoogleAuthController extends Controller
             $user = User::query()->where('email', $email)->first();
         }
 
+        if ($user && \App\Support\Auth\TrajectoryApp::customerOnly($user)) {
+            return redirect()->route('login')->withErrors(['email' => 'Use the Trajectory app to sign in to this account.']);
+        }
+
         if (request()->session()->get('everbranch.mobile.authorization_intent.field_web') === true) {
             $verified = data_get($googleUser->user, 'email_verified', data_get($googleUser->user, 'verified_email', false));
             if ($verified !== true || ! $user || ! $user->is_active || ! $user->hasVerifiedEmail()) {

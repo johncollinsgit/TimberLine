@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Auth\TrajectoryApp;
 use App\Support\Tenancy\HostTenantContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -19,6 +20,18 @@ class EnforceCanonicalRuntimeHost
 
         if ($this->isConfiguredLegacyHost($host)) {
             abort(404);
+        }
+
+        if (TrajectoryApp::onHost($request)) {
+            abort_unless(config('trajectory.enabled') && ($request->is('trajectory', 'trajectory/*') || $request->routeIs(
+                'home', 'login', 'login.store', 'logout', 'password.request', 'password.email',
+                'password.reset', 'password.update', 'two-factor.login', 'two-factor.login.store',
+                'legal.privacy', 'legal.terms', 'legal.support', 'platform.contact',
+            )), 404);
+            config(['session.cookie' => 'trajectory-session', 'session.domain' => null, 'session.same_site' => 'lax', 'session.partitioned' => false]);
+            app('session')->driver()->setName('trajectory-session');
+
+            return $next($request);
         }
 
         // Agreement proposals live on Evergrove's public domain. The main

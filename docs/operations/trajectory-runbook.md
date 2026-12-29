@@ -5,6 +5,29 @@ It has private household spaces, business spaces governed by existing owner/admi
 financial access, and explicitly linked views. Public checkout is hard-disabled;
 no price, subscription, bank link, or message is created by deployment.
 
+## Standalone Trajectory sign-in
+
+Trajectory can use its own HTTPS hostname while running in the same application.
+Set `TRAJECTORY_APP_HOST` to the exact dedicated hostname after DNS and TLS
+are ready. Keep it distinct from the platform, marketplace and tenant
+storefronts. The app uses its own host-only session. Existing customers use
+their verified account and existing finance permissions. Password reset is
+available for an account that previously used another sign-in method.
+
+`TRAJECTORY_SIGNUP_ENABLED` allows customers to verify an email and open a
+private unbilled household. Keep it off until mail delivery and the signup
+smoke test pass. Signup creates neither a business membership nor a bank
+connection. Turning signup off leaves existing Trajectory accounts available
+with `TRAJECTORY_ENABLED` still on. Each new household is created once.
+
+For the standalone bank pilot, register the dedicated HTTPS return URL
+`https://TRAJECTORY_APP_HOST/trajectory` with the provider and set
+`TRAJECTORY_APP_PLAID_REDIRECT_URI` to that URL. Keep the existing platform
+callback configured separately. The bank space allowlist still applies.
+Confirm sign-in and verification email delivery, create an isolated sample
+household, then test provider return with an authorized disposable account
+in the original browser. Check the same paths on a phone.
+
 ## Business cash forecast
 
 In the annual planner, changing future income scales remaining deposits. Turning on allocation splits those deposits across accounts and replaces historical transfers in this projection. Each suggested fixed share is the smallest percentage that covers the account through every projected month after using its opening balance. The worksheet reports the binding month, first shortfall and change from the base forecast. If the minimum shares exceed 100%, the plan cannot fund every account at the entered income and costs. Use the category shortfalls view to review spending before publishing.

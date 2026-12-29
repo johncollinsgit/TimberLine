@@ -243,6 +243,10 @@ Route::get('/', function (
     ModernForestryAlphaBootstrapService $alphaBootstrapService,
     ManagedWebsiteService $managedWebsites
 ) use ($evergrovePublicHosts, $normalizeHost) {
+    if (\App\Support\Auth\TrajectoryApp::onHost($request)) {
+        return redirect()->to(route($request->user() ? 'trajectory.start' : 'trajectory.welcome', absolute: false));
+    }
+
     if ($request->attributes->get('host_tenant_context')?->strategy !== 'managed_website_custom_domain'
         && $contextService->hasPageContext($request)) {
         return $controller->show($request, $contextService, $tenantResolver, $displayLabelResolver, $experienceService, $alphaBootstrapService);

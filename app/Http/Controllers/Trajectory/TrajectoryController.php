@@ -19,6 +19,7 @@ use App\Services\Trajectory\Money;
 use App\Services\Trajectory\PlaidService;
 use App\Services\Trajectory\RecordService;
 use App\Services\Trajectory\VisualContextService;
+use App\Support\Auth\TrajectoryApp;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -33,7 +34,12 @@ class TrajectoryController extends Controller
     {
         abort_unless(config('trajectory.enabled'), 404);
 
-        return response()->view('trajectory.index', ['spaces' => $access->spaces($request->user())])->header('Cache-Control', 'private, no-store');
+        $spaces = $access->spaces($request->user());
+        if (TrajectoryApp::onHost($request) && $spaces->isEmpty()) {
+            return redirect()->to(route('trajectory.start', absolute: false));
+        }
+
+        return response()->view('trajectory.index', ['spaces' => $spaces])->header('Cache-Control', 'private, no-store');
     }
 
     public function sessionToken(Request $request)

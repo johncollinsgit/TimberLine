@@ -10,6 +10,7 @@ use App\Http\Responses\FortifyRegisterResponse;
 use App\Http\Responses\FortifyTwoFactorLoginResponse;
 use App\Models\User;
 use App\Support\Auth\PasswordResetUrlFactory;
+use App\Support\Auth\TrajectoryApp;
 use App\Support\Tenancy\TenantHostBuilder;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
@@ -64,6 +65,10 @@ class FortifyServiceProvider extends ServiceProvider
                 return null;
             }
 
+            if (TrajectoryApp::customerOnly($user) && ! TrajectoryApp::onHost($request)) {
+                throw ValidationException::withMessages([Fortify::username() => __('Use the Trajectory app to sign in to this account.')]);
+            }
+
             if ($user->getAttribute('is_active') === false) {
                 $pending = $user->getAttribute('approved_at') === null
                     && in_array((string) ($user->getAttribute('requested_via') ?? ''), ['registration', 'google'], true);
@@ -84,13 +89,21 @@ class FortifyServiceProvider extends ServiceProvider
      */
     private function configureViews(): void
     {
-        Fortify::loginView(fn () => view('pages::auth.login'));
+        Fortify::loginView(fn () => TrajectoryApp::onHost(request())
+            ? view('trajectory.auth', ['screen' => 'login'])
+            : view('pages::auth.login'));
         Fortify::verifyEmailView(fn () => view('pages::auth.verify-email'));
-        Fortify::twoFactorChallengeView(fn () => view('pages::auth.two-factor-challenge'));
+        Fortify::twoFactorChallengeView(fn () => TrajectoryApp::onHost(request())
+            ? view('trajectory.auth', ['screen' => 'two-factor'])
+            : view('pages::auth.two-factor-challenge'));
         Fortify::confirmPasswordView(fn () => view('pages::auth.confirm-password'));
         Fortify::registerView(fn () => view('pages::auth.register'));
-        Fortify::resetPasswordView(fn () => view('pages::auth.reset-password'));
-        Fortify::requestPasswordResetLinkView(fn () => view('pages::auth.forgot-password'));
+        Fortify::resetPasswordView(fn () => TrajectoryApp::onHost(request())
+            ? view('trajectory.auth', ['screen' => 'reset-password'])
+            : view('pages::auth.reset-password'));
+        Fortify::requestPasswordResetLinkView(fn () => TrajectoryApp::onHost(request())
+            ? view('trajectory.auth', ['screen' => 'forgot-password'])
+            : view('pages::auth.forgot-password'));
     }
 
     /**
