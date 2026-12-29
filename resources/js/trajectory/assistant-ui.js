@@ -110,7 +110,7 @@ export function initTrajectoryAssistant({root, getContext, api, endpoint, notice
     const quick=(!action||!action.review_transaction&&!action.applied&&!action.open_transfer_review) && !busy ? `<div class="tr-assistant-actions tr-ask-start"><button type="button" data-assistant-review-next>Review next transaction</button>${onMatchTransfers?'<button type="button" data-assistant-match-transfers>Match transfers</button>':''}</div>` : '';
     content.innerHTML=previous + (!live.length?'<h2 class="tr-ask-prompt">What would you like to review?</h2>':'')+
       `<div role="log" aria-label="Conversation">${live.map(messageHtml).join('')}</div>`+quick+
-      (busy?'<p role="status">Working…</p>':'')+
+      (busy?`<p class="tr-assistant-progress" role="status">${live.at(-1)?.applied?'Updating your view…':'Working…'}</p>`:'')+
       (picker?'<section class="tr-ask-picker"><div><label for="tr-ask-category">Search categories and programs</label><button type="button" data-assistant-dismiss-picker aria-label="Close category search">×</button></div><input id="tr-ask-category" type="search" autocomplete="off" data-assistant-category-search><div data-assistant-search-results></div></section>':'');
     host.querySelector('[data-assistant-form]').hidden=false;
     host.querySelector('[data-assistant-form] button').disabled=busy;
@@ -155,9 +155,17 @@ export function initTrajectoryAssistant({root, getContext, api, endpoint, notice
   async function openChat() {
     enterSpace(spaceId());if(!currentSpace){if(dialog.open)dialog.close();notice('Select a personal or business workspace before asking.');return;}
     const token=generation;view='chat';picker=null;
-    if(!dialog.open)dialog.showModal();
+    const alreadyOpen=dialog.open;
     renderChat();
-    try{await loadHistory();if(isCurrent(token)&&view==='chat'&&dialog.open){renderChat();(content.querySelector('.tr-ask-start button')??input).focus();}}catch(error){if(isCurrent(token))showError(error);}
+    if(!alreadyOpen) {
+      dialog.showModal();
+      host.querySelector('[data-assistant-close]').focus({preventScroll:true});
+    }
+    // History is optional. A slow history request cannot block the composer.
+    try{
+      await loadHistory();
+      if(isCurrent(token)&&view==='chat'&&dialog.open&&!content.contains(document.activeElement))renderChat();
+    }catch(error){if(isCurrent(token)&&dialog.open&&view==='chat')showError(error);}
   }
   async function loadInbox(summary=false) {
     const requestedSpace=spaceId(); if(!requestedSpace)return;
@@ -212,6 +220,7 @@ export function initTrajectoryAssistant({root, getContext, api, endpoint, notice
     if(busy||!currentSpace||spaceId()!==currentSpace)return;
     const token=generation, submittedContext=context(), submittedView=baseKey(), id=currentSpace;
     const requestKey=JSON.stringify([id,question,submittedContext]);
+    let failed = false;
     busy=true;picker=null;input.disabled=true;action=null;messages.push({role:'user',reply:question});renderChat();
     try{
       if(!requestIds.has(requestKey))requestIds.set(requestKey,crypto.randomUUID());
@@ -221,9 +230,14 @@ export function initTrajectoryAssistant({root, getContext, api, endpoint, notice
       const response={role:'assistant',...result};messages.push(response);
       action=baseKey()===submittedView || result.applied ? response : null;
       selectedExpense=action?.review_transaction??(action?selectedExpense:null);
-      if(result.applied){selectedExpense=null;void refreshBadge();await onChanged();}
-    }catch(error){if(isCurrent(token))messages.push({role:'assistant',reply:error.message});}
-    finally{if(isCurrent(token)){busy=false;input.disabled=false;input.value='';if(view==='chat'){renderChat();if(dialog.open)input.focus();}}}
+      if(result.applied){
+        selectedExpense=null;
+        if(view==='chat')renderChat();
+        void refreshBadge();
+        await onChanged();
+      }
+    }catch(error){failed=true;if(isCurrent(token))messages.push({role:'assistant',reply:error.message});}
+    finally{if(isCurrent(token)){busy=false;input.disabled=false;input.value=failed?question:'';if(view==='chat')renderChat();}}
   }
   const pushSupported = () => 'serviceWorker'in navigator && 'PushManager'in window && 'Notification'in window;
   function pushFeedback(button, text, label = 'Enable phone notifications', disabled = false, action = 'enable') {

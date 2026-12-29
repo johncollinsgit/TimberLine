@@ -11,8 +11,15 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await page.setViewportSize({width,height:900});
   await page.goto(origin+'/trajectory');
   const tabs=page.getByRole('tablist',{name:'Home views'});
-  const viewPicker=page.getByRole('combobox',{name:'Home view',exact:true}), phone=width<=900;
-  const selectHome=async label=>phone?viewPicker.selectOption({label}):tabs.getByRole('tab',{name:label,exact:true}).click();
+  const viewPicker=page.locator('#tr-home-view-picker'), phone=width<=900;
+  const selectHome=async label=>{
+    if(!phone)return tabs.getByRole('tab',{name:label,exact:true}).click();
+    if(!await viewPicker.isVisible()) {
+      await page.getByRole('navigation',{name:'Primary phone navigation'}).getByRole('button',{name:'Home',exact:true}).click();
+      await expect(viewPicker).toBeVisible();
+    }
+    return viewPicker.selectOption({label});
+  };
   const selectedHome=async (label,id)=>phone?expect(viewPicker).toHaveValue(id):expect(tabs.getByRole('tab',{name:label,exact:true})).toHaveAttribute('aria-selected','true');
   const content=page.locator('#tr-content'), month=page.getByRole('button',{name:/Choose reporting month/});
   const ready=async()=>{await expect(content).toHaveAttribute('aria-busy','false');await expect(content.locator('[role="alert"]')).toHaveCount(0);};
@@ -57,7 +64,7 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
     await page.keyboard.press('Escape');await expect(page.locator('#tr-options-toggle')).toBeFocused();
   }
   if(phone){
-    await expect(tabs).toBeHidden();await viewPicker.focus();await selectHome('Transactions');await ready();await expect(viewPicker).toBeFocused();
+    await expect(tabs).toBeHidden();await viewPicker.focus();await selectHome('Transactions');await ready();await expect(viewPicker).toBeHidden();
   } else {
     await tabs.getByRole('tab',{name:'Summary'}).focus();await page.keyboard.press('ArrowRight');await ready();
     await expect(tabs.getByRole('tab',{name:'Transactions',exact:true})).toBeFocused();
@@ -67,6 +74,7 @@ export async function checkHomeTabs({context, origin, width, populatedHouse, sea
   await content.getByRole('searchbox').fill('No such fixture purchase');
   await content.getByRole('button',{name:'Search',exact:true}).click();
   await expect(content).toContainText('No transactions match this view.');
+  if(phone) await expect(content.getByRole('searchbox')).not.toBeFocused();
   await selectHome('Upcoming Bills');await ready();
   await expect(content).toContainText('Calendar-month obligations');
   await selectHome('Pie Graphs');await ready();

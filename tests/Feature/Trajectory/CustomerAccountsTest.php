@@ -51,3 +51,18 @@ test('ordinary dashboard traffic does not exhaust the separate bank connection l
     }
     $this->postJson('/trajectory/spaces/'.$this->space->id.'/banks/simplefin', [])->assertTooManyRequests();
 });
+
+test('the accounts projection returns balances and bank controls without building a full dashboard', function (): void {
+    $id = $this->postJson($this->accountsUrl, ['name' => 'Test savings', 'kind' => 'cash', 'balance_cents' => 1200, 'observed_on' => now()->toDateString()])
+        ->assertCreated()->json('id');
+    $url = '/trajectory/spaces/'.$this->space->id.'/dashboard?projection=accounts';
+    $response = $this->getJson($url.'&account_id='.$id)
+        ->assertOk()
+        ->assertJsonPath('projection', 'accounts_context')
+        ->assertJsonPath('scope_filter.account_id', $id)
+        ->assertJsonPath('accounts.0.balance_cents', 1200)
+        ->assertJsonStructure(['scope_filter', 'settings', 'providers', 'connections', 'definitions', 'cash_source_version']);
+    expect($response->json())->not->toHaveKeys(['transactions', 'forecast', 'money_flow', 'net_worth_history']);
+    $this->getJson($url.'&account_id=999999')->assertNotFound();
+    $this->actingAs(User::factory()->create(['is_active' => true]))->getJson($url)->assertForbidden();
+});

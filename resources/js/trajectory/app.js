@@ -50,7 +50,7 @@ import './visual-finance.css';
 import './report-header.css';
 import {initTrajectoryAssistant} from './assistant-ui.js';
 import {canRefreshFinance, createForegroundRefresh, sameFinancialSnapshot} from './foreground-refresh.js';
-import {isVisualFinanceView,isMetadataContext,isPlanContext,validatePlanContext,visualContextPath,validateVisualContext,visualBootstrapMetadata,visualBootstrapRequest,createRangeSnapshotCache} from './bootstrap.js';
+import {isVisualFinanceView,isMetadataContext,isPlanContext,isAccountsContext,validateAccountsContext,validatePlanContext,visualContextPath,validateVisualContext,visualBootstrapMetadata,visualBootstrapRequest,createRangeSnapshotCache} from './bootstrap.js';
 import {createDonutExplanation} from './donut-explanation.js';
 
 const root = document.querySelector('#trajectory');
@@ -100,6 +100,7 @@ function boot() {
   if (oauthReturn) tab = 'accounts';
   if (!oauthReturn && isHomeView(incoming.get('tab'))) tab = incoming.get('tab');
   const isTransactionList = () => ['transactions','home-transactions'].includes(tab);
+  const isVisualLedger = () => tab === 'analysis' || tab === 'category-transactions';
   const currentReports = () => scope === 'both' ? Object.values(data?.by_space ?? {}) : data ? [data] : [];
   const syncHome = initHomeNavigation(root, {
     onView: view => {if (view !== tab) navigate(view);},
@@ -125,6 +126,7 @@ function boot() {
     const options=data?.account_options??visualMetadata?.account_options;
     $('#tr-first-account').hidden=tab!=='overview'||scope==='both'||!Array.isArray(options)||options.length>0;
     root.classList.toggle('tr-house-view',tab==='house');
+    root.classList.toggle('tr-transaction-view',isTransactionList() || tab === 'category-transactions');
     syncHome(tab, selected, calendarMonth ? 'month' : reportingRange, data?.range ?? visualMetadata?.range);
   }
   if(!oauthReturn && incoming.get('tab')==='house' && scope==='personal') tab='house';
@@ -133,7 +135,7 @@ function boot() {
   function syncSectionTabs() {
     const homeSection = isHomeView(tab) ? 'overview' : tab;
     for (const button of sectionTabs()) {
-      const section = tab === 'home-transactions' ? tab : homeSection;
+      const section = tab === 'category-transactions' ? 'home-transactions' : tab === 'home-transactions' ? tab : homeSection;
       if (button.dataset.tab === 'house') button.hidden=scope!=='personal';
       if (button.dataset.tab === 'debt') button.hidden = !householdDebtAvailable();
       if (button.dataset.tab === section) button.setAttribute('aria-current','page');
@@ -225,12 +227,13 @@ function boot() {
     } finally {if (version === loadVersion) {pendingDashboard = null;$('#tr-content').setAttribute('aria-busy','false');$('#tr-content').classList.remove('tr-loading');}}
   }
   const load = async ({reuse = false,periodChange = false,full = false} = {}) => {
-    if (isFutureMonth() && tab!=='house') return loadFuture({reuse});
+    if (isFutureMonth() && !['house','accounts'].includes(tab)) return loadFuture({reuse});
     if (data?.projection === 'future_home') {data = null;loadedDashboardContext = null;clearReportContent();}
     const primary=scope!=='both'&&isVisualFinanceView(tab)&&!scenarioId&&!seasonal&&!oauthReturn&&!full;
     const houseOnly=tab==='house' && scope==='personal' && !full;
     const planOnly=scope!=='both'&&isPlanView(tab)&&!full;
     const ledgerOnly=tab==='home-transactions'&&!full;
+    const accountsOnly=tab==='accounts'&&scope!=='both'&&!full;
     assistantFocusedTransaction=null;
     if(!reuse){if(periodChange)rememberRangeProjection();else rangeSnapshots.clear();}
     if (!active) {
@@ -252,14 +255,15 @@ function boot() {
       render();return true;
     }
     const requestedVersion = ++loadVersion;
-    const reuseDashboard=reuse&&!!data&&loadedDashboardContext===reportContext()&&(houseOnly ? data.projection==='house_context' : planOnly ? isPlanContext(data) : ledgerOnly ? !isMetadataContext(data)||data.projection==='transaction_context' : primary && data.projection==='visual_context' || !isMetadataContext(data));
+    const reuseDashboard=reuse&&!!data&&loadedDashboardContext===reportContext()&&(houseOnly ? data.projection==='house_context' : planOnly ? isPlanContext(data) : ledgerOnly ? !isMetadataContext(data)||data.projection==='transaction_context' : accountsOnly ? isAccountsContext(data)||!isMetadataContext(data) : primary && data.projection==='visual_context' || !isMetadataContext(data));
     if(!reuseDashboard)loadedDashboardContext=null;
     if(!reuseDashboard&&displayedReportContext!==null&&displayedReportContext!==reportContext()){
       filter={};flowDialog=null;navigation.length=0;$('#tr-back').hidden=true;$('#tr-dialog').close();clearReportContent();data=null;
     }
     evidenceRows=null;
     if(!data){$('#tr-add').disabled=true;$('#tr-compare').disabled=true;}
-    $('#tr-content').classList.add('tr-loading');$('#tr-content').setAttribute('aria-busy','true');
+    $('#tr-content').classList.toggle('tr-loading', !$('#tr-content').children.length);
+    $('#tr-content').setAttribute('aria-busy','true');
     let initialVisual=null,initialCatalog=null,controller=null;
     const priorSelection=visualFinance.capture(),priorReport=visualFinance.getReport();
     const basicProjection=!!data&&!priorSelection.period&&(priorSelection.program??null)===null&&priorSelection.grain==='month'
@@ -335,6 +339,16 @@ function boot() {
             transactions:[...withSource(personal.transactions,personal.space),...withSource(business.transactions,business.space)],
             by_space:Object.fromEntries(reports.map(report=>[report.space.id,report])),
           }:personal;
+        } else if(accountsOnly){
+          const params=new URLSearchParams({projection:'accounts'});
+          if(accountFilter!==null)params.set('account_id',String(accountFilter));
+          const space=spaces.find(row=>row.id===active);
+          result=await api(endpoint('/dashboard?'+params),'GET',null,controller.signal);
+          // Older servers return the full workspace dashboard for this read.
+          if(isAccountsContext(result)) validateAccountsContext(result,space,accountFilter);
+          else if(result.space?.id!==space?.id||result.space?.kind!==space?.kind||(result.scope_filter?.account_id??null)!==accountFilter||!result.summary||!result.connections) {
+            throw Error('Accounts did not match the selected workspace. Refresh to try again.');
+          }
         } else if(scope==='both'&&personalSpace&&businessSpace){
           const [personal,business]=await Promise.all([api(dashboardPath(personalSpace.id),'GET',null,controller.signal),api(dashboardPath(businessSpace.id),'GET',null,controller.signal)]);
           const [combined,...budgets] = await Promise.all([
@@ -384,6 +398,9 @@ function boot() {
   const plot = (id,label,size='') => `<div class="tr-chart ${size}"><canvas id="${id}" role="img" aria-label="${esc(label)}"></canvas></div><button class="tr-chart-data" data-action="chart-data" data-chart="${id}">View chart data</button>`;
   const btn = (label,action,attrs='') => `<button data-action="${action}" ${attrs}>${esc(label)}</button>`;
   let Chart, chartModule;
+  const loadChartLibrary=()=>chartModule??=import('chart.js/auto')
+    .then(module=>{Chart=module.default;})
+    .catch(error=>{chartModule=null;throw error;});
   const chart = (id,type,labels,datasets,click,extra={}) => {
     const canvas=document.getElementById(id);if(!canvas)return;
     chartTables[id]={labels,datasets,click,formatMoney:extra.formatMoney||money,title:canvas.getAttribute('aria-label')};
@@ -397,8 +414,7 @@ function boot() {
       charts.push(instance);
     };
     if(Chart){draw();return;}
-    chartModule??=import('chart.js/auto').then(module=>{Chart=module.default;});
-    void chartModule.then(draw).catch(()=>{chartModule=null;if(canvas.isConnected)notice('Charts could not load. The data table is still available.');});
+    void loadChartLibrary().then(draw).catch(()=>{if(canvas.isConnected)notice('Charts could not load. The data table is still available.');});
   };
   const line = (label,values,color,fill=false) => ({label,data:values,borderColor:color,backgroundColor:color+'0a',fill,tension:0,borderWidth:2.5,pointRadius:0,pointHoverRadius:4,pointHoverBackgroundColor:'#fff',pointHoverBorderWidth:2,pointHitRadius:16,spanGaps:false});
   const navigation=[];
@@ -493,7 +509,7 @@ function boot() {
   const transactionPageSize=35;
   const reviewDefinitions=()=>{if(!data)return visualFinance.getReport()?.category_definitions??[];const source=data.records??[];return source.filter(record=>record.kind==='category_definition').map(record=>({id:record.id,record_id:record.id,key:record.data.key,label:record.name,parent_key:source.find(parent=>parent.id===record.data.parent_record_id)?.data.key}));};
   let categoryRefresh = 0;
-  const mountedAnalysisLedger = () => tab === 'analysis' && !!root.querySelector('#tr-content .vf-ledger');
+  const mountedAnalysisLedger = () => isVisualLedger() && !!root.querySelector('#tr-content .vf-ledger');
 
   function renderReviewControls() {
     if (isTransactionList() || mountedAnalysisLedger()) transactionReview.patchMounted($('#tr-content'));
@@ -529,7 +545,7 @@ function boot() {
   }
 
   const refreshReview = () => mountedAnalysisLedger() ? refreshSavedCategory() : load();
-  const transactionReview=createTransactionReview({canRefine:row=>reviewDefinitions().some(definition=>definition.parent_key===row.category),getContext:()=>({space_id:active,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,program_id:tab==='analysis'?visualFinance.capture().program:null,view:tab}),api,endpoint,esc,precise,onRender:renderReviewControls,onChanged:refreshReview,notice,
+  const transactionReview=createTransactionReview({canRefine:row=>reviewDefinitions().some(definition=>definition.parent_key===row.category),getContext:()=>({space_id:active,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,program_id:isVisualLedger()?visualFinance.capture().program:null,view:tab}),api,endpoint,esc,precise,onRender:renderReviewControls,onChanged:refreshReview,notice,
     onChangeCategory:categoryChoiceForm,onSaved:(row,category,isCurrent)=>saveTransactionCategory({row,category,targetSpace:active,categoryDefinitions:reviewDefinitions(),api,endpoint,isCurrent})});
   const liveCards=createLiveCardCheck({root,api,endpoint,esc,precise,context:()=>({spaces:currentReports().map(r=>({id:r.space.id,name:r.space.name})),account:accountFilter,from:data?.range?.start,through:data?.range?.end>calendarToday?calendarToday:data?.range?.end,view:tab})});
   const ledgerActions=createLedgerActions({root,api,endpoint,dialog,field,esc,title,getReports:currentReports,getSpace:()=>active,getAccount:()=>accountFilter,getView:()=>JSON.stringify([reportContext(),tab,filter,transactionPage,transactionQuery]),refresh:load,notice});
@@ -557,7 +573,7 @@ function boot() {
     } catch(error){notice(error.message);}
   }
   const budgetDetail=createBudgetDetail({root,api,endpoint,photoFor:budgetPhoto,getContext:()=>({space_id:active,scope,account_id:accountFilter,month:visualFinance.capture().budgetMonth,program_id:visualFinance.capture().program}),esc,precise,onChanged:load,notice,onEntries:(row,envelopes)=>visualFinance.openBudgetEntries(row,envelopes)});
-  const visualFinance=createVisualFinance({root,getContext:()=>({space_id:active,scope,view:tab,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,today:data?.today??data?.decision_support?.as_of??visualMetadata?.today,revision:dashboardRevision}),getSpaces:()=>spaces,api,endpoint,esc,precise,chart,transactionReview,billPromotionButton,renderBudgetComparisons,homeBills:()=>billsHome.render(),onOpenBudget:(row,envelopes)=>budgetDetail.open(row,envelopes),
+  const visualFinance=createVisualFinance({root,getContext:()=>({space_id:active,scope,view:tab,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,today:data?.today??data?.decision_support?.as_of??visualMetadata?.today,revision:dashboardRevision}),getSpaces:()=>spaces,api,endpoint,esc,precise,chart,transactionReview,billPromotionButton,renderBudgetComparisons,homeBills:()=>billsHome.render({calendarFirst:false}),onOpenBudget:(row,envelopes)=>budgetDetail.open(row,envelopes),
     onBeforeChange:remember,onChange:()=>render(),onChanged:load,onCategorySaved:refreshSavedCategory,onNavigate:(view,rememberStep=true)=>{if(rememberStep)navigate(view);else{tab=view;filter={};evidenceRows=null;render();window.scrollTo(0,0);}},
     onReviewTransaction:row=>{if(!data){notice('Editing details are still loading. Try again in a moment.');return;}if(row.editable)transactionForm(row);else void showTransactions({ids:[row.id],economic_costs:true});},
     onEditBudget:()=>navigate('budget-targets'),onAddDefinition:()=>void definitionForm().catch(error=>notice(error.message)),onAsk:()=>assistant.openChat(),onClearAccount:()=>{accountFilter=null;filter={};evidenceRows=null;navigation.length=0;$('#tr-back').hidden=true;void load();},notice});
@@ -573,12 +589,10 @@ function boot() {
     const base={space_id:active,scope,...visualFinance.getAssistantContext()};
     if(assistantFocusedTransaction){const tx=assistantFocusedTransaction;return {...base,from:tx.date,through:tx.date,level:'transaction',category:tx.category,subcategory:null,transaction_ids:[tx.source_transaction_id??tx.id],transaction_versions:{[tx.source_transaction_id??tx.id]:tx.version},selection_truncated:false,focused_transaction:true};}
     if(isTransactionList()){
-      let rows=evidenceRows??data?.transactions??[];
-      if(filter.ids)rows=rows.filter(r=>filter.ids.includes(r.id));
-      if(filter.category)rows=rows.filter(r=>r.category===filter.category);
-      if(filter.review)rows=rows.filter(r=>!r.reviewed);
+      const rows=filteredTransactions();
       return {...base,budget_account_id:null,from:data?.range.start,through:data?.range.end,level:'transactions',category:filter.category??null,subcategory:null,transaction_ids:[...new Set(rows.map(r=>r.id))].slice(0,100),transaction_versions:Object.fromEntries(rows.slice(0,100).map(r=>[r.id,r.version])),selection_truncated:rows.length>100,focused_transaction:false};
     }
+    if (tab==='category-transactions') return base;
     if(!['overview','analysis','budget'].includes(tab))return {...base,from:data?.range.start,through:data?.range.end,level:tab,category:null,subcategory:null,transaction_ids:[],transaction_versions:{},selection_truncated:false,focused_transaction:false};
     return base;
   }
@@ -588,11 +602,12 @@ function boot() {
     budgetDetail?.contextChanged?.();
     updateHomeHeader();
     if (data?.projection === 'future_home') {renderFuture();return;}
-    if(!data||isMetadataContext(data)&&!(data.projection==='transaction_context'?tab==='home-transactions':isVisualFinanceView(tab))&&!(isPlanContext(data)&&isPlanView(tab))&&!(tab==='house'&&data.projection==='house_context')){renderBootstrap();return;}
+    if(!data||isMetadataContext(data)&&!(data.projection==='transaction_context'?tab==='home-transactions':isVisualFinanceView(tab))&&!(isPlanContext(data)&&isPlanView(tab))&&!(tab==='house'&&data.projection==='house_context')&&!(tab==='accounts'&&isAccountsContext(data))){renderBootstrap();return;}
     if(moneyFlowMode==='inflows'&&!data.money_flow?.family_inflows)moneyFlowMode='spending';
     charts.forEach(c=>c.destroy());charts=[];chartTables={};
     syncSectionTabs();
     $('#tr-context').textContent=tab==='home-transactions'?'':isPlanContext(data)&&isPlanView(tab)?`${date(data.range.start)} – ${date(data.range.end)} · ${tab==='debt'?'Debt payoff':'Income & cost plan'}`:isMetadataContext(data)?(visualMetadata?`${date(visualMetadata.range.start)} – ${date(visualMetadata.range.end)} · Recorded activity`:'Editing catalogs loaded; financial projection is unavailable'):tab==='profit'?`${date(data.range.start)} – ${date(data.range.end)} · ${data.business?.profit_loss?.source||'Choose a business and all its accounts'}${data.business?.profit_loss?.basis?' · '+data.business.profit_loss.basis:''}`:`${date(data.range.start)} – ${date(data.range.end)} · ${data.coverage.history_days} days of baseline history${data.scope_filter?.account_id?' · Account: '+data.scope_filter.label:''}${data.coverage.provisional?' · Provisional forecast':''}`;
+    if (isAccountsContext(data)) $('#tr-context').textContent='Latest account balances';
     $('#tr-add').disabled=scope==='both';$('#tr-compare').disabled=scope==='both'||isMetadataContext(data);$('#tr-compare').hidden=tab==='profit';
     const accountSelect=$('#tr-account-filter');
     if(accountSelect){accountSelect.innerHTML=accountOptions(currentReports(),accountFilter,esc);accountSelect.disabled=false;}
@@ -602,6 +617,7 @@ function boot() {
     Object.assign(views, {
       house:()=>data.house?renderHouse(data.house,esc,precise):empty('Loading household property details…'),
       'home-transactions':transactions,'home-review':()=>homeReview.render(),
+      'category-transactions':()=>visualFinance.render('category-transactions'),
       'home-pies':()=>scope==='both'?combinedPies():visualFinance.render('home-pies'),
       'home-bills':()=>scope==='both'?sourceSections(currentReports(),esc,report=>billsForSpace(report.space.id).render()):billsHome.render(),
     });
@@ -609,7 +625,7 @@ function boot() {
     if(isHomeView(tab)) $('#tr-context').textContent=date(data.range.start)+' – '+date(data.range.end)+' · Recorded activity';
     if(tab==='house' && data.house) $('#tr-context').textContent='Latest observations · As of '+data.house.as_of;
     labels.house='House';
-    $('#tr-page-title').textContent=tab==='home-transactions'?'Transactions':isHomeView(tab)?'Home':tab==='welcome'?'Get started':labels[tab];
+    $('#tr-page-title').textContent=tab==='home-transactions'||tab==='category-transactions'?'Transactions':isHomeView(tab)?'Home':tab==='welcome'?'Get started':labels[tab];
     const visualFailure=scope!=='both'&&isVisualFinanceView(tab)&&bootstrapError;
     const viewContent=visualFailure&&!visualFinance.getReport()?`<section class="vf-error" role="alert"><h2>This financial view could not update</h2><p>${esc(bootstrapError)}</p>${btn('Try again','bootstrap-retry')}</section>`:(views[tab]||combinedOnly)();
     $('#tr-content').innerHTML=(visualFailure&&visualFinance.getReport()?`<p class="tr-data-note" role="status">The figures could not update: ${esc(bootstrapError)}. Showing the previously loaded, dated projection. ${btn('Try again','bootstrap-retry')}</p>`:'')+viewContent;
@@ -626,7 +642,7 @@ function boot() {
     if(tab==='assets') drawAssets();
     if(tab==='business') drawBusiness();
     if(tab==='medical') drawMedical();
-    if(tab==='accounts') drawAccounts();
+    if(tab==='accounts'&&data.summary) drawAccounts();
     if(tab==='history') drawHistory();
     if(tab==='budget-targets') drawBudget();
     if(tab==='money-flow'&&scope!=='both'){
@@ -635,7 +651,7 @@ function boot() {
       chart('tr-flow-trend','line',['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],series.map((year,index)=>({...line(`${year.year} · recorded ${receipts?'receipts':'outflows'}`,year.values,colors[index]),pointRadius:4,pointHoverRadius:6,pointHitRadius:24,pointBackgroundColor:colors[index],pointBorderColor:'#fff',pointBorderWidth:1})),(month,year)=>{const ids=series[year]?.months[month]?.views?.[basis]?.[receipts?'inflow_ids':'outflow_ids'];if(ids?.length)showTransactions({ids,...(basis==='cash'?{cash_movement:true}:{economic_costs:true})});},{beginAtZero:true});
     }
     displayedReportContext=reportContext();historyNavigation.sync();
-    transactionReview.synchronize(isTransactionList()&&scope!=='both'?legacyReviewRows:tab==='analysis'?visualFinance.getVisibleLedgerRows():[]);
+    transactionReview.synchronize(isTransactionList()&&scope!=='both'?legacyReviewRows:isVisualLedger()?visualFinance.getVisibleLedgerRows():[]);
   }
   function renderFuture() {
     charts.forEach(chart=>chart.destroy());charts=[];chartTables={};
@@ -662,7 +678,7 @@ function boot() {
     charts.forEach(c=>c.destroy());charts=[];chartTables={};
     syncSectionTabs();
     const names={house:'House',overview:'Home',analysis:'Analysis',budget:'Your budget',accounts:'Accounts',planning:'Plan Trajectory',debt:'Debt',transactions:'Review transactions','money-flow':'Money flow',assets:'Wealth & debt',profit:'Profit & loss'};
-    $('#tr-page-title').textContent=tab==='home-transactions'?'Transactions':isHomeView(tab)?'Home':names[tab]??'Financial details';$('#tr-add').disabled=true;$('#tr-compare').disabled=true;
+    $('#tr-page-title').textContent=tab==='home-transactions'||tab==='category-transactions'?'Transactions':isHomeView(tab)?'Home':names[tab]??'Financial details';$('#tr-add').disabled=true;$('#tr-compare').disabled=true;
     $('#tr-context').textContent=visualMetadata?`${date(visualMetadata.range.start)} – ${date(visualMetadata.range.end)} · Recorded activity`:'Loading account details…';
     if(visualMetadata){const select=$('#tr-account-filter');select.innerHTML='<option value="">All accounts</option>'+visualMetadata.account_options.map(account=>`<option value="${account.id}"${account.id===accountFilter?' selected':''}>${esc(account.name)}</option>`).join('')+'<option value="add-account">＋ Add Account</option>';}
     const error=visual?(bootstrapError||dashboardError):dashboardError;
@@ -671,7 +687,7 @@ function boot() {
     if(ready){
       root.querySelectorAll('[data-vf-category],[data-action="vf-review-row"],[data-action="vf-attribution"],[data-action="vf-definitions"],[data-action="vf-legacy-budget"]').forEach(control=>{control.disabled=true;control.title='Editing details are still loading';});
       visualFinance.draw();
-      transactionReview.synchronize(tab==='analysis'?visualFinance.getVisibleLedgerRows():[]);
+      transactionReview.synchronize(isVisualLedger()?visualFinance.getVisibleLedgerRows():[]);
     }
     $('#tr-content').classList.toggle('tr-loading',!ready&&!error);$('#tr-content').setAttribute('aria-busy',String(!ready&&!error));
     displayedReportContext=reportContext();historyNavigation.sync();
@@ -789,21 +805,25 @@ function boot() {
     if(!suggestions.length)return '';
     return `<div class="tr-review-suggestions"><div class="tr-labels"><div><h3>Suggested bulk reviews</h3><p class="tr-subtle">Built from your past choices and clear merchant-title context. Nothing changes until you apply a suggestion.</p></div><span class="tr-pill">${suggestions.reduce((total,s)=>total+s.count,0)} ready</span></div>${suggestions.map((s,i)=>`<div class="tr-row tr-suggestion"><div><strong>${esc(s.merchant)} → ${esc(title(s.category))}</strong><div class="tr-subtle">${s.count} purchases · ${precise(s.amount_cents)} total · ${esc(s.evidence)}</div></div>${btn(`Review ${s.count} together`,'bulk-suggestion',`data-index="${i}"`)}</div>`).join('')}</div>`;
   }
-  function transactions() {
+  function filteredTransactions() {
     const definitions=reviewDefinitions();
-    let rows=(evidenceRows??data.transactions).map(row=>normalizedReviewRow(row,definitions));
+    let rows=(evidenceRows??data?.transactions??[]).map(row=>normalizedReviewRow(row,definitions));
     if(filter.category)rows=rows.filter(t=>t.category===filter.category);
     if(filter.date)rows=rows.filter(t=>t.date===filter.date);
     if(filter.review){rows=rows.filter(t=>!t.reviewed||['unmatched','changed'].includes(t.transfer_review));if(!filter.ids&&!filter.date)rows=rows.filter(t=>t.date>=data.range.start&&t.date<=data.range.end);}
     if(filter.ids)rows=rows.filter(t=>filter.ids.includes(t.id));
-    const homeList=tab==='home-transactions';
-    const listContext=JSON.stringify([reportContext(),tab]);
-    if(transactionListContext!==listContext){transactionListContext=listContext;transactionPage=0;transactionQuery='';}
-    if(homeList && transactionQuery){
+    if(tab==='home-transactions'&&transactionQuery){
       const term=transactionQuery.trim().toLocaleLowerCase();
       rows=rows.filter(row=>[row.date,row.merchant,row.category,row.source_identity?.account_name,row.space_label].some(value=>String(value??'').toLocaleLowerCase().includes(term)));
     }
     rows.sort((left,right)=>compareTransactions(left,right,transactionSort));
+    return rows;
+  }
+  function transactions() {
+    const homeList=tab==='home-transactions';
+    const listContext=JSON.stringify([reportContext(),tab]);
+    if(transactionListContext!==listContext){transactionListContext=listContext;transactionPage=0;transactionQuery='';}
+    let rows=filteredTransactions();
     const count=rows.length, pages=Math.ceil(count/transactionPageSize);
     if(homeList){
       transactionPage=Math.min(Math.max(0,pages-1),transactionPage);
@@ -812,14 +832,14 @@ function boot() {
     legacyReviewRows=rows;
     const review=scope==='both'?{render:()=>'',renderUndo:()=>''}:transactionReview;
     ledgerActions.setRows(rows.map(row=>({row,space:row.space_id||active})),JSON.stringify([listContext,transactionQuery,transactionPage]));
-    const body=ledgerActions.bar()+renderLegacyTransactionLedger({ledgerActions,rows,scope,active,filter,quickActions:homeList,transactionReview:review,esc,title,date,evidenceMoney,btn,empty,billPromotionButton});
+    const body=ledgerActions.bar({toggleSelection:true})+renderLegacyTransactionLedger({ledgerActions,rows,scope,active,filter,quickActions:homeList,transactionReview:review,esc,title,date,evidenceMoney,btn,empty,billPromotionButton});
     const receiptVisible=row=>row.data.purchased_on>=data.range.start&&row.data.purchased_on<=data.range.end&&
       (accountFilter===null||data.transactions.some(transaction=>transaction.id===row.data.transaction_id));
     const receipts=scope==='both'?[]:data.records.filter(r=>r.kind==='receipt' && receiptVisible(r));
-    const search=homeList?`<form class="tr-transaction-search" role="search" id="tr-transaction-search"><label>Merchant, account or category<input type="search" name="query" enterkeyhint="search" value="${esc(transactionQuery)}" placeholder="Keywords"></label><button type="submit" aria-label="Search"><svg class="tr-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search</span></button></form>`:'';
+    const search=homeList?`<form class="tr-transaction-search" role="search" id="tr-transaction-search"><label><span class="sr-only">Merchant, account or category</span><input type="search" name="query" enterkeyhint="search" value="${esc(transactionQuery)}" placeholder="Keywords"></label><button type="submit" aria-label="Search"><svg class="tr-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search</span></button></form>`:'';
     const paging=homeList&&pages>1?`<div class="tr-transaction-pagination" role="group" aria-label="Transaction pages">${btn('Previous','home-list-prev',transactionPage===0?'disabled':'')}<span>${transactionPage*transactionPageSize+1}–${Math.min(count,(transactionPage+1)*transactionPageSize)} of ${count}</span>${btn('Next','home-list-next',transactionPage+1>=pages?'disabled':'')}</div>`:'';
-    const tools=`<div class="tr-transaction-tools">${search}<div class="tr-transaction-filters" role="group" aria-label="Transaction filter">${btn('All transactions','clear',`aria-pressed="${!filter.review}"`)}${btn('Needs review','review',`aria-pressed="${!!filter.review}"`)}</div>${scope!=='both'?`<div role="group" aria-label="Statement tools">${btn('Match transfers','reconciliation')}${btn('Import statement','import')}</div>`:''}</div>`;
-    return panel(tab==='home-transactions'?'Transactions':'Review transactions',tools+(tab==='home-transactions'?'':reviewSuggestions())+body+paging,transactionSortControl(transactionSort))+liveCards.html()+(scope!=='both'?panel('Receipt research',receipts.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><p class="tr-subtle">${esc(r.data.summary)}</p><div class="tr-source">${esc(r.data.source)} · ${esc(r.data.purchased_on)} · ${r.data.transaction_id?'Matched statement #'+r.data.transaction_id:'Not matched to a posted purchase'}</div></div><div>${money(r.data.amount_cents)} ${btn('Review receipt','edit',`data-id="${r.id}"`)}</div></div>`).join('')||empty('Receipts explain existing purchases; they never create a second expense.'),btn('Add receipt evidence','add','data-kind="receipt"')):'');
+    const tools=`<div class="tr-transaction-tools">${search}<div class="tr-transaction-filters" role="group" aria-label="Transaction filter">${btn('All','clear',`aria-label="All transactions" aria-pressed="${!filter.review}"`)}${btn('Needs review','review',`aria-pressed="${!!filter.review}"`)}</div>${transactionSortControl(transactionSort)}${scope!=='both'?'<details class="tr-account-menu tr-transaction-more"><summary>More</summary><div class="tr-account-menu-list">'+btn('Match transfers','reconciliation')+btn('Import statement','import')+'</div></details>':''}</div>`;
+    return `<section class="tr-panel tr-transaction-panel" aria-label="${homeList?'Transactions':'Review transactions'}">${tools}${homeList?'':reviewSuggestions()}${body}${paging}</section>`+liveCards.html()+(scope!=='both'?panel('Receipt research',receipts.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><p class="tr-subtle">${esc(r.data.summary)}</p><div class="tr-source">${esc(r.data.source)} · ${esc(r.data.purchased_on)} · ${r.data.transaction_id?'Matched statement #'+r.data.transaction_id:'Not matched to a posted purchase'}</div></div><div>${money(r.data.amount_cents)} ${btn('Review receipt','edit',`data-id="${r.id}"`)}</div></div>`).join('')||empty('Receipts explain existing purchases; they never create a second expense.'),btn('Add receipt evidence','add','data-kind="receipt"')):'');
   }
   function bills() {
     const scheduleRecords=data.records.filter(r=>r.kind==='recurring');
@@ -919,7 +939,7 @@ function boot() {
     const accountRows=groups.map(([kind,label,color])=>{const rows=data.accounts.filter(a=>a.kind===kind);return rows.length?`<h3>${label} <span class="tr-subtle">${rows.some(a=>!a.current_balance_excluded&&a.balance_cents==null)?'Balance incomplete':precise(rows.reduce((v,a)=>v+(a.current_balance_excluded?0:a.balance_cents),0))}</span></h3>${rows.map(a=>`<div class="tr-row"><div class="tr-account-name"><span class="tr-account-icon" style="color:${color}">${kind==='cash'?'$':kind==='credit'?'▤':'◈'}</span><div><strong>${esc(a.name)}</strong><div class="tr-source">${a.current_balance_excluded?'Historical snapshot · Excluded from current totals · ':a.connection_id?'Connected feed · ':'Manual / imported · '}${esc(data.space.kind==='household'?'Personal':data.space.name+' · Business')}${a.connection_id?' · '+esc(data.connections.find(c=>c.id===a.connection_id)?.institution_name||'Bank feed'):''} · ${esc(a.currency||'USD')}${a.available_balance_cents!==null&&a.available_balance_cents!==undefined?' · '+(a.kind==='cash'?'Available cash ':'Available at bank ')+precise(a.available_balance_cents):''} · ${a.observed_at?'Balance recorded '+date(a.observed_at):'Balance date unavailable'} · History ${a.history_start?a.history_start.slice(0,10):'not imported'}</div></div></div><div><strong>${precise(a.balance_cents)}</strong> ${btn('Activity','account-activity',`data-id="${a.id}"`)} ${btn('Rename','account-rename',`data-id="${a.id}"`)} ${!a.connection_id?btn('Update balance','account-balance',`data-id="${a.id}"`):''} ${data.space.kind==='household'&&a.kind==='cash'&&['manual','historical_import'].includes(a.source_type)?btn(a.current_balance_excluded?'Change balance source':'Choose current source','account-source',`data-id="${a.id}"`):''} ${a.current_balance_excluded?'<span class="tr-pill">History retained</span>':btn('Assign owner','plan-assign',`data-id="${a.id}"`)}</div></div>`).join('')}`:'';}).join('')||empty('Add your first account to start tracking your finances.')+btn('Guided setup','welcome-open');
     const settings=`<div class="tr-grid equal">${panel('Your spending rules',`<p class="tr-subtle">You decide what counts as Bullshit Spending. Face Punched stays a separate one-time classification.</p><div class="tr-actions tr-block">${btn('Edit category defaults','profile')}</div>${data.records.filter(r=>r.kind==='rule').map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><div class="tr-subtle">${esc(title(r.data.classification.category))} · Exact merchant rule</div></div>${btn('Remove','archive',`data-id="${r.id}"`)}</div>`).join('')}`)}${panel('Sharing and reminders',`<p class="tr-subtle">Personal and business permissions stay separate. Partner invitations share household finances only.</p><div class="tr-actions tr-block">${btn('Invite partner','invite')}${btn('Link business','link-spaces')}${btn('Company → household','combined')}${btn('Set up texting','sms',data.providers.sms?'':'disabled')}${btn('Email reminders','review-email')}</div><p class="tr-subtle">Review emails: ${esc(title(data.review_email?.frequency||'off'))} · ${esc(data.review_email?.email||'')}. ${data.review_email?.frequency!=='off'?'At 9 AM '+esc(data.review_email?.timezone||data.space.timezone)+(data.review_email?.frequency==='weekly'?' on Mondays':'')+', when transactions need review.':''}</p>${data.review_email?.delivery_ready===false?'<p class="tr-subtle">Email delivery needs provider setup.</p>':''}${!data.providers.sms?'<p class="tr-subtle">Text delivery is not enabled for this pilot yet.</p>':''}`)}</div>`;
     const accountTools=`<div class="tr-bank-toolbar">${btn('Connect a bank','connect',data.providers.plaid||data.providers.simplefin?'':'disabled')}<details class="tr-account-menu"><summary>More account options</summary><div class="tr-account-menu-list">${btn('Add manual account','account')}${btn('Import statement','import')}${btn('Import Monarch history','monarch-import')}</div></details><details class="tr-account-menu tr-account-list-menu"><summary>Show accounts (${data.accounts.length})</summary><div class="tr-account-list-popover"><div class="tr-account-list-head"><strong>All accounts</strong>${btn('Add account','account')}</div>${accountRows}</div></details></div>`;
-    return `${panel('Connections',`${reminder?`<p class="tr-notice" role="status">${esc(reminder)}</p>`:''}${!data.providers.plaid&&!data.providers.simplefin?`<div class="tr-notice">${data.providers.plaid_sync?'New bank sign-ins are not enabled for this space. Existing feeds can still sync; statement imports remain available.':'Live bank connections need provider setup. Manual accounts and statement imports remain available.'}</div>`:''}<div class="tr-bank-card-grid">${connectionRows||'<div class="tr-data-note">No bank feed is connected yet. Use Connect a bank or More account options to get started.</div>'}</div>${inactiveRows?`<details class="tr-former-connections"><summary>Former connections (${inactiveFeeds.length})</summary>${inactiveRows}</details>`:''}${pending.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution||'Requested bank')}</strong><div class="tr-subtle">${esc(title(c.status||'setup required'))}<br>${esc(c.note||'')}</div></div><span class="tr-pill">Manual evidence</span></div>`).join('')}`,accountTools)}${panel('Your net worth',`<div class="tr-history-intro"><div><div class="tr-number">${money(s.net_worth_cents)}</div><p class="tr-subtle">${s.net_worth_complete?'Based on recorded assets and liabilities':'Partial picture · missing or unverified coverage'}</p></div>${btn('Manage assets & debt','assets')}</div>${data.cash_history.length?'<h3>Cash balance history</h3>'+plot('tr-cash-history','Imported cash balance history','large')+'<p class="tr-subtle">Cash accounts in the balance export only. Select a date to inspect contributing balances.</p>':data.net_worth_history.length?plot('tr-account-history','Observed net worth history','large'):empty('Balance history begins with observations. Importing transactions does not invent historical account balances.')}`)}${panel('Balance sheet',`<div class="tr-grid equal"><div><h3>Assets <span class="tr-positive">${money(s.assets_cents)}</span></h3><div class="tr-allocation"><i style="width:${s.assets_cents?Math.max(0,s.cash_cents/s.assets_cents*100):0}%;background:#5b9caa"></i><i style="flex:1;background:#799774"></i></div><div class="tr-row">Liquid cash<strong>${money(s.cash_cents)}</strong></div><div class="tr-row">Other recorded assets<strong>${money(s.other_assets_cents)}</strong></div></div><div><h3>Liabilities ${money(s.liabilities_cents)}</h3><p class="tr-subtle">Revolving credit, loans, and unpaid medical bills. Missing property, investments, or debts make this a partial picture.</p></div></div>`)}${settings}`;
+    return `${panel('Connections',`${reminder?`<p class="tr-notice" role="status">${esc(reminder)}</p>`:''}${!data.providers.plaid&&!data.providers.simplefin?`<div class="tr-notice">${data.providers.plaid_sync?'New bank sign-ins are not enabled for this space. Existing feeds can still sync; statement imports remain available.':'Live bank connections need provider setup. Manual accounts and statement imports remain available.'}</div>`:''}<div class="tr-bank-card-grid">${connectionRows||'<div class="tr-data-note">No bank feed is connected yet. Use Connect a bank or More account options to get started.</div>'}</div>${inactiveRows?`<details class="tr-former-connections"><summary>Former connections (${inactiveFeeds.length})</summary>${inactiveRows}</details>`:''}${pending.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution||'Requested bank')}</strong><div class="tr-subtle">${esc(title(c.status||'setup required'))}<br>${esc(c.note||'')}</div></div><span class="tr-pill">Manual evidence</span></div>`).join('')}`,accountTools)}${s ? panel('Your net worth',`<div class="tr-history-intro"><div><div class="tr-number">${money(s.net_worth_cents)}</div><p class="tr-subtle">${s.net_worth_complete?'Based on recorded assets and liabilities':'Partial picture · missing or unverified coverage'}</p></div>${btn('Manage assets & debt','assets')}</div>${data.cash_history.length?'<h3>Cash balance history</h3>'+plot('tr-cash-history','Imported cash balance history','large')+'<p class="tr-subtle">Cash accounts in the balance export only. Select a date to inspect contributing balances.</p>':data.net_worth_history.length?plot('tr-account-history','Observed net worth history','large'):empty('Balance history begins with observations. Importing transactions does not invent historical account balances.')}`) + panel('Balance sheet',`<div class="tr-grid equal"><div><h3>Assets <span class="tr-positive">${money(s.assets_cents)}</span></h3><div class="tr-allocation"><i style="width:${s.assets_cents?Math.max(0,s.cash_cents/s.assets_cents*100):0}%;background:#5b9caa"></i><i style="flex:1;background:#799774"></i></div><div class="tr-row">Liquid cash<strong>${money(s.cash_cents)}</strong></div><div class="tr-row">Other recorded assets<strong>${money(s.other_assets_cents)}</strong></div></div><div><h3>Liabilities ${money(s.liabilities_cents)}</h3><p class="tr-subtle">Revolving credit, loans, and unpaid medical bills. Missing property, investments, or debts make this a partial picture.</p></div></div>`) : panel('Reporting', '<p class="tr-subtle">Cash and net worth over time</p>',btn('Load history','account-history'))}${settings}`;
   }
   function drawAccounts(){const cash=data.cash_history;chart('tr-cash-history','line',cash.map(r=>r.date),[line('Imported cash balances',cash.map(r=>r.cash_cents),'#4398ab',true)],i=>dialog('Cash balances · '+cash[i].date,`<p class="tr-subtle">${esc(cash[i].source)}</p>${Object.entries(cash[i].accounts).map(([name,value])=>`<div class="tr-row">${esc(name)}<strong>${precise(value)}</strong></div>`).join('')}`,null));const rows=data.net_worth_history;chart('tr-account-history','line',rows.map(r=>date(r.date)),[line('Recorded net worth',rows.map(r=>r.net_worth_cents??null),'#4398ab',true)]);}
   function history() {
@@ -1044,7 +1064,7 @@ function boot() {
     const source=scope==='both'?data.by_space[row.space_id]:data??visualFinance.getReport();
     const labels=Object.fromEntries(reviewDefinitions().map(definition=>[definition.key,definition.label]));
     const categories=source.category_options.map(category=>({value:category,label:labels[category]??title(category)})).sort((a,b)=>a.label.localeCompare(b.label));
-    dialog('Choose a category',`<p class="tr-subtle">${esc(row.date)} · ${esc(row.merchant)} · ${precise(row.amount_cents)}</p>${transactionIdentityHtml(row,{esc})}${field('category','Category','text',row.category,categories)}`,async values=>{
+    dialog('Choose a category',`<div class="tr-category-pick">${esc(row.merchant)} <strong>${precise(row.amount_cents)}</strong></div>${field('category','Category','text',row.category,categories)}`,async values=>{
       await transactionReview.saveChoice(row,values.get('category'));
       $('#tr-dialog').close();
       const refreshed=await refreshReview();
@@ -1171,8 +1191,11 @@ function boot() {
   }
   root.addEventListener('submit', async event => {
     if (event.target.matches('#tr-transaction-search')) {
-      event.preventDefault();transactionQuery=new FormData(event.target).get('query')??'';transactionPage=0;render();
-      $('#tr-transaction-search input')?.focus({preventScroll:true});return;
+      event.preventDefault();transactionQuery=new FormData(event.target).get('query')??'';transactionPage=0;
+      event.target.querySelector('input')?.blur();
+      render();
+      if (matchMedia('(pointer: fine)').matches) $('#tr-transaction-search input')?.focus({preventScroll:true});
+      return;
     }
     if (!event.target.matches('[data-plan-question]')) return;
     event.preventDefault();
@@ -1195,6 +1218,7 @@ function boot() {
         return;
       }
       if(a==='add-account'){chooseAccountSpace();return;}
+      if(a==='account-history'){await load({full:true});return;}
       if(a==='account-rename'){
         const account=data?.accounts?.find(row=>row.id===id);
         if (!account) return;
@@ -1496,7 +1520,9 @@ function boot() {
     }});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refreshForeground();});
   setInterval(()=>{void refreshForeground();},60000);
-  load().finally(()=>mobile?.ready()).then(()=>{
+  const firstLoad=load();
+  if(active&&isVisualFinanceView(tab))void loadChartLibrary().catch(()=>{});
+  firstLoad.finally(()=>mobile?.ready()).then(()=>{
     if(!oauthReturn && incoming.get('add')==='1' && tab==='accounts' && requestedSpace?.id===active && data?.providers) {
       const url=new URL(location.href);
       url.searchParams.delete('add');

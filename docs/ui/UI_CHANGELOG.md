@@ -1,3 +1,9 @@
+## Trajectory · Daily mobile tasks
+
+Transactions use a compact toolbar and a dedicated selection mode. The category chart opens the matching transactions directly. Category confirmation preserves undo, with a brief celebration that respects the phone’s motion preference. The transaction sheet leads with merchant, amount, date and category.
+
+Home keeps its photos and lets each signed-in user choose which cards appear on that device. Upcoming Bills opens with a dated calendar before the detailed list. Accounts shows bank connections and balances without computing the full dashboard. Load history opens cash and net worth reports when needed.
+
 ## Markets & Makers · Guest Home, signup and maker tools
 
 Guest Home keeps search and two actions in place while the five local market films change. The player pauses for search, opening signup and the menu. Reduced motion and data saving start with still photos. Shop by craft opens the catalog categories. Signed-in Home and search results keep their own navigation.

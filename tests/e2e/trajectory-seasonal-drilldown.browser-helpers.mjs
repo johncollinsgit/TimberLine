@@ -31,12 +31,7 @@ export async function checkSeasonalDrilldown(page, fixture) {
 
   assert.equal(fixture.today,'2026-11-30','Seed and HTTP requests share the frozen household clock');
   const unconfigured=panel.locator('[data-action="season-detail"][data-category="edisto"]');
-  await expect(unconfigured).toContainText('Unavailable');
-  await unconfigured.focus();await unconfigured.press('Enter');
-  const empty=page.getByRole('dialog',{name:'Edisto spending · 2026'});
-  await expect(empty).toContainText('no active Edisto spending category');
-  await expect(empty.locator('canvas')).toHaveCount(0);
-  await page.keyboard.press('Escape');await expect(empty).toBeHidden();
+  await expect(unconfigured).toHaveCount(0);
   await expect(card).toContainText('$105.00');
   await open();await expect(rows).toHaveCount(4);
   if(process.env.TRAJECTORY_HOME_PREVIEW && page.viewportSize().width===390){
