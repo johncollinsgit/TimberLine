@@ -199,7 +199,7 @@ class StorefrontController extends Controller
             'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($shopIdentity),
             'storeGoods' => $storeGoods,
             'relatedGoods' => $relatedGoods,
-            'listings' => $query->latest('id')->paginate(12)->appends($filters),
+            'listings' => $query->onePerProduct()->latest('id')->paginate(12)->appends($filters),
             'storeProducts' => app(StoreProductCards::class)->paginate($visibleVariants, $request->integer('store_variant')),
             'categories' => $categories,
             'category' => $category,
@@ -292,6 +292,9 @@ class StorefrontController extends Controller
         $inviteOnly = $studio !== null && $canPurchase && ! app(MarketplacePilotAccess::class)->canShop($identity, $listing);
 
         return response()->view('marketplace.product', ['prepDays' => \App\Services\Marketplace\MakerShippingSetup::prepDays($listing), ...compact('listing', 'identity', 'preferences', 'eventChoices', 'people', 'canPurchase', 'canShip', 'inviteOnly'),
+            'publicOptions' => $listing->variant_family_id ? Listing::publiclyVisible()
+                ->where('maker_id', $listing->maker_id)->where('variant_family_id', $listing->variant_family_id)
+                ->orderBy('id')->get(['id', 'variant_label', 'slug', 'price_cents']) : collect(),
             ...app(\App\Services\Marketplace\ProductReviews::class)->forProduct($listing, $identity),
             'markets' => app(\App\Services\Marketplace\MakerProfile::class)->markets($listing->maker),
             'locations' => $canPickup ? $this->pickupLocations($listing) : collect(),
@@ -317,7 +320,7 @@ class StorefrontController extends Controller
         $businesses = $profile->businesses($maker);
         $makers = [$maker->id, ...$businesses->pluck('id')->all()];
         $bio = $profile->biography($maker);
-        $listings = $this->listings()->whereIn('maker_id', $makers)->latest('id')->paginate(12)->appends(['section' => 'products'])->fragment('maker-goods');
+        $listings = $this->listings()->whereIn('maker_id', $makers)->onePerProduct()->latest('id')->paginate(12)->appends(['section' => 'products'])->fragment('maker-goods');
         $storeGoods = $listings->currentPage() === 1
             ? app(EditorialShopCatalog::class)->items()->whereIn('maker_slug', [$maker->slug, ...$businesses->pluck('slug')->all()])
             : collect();

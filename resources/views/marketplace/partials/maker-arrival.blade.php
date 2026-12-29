@@ -20,7 +20,36 @@
 @endphp
 <dialog class="maker-arrival" aria-label="Welcome to {{ $marketBrand::spoken() }}" tabindex="-1" data-maker-arrival="{{ $filmKey }}"
     @if($arrival) data-first-arrival @endif @if($broughtProducts) data-import-success @endif>
+    <section class="ma-gate" data-arrival-gate hidden>
+        <div>
+            <h2>Your market is waiting.</h2>
+            <button type="button" data-arrival-enter>
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.9a1.5 1.5 0 0 1 2.25-1.3l12 7.1a1.5 1.5 0 0 1 0 2.6l-12 7.1A1.5 1.5 0 0 1 6 19.1Z"/></svg>
+                Enter {{ $marketBrand::name() }}
+            </button>
+            <button type="button" data-gate-sound aria-pressed="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">
+                    <path d="M3 9h4l5-4v14l-5-4H3z"/>
+                    <path class="ma-waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/>
+                    <path class="ma-cross" d="m16 9 6 6m0-6-6 6"/>
+                </svg>
+                <span>Sound on</span>
+            </button>
+        </div>
+    </section>
     <div class="ma-scenes">
+        <section class="ma-title" data-scene aria-hidden="true">
+            <div>
+                @if($marketBrand::tent())
+                    <span class="ma-booth" aria-hidden="true"><img data-opening-logo="/images/marketplace/tent/cream-motion.svg" alt=""></span>
+                @else
+                    <img class="ma-alt-logo" src="{{ $marketBrand::art('cream') }}.svg" alt="" loading="lazy">
+                @endif
+                <span class="ma-prelude">Welcome to</span>
+                <h2>@if($marketBrand::tent())Markets <em>&amp;</em> Makers @else{{ $marketBrand::name() }}@endif</h2>
+                <span class="ma-line">The Upstate’s always-open farmers market</span>
+            </div>
+        </section>
         @foreach($scenes as [$film, $title, $headline])
             <section data-scene data-film="{{ $film }}" aria-hidden="true">
                 <video muted playsinline loop preload="none" aria-hidden="true" disablepictureinpicture></video>
@@ -99,6 +128,7 @@
     </div>
     <div class="ma-footer">
         <div class="ma-progress" aria-label="Welcome chapters">
+            <button type="button" aria-label="Welcome" data-scene-go="intro"><i></i></button>
             @foreach([...$scenes, [null, 'Your sign'], [null, 'Shopper preview'], [null, 'Let’s Create']] as $scene)
                 <button type="button" aria-label="{{ $scene[1] }}" data-scene-go="{{ $loop->index }}"><i></i></button>
             @endforeach

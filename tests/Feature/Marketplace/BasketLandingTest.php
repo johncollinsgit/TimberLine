@@ -77,11 +77,11 @@ it('uses public products, markets and the existing destinations in the gated dis
         ->assertSee('Local shops')->assertSee('Follow makers')->assertSee('Market calendar')->assertSee('Start a Circle')
         ->assertSee('Explore Community')->assertSee('Shop handmade')->assertSee('Search markets, makers, goods')
         ->assertSee('Speckled stoneware')->assertSee('$28.00')->assertSee('Spring Market')->assertSee('Western NC')
-        ->assertSee('class="home-personal"', false)->assertSee('My orders')->assertSee('Saved finds')
+        ->assertDontSee('class="home-personal"', false)->assertSee('muted playsinline loop preload="none"', false)
         ->assertDontSee('Your community')->assertDontSee('What brings you by?');
     $home->assertSeeInOrder(['data-slide="discover"', 'Shop handmade', 'data-slide="saturdays"', 'Meet the makers',
         'data-slide="markets"', 'Find a market', 'data-slide="clips"', 'Watch Clips', 'data-slide="community"', 'Explore Community'], false);
-    $home->assertSeeTextInOrder(['Saved finds', 'Travelers Rest, SC', 'Shop local.', 'Order from Markets & Makers.',
+    $home->assertSeeTextInOrder(['Travelers Rest, SC', 'Shop local.', 'Order from Markets & Makers.',
         'Pick up locally or choose shipping when available.', 'Greenville, SC', 'Anderson, SC', 'Saluda, NC', 'Banner Elk, NC'])
         ->assertSee('href="'.$this->base.'/watch/clips"', false)->assertDontSee('/films/wheel');
     expect(substr_count($home->getContent(), 'class="mb-film-place"'))->toBe(5);
@@ -112,7 +112,7 @@ it('uses public products, markets and the existing destinations in the gated dis
     $member = $this->withSession(['marketplace_identity' => $customer->id])->get($this->base.'/')->assertOk()
         ->assertSeeInOrder(['Your community', 'New post', 'Spring Market', 'Friends &amp; Circles', 'Fresh from the makers'], false)
         ->assertDontSee('data-basket-feature')->assertDontSee('basket/landing.js')->assertDontSee('marketplace/films/')
-        ->assertSee('class="home-personal"', false)->assertSee('/account/orders')->assertSee('/account/favorites');
+        ->assertSee('class="home-personal"', false)->assertSeeTextInOrder(['My orders', 'Saved finds'])->assertSee('/account/orders')->assertSee('/account/favorites');
     if (getenv('BASKET_PREVIEW_FIXTURES')) {
         File::put($directory.'/member-home.html', $member->getContent());
     }

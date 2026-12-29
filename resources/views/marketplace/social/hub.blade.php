@@ -3,10 +3,12 @@
 @if($viewer)
     @push('head')
         <link rel="stylesheet" href="/images/marketplace/preferences.css">
+        <link rel="stylesheet" href="/images/marketplace/profile-studio.css">
+        <script src="/images/marketplace/profile-studio.js" defer></script>
     @endpush
 @endif
 @section('content')
-<div class="page-shell community-page social-network network-home community-photo-page">
+<div class="page-shell community-page social-network network-home community-photo-page{{ $viewer ? ' network-studio' : '' }}">
     @php
         $waiting = $incoming->count();
         $circleInvites = $myCircles->where('status', 'invited')->count();
@@ -25,7 +27,7 @@
             : ($choices['affiliations'] ?? ($newProfile ? $affiliations->keys()->all() : []));
     @endphp
     <header class="network-banner">
-        <h1>Circles &amp; friends</h1>
+        <h1>{{ $viewer ? 'My community' : 'Circles & friends' }}</h1>
         @if($viewer)
             <a class="button compact secondary" href="{{ $prefs?->discoverable ? route('marketplace.public.social.profile', ['person',$viewer->id]) : '#preferences' }}" aria-label="{{ $prefs?->discoverable ? 'View my community profile' : 'Set up my community profile' }}">{{ $prefs?->discoverable ? 'My profile' : 'Set up profile' }}</a>
         @else
@@ -33,11 +35,14 @@
         @endif
     </header>
     <nav class="network-switch" aria-label="Community pages" data-network-switch="{{ $initialPanel }}">
-        <a href="#circles">Circles @if($circleInvites)<b aria-label="{{ $circleInvites }} invited">{{ $circleInvites }}</b>@endif</a>
         @if($viewer)
-            <a href="#connections">Friends @if($waiting)<b aria-label="{{ $waiting }} pending">{{ $waiting }}</b>@endif</a>
-            <a href="{{ route('marketplace.public.account.favorites', ['view' => 'makers']) }}#favorite-makers">Top 8</a>
-            <a href="#preferences">Settings</a>
+            <a href="#preferences" aria-label="Profile preview">@include('marketplace.partials.maker-glyph', ['glyph'=>'eye']) Profile</a>
+        @endif
+        <a href="#circles">@if($viewer)@include('marketplace.partials.maker-glyph', ['glyph'=>'audience']) @endif Circles @if($circleInvites)<b aria-label="{{ $circleInvites }} invited">{{ $circleInvites }}</b>@endif</a>
+        @if($viewer)
+            <a href="#connections">@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Friends @if($waiting)<b aria-label="{{ $waiting }} pending">{{ $waiting }}</b>@endif</a>
+            <a href="{{ route('marketplace.public.account.favorites', ['view' => 'makers']) }}#favorite-makers">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Top 8</a>
+            <a href="#alerts">@include('marketplace.partials.maker-glyph', ['glyph'=>'bell']) Settings</a>
         @else
             <a href="{{ route('marketplace.public.community.index') }}">Community posts</a>
         @endif
@@ -143,7 +148,25 @@
                     </div>
                 </div>
             </article>
-        @empty<p>{{ $yourCircles->total() ? 'No other circles to browse yet.' : 'Start a circle around a craft, market or neighborhood.' }}</p>@endforelse
+        @empty
+            @if($viewer && !$yourCircles->total())
+                <div class="network-prompt">
+                    <img src="/images/marketplace/welcome/makers-meadow.webp" alt="" loading="lazy">
+                    <div><h3>Bring your people together</h3>
+                        <p>Start a circle around a craft, market or neighborhood.</p>
+                        @if(!$verified)
+                            <a class="button compact" href="{{ route('marketplace.public.account') }}">Sign in to start</a>
+                        @elseif(!$prefs?->discoverable || !$prefs->public_name)
+                            <a class="button compact" href="#preferences">Set up profile</a>
+                        @else
+                            <button class="button compact" type="button" data-start-circle hidden>Create a circle</button>
+                        @endif
+                    </div>
+                </div>
+            @else
+                <p>{{ $yourCircles->total() ? 'No other circles to browse yet.' : 'Start a circle around a craft, market or neighborhood.' }}</p>
+            @endif
+        @endforelse
         {{ $circles->links('marketplace.partials.pagination') }}
         @include('marketplace.community.discover-makers')
     </section>
@@ -171,7 +194,23 @@
                             @include('marketplace.social.friend-form',['targetId'=>$id,'actorKey'=>$actor,'edge'=>$edge])
                         </article>
                     @endif
-                @empty<p>Your friend requests and connections will appear here.</p>@endforelse
+                @empty
+                    <div class="network-prompt">
+                        <img src="/images/marketplace/welcome/market.webp" alt="" loading="lazy">
+                        <div>
+                            <h3>{{ $kind === 'person' ? 'Find your market friends' : 'Meet other makers' }}</h3>
+                            @if($kind === 'person')
+                                <form method="get" action="{{ route('marketplace.public.community.people') }}">
+                                    <input type="hidden" name="area" value="all">
+                                    <input type="search" name="q" maxlength="100" placeholder="Name or town" aria-label="Search people by name or town">
+                                    <button type="submit" class="button compact">Search</button>
+                                </form>
+                            @else
+                                <a class="button compact" href="{{ route('marketplace.public.makers') }}">Find maker friends</a>
+                            @endif
+                        </div>
+                    </div>
+                @endforelse
                 @if($kind==='person')
                     <a class="button compact secondary" href="{{ route('marketplace.public.community.people') }}">
                         @include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Find people nearby
@@ -181,86 +220,18 @@
                     @endif
                     @foreach($people as $id=>$label)<p><a class="button secondary compact" href="{{ route('marketplace.public.social.profile',['person',$id]) }}">{{ $label }}</a></p>@endforeach
                     @if($search!=='' && $people->isEmpty())<p>No public profiles match that name.</p>@endif
-                @else<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find maker friends</a>@endif
-            @else<p>Choose a public name to find friends.</p><a class="button" href="#preferences">Set up profile</a>@endif
-        </section>
-        <section id="preferences" class="community-entry mm-preferences" data-network-panel aria-labelledby="profile-settings">
-            <h2 id="profile-settings">Profile settings</h2>
-            <form method="post" class="stack community-form" enctype="multipart/form-data" action="{{ route('marketplace.public.social.settings') }}">@csrf
-                @if(request()->integer('return_circle') > 0)<input type="hidden" name="return_circle" value="{{ request()->integer('return_circle') }}">@endif
-                <input type="hidden" name="share_activity" value="0">
-                <label>Public name
-                    <input name="public_name" maxlength="100" value="{{ old('public_name', $prefs?->public_name) }}"
-                        @error('public_name') aria-invalid="true" aria-describedby="name-error" @enderror>
-                </label>
-                @error('public_name')<small id="name-error">{{ $message }}</small>@enderror
-                <details class="network-style" id="profile-details" @if($errors->hasAny(['public_intro', 'cover_subject', 'public_portrait', 'remove_portrait', 'spotlight_id', 'public_town', 'profile_posts', 'profile_posts.*', 'pinned_product'])) open @endif>
-                    <summary>@include('marketplace.partials.maker-glyph', ['glyph' => 'pen']) {{ ($basketPreview ?? false) ? 'Profile, photos & posts' : 'Photo, cover & introduction' }}</summary>
-                    <div class="stack">@include('marketplace.social.style-profile')</div>
-                </details>
-                <fieldset>
-                    <legend>Privacy &amp; alerts</legend>
-                    <x-marketplace.preference-switch name="discoverable" glyph="customers"
-                        label="Let people find my profile and send friend requests."
-                        hint="Anyone can view your public profile."
-                        :checked="$selected('discoverable', $prefs?->discoverable)" />
-                    @if($basketPreview ?? false)
-                        <input type="hidden" name="edit_top_eight" value="1">
-                        <x-marketplace.preference-switch name="share_top_eight" glyph="star" label="Show my Top 8"
-                            hint="Your favorite makers only. Saved items stay private."
-                            :checked="$selected('share_top_eight', $showTopEight)" />
-                        <x-marketplace.preference-switch name="share_following" glyph="markets" label="Show makers I follow"
-                            hint="New follows appear on my public profile. Sharing my name with a shop is a separate choice."
-                            :checked="$selected('share_following', $showFollowing)" />
-                    @endif
-                    <x-marketplace.preference-switch name="share_activity" glyph="pickups" label="Show verified counts"
-                        hint="Purchases, pickups and markets only. Spending stays private."
-                        :checked="$selected('share_activity', $prefs?->share_activity && $prefs?->activity_shared_at)" />
-                    <x-marketplace.preference-switch name="share_passport" glyph="stamp" label="Show Passport badges"
-                        hint="Only earned milestones. Your orders stay private."
-                        :checked="$selected('share_passport', $prefs?->share_passport)" />
-                    <x-marketplace.preference-switch name="recognition" glyph="star" label="List me among Top Supporters"
-                        hint="Makers can show your public name even if your profile is hidden."
-                        :checked="$selected('recognition', $prefs?->recognition)" />
-                    <div class="mm-preference-note mm-profile-hidden" role="status">
-                        @include('marketplace.partials.maker-glyph', ['glyph' => 'info'])
-                        @if($basketPreview ?? false)
-                            Turn on profile discovery to show these on your profile.
-                        @else
-                            Turn on profile discovery to share Passport badges. Badge sharing turns off when you hide your profile.
-                        @endif
+                @elseif($edges->isNotEmpty())<a class="button secondary" href="{{ route('marketplace.public.makers') }}">Find maker friends</a>@endif
+            @else
+                <div class="network-prompt">
+                    <img src="/images/marketplace/welcome/market.webp" alt="" loading="lazy">
+                    <div><h3>Meet your market neighbors</h3><p>Choose a public name to find friends.</p>
+                        <a class="button" href="#preferences">Set up profile</a>
                     </div>
-                </fieldset>
-                <div class="stack">
-                    @if(($basketPreview ?? false) && $affiliations->isNotEmpty())
-                        <fieldset id="profile-roles">
-                            <legend>Verified roles on my profile</legend>
-                            <small>Selected roles appear on your public profile. Each shop or market page links back to you.</small>
-                            @foreach($affiliations as $key => $role)
-                                <x-marketplace.preference-switch name="affiliations[]" :value="$key"
-                                    :glyph="str_starts_with($key, 'maker:') ? 'markets' : 'pin'"
-                                    :label="$role['name']" :hint="$role['role']"
-                                    :checked="in_array($key, $shownRoles, true)" />
-                            @endforeach
-                        </fieldset>
-                    @endif
-                    <fieldset>
-                        <legend>In-app notifications</legend>
-                        @foreach(['notify_friend' => ['customers', 'Accepted friendships'], 'notify_circle' => ['audience', 'Circle invitations and approvals'], 'notify_recommendation' => ['markets', 'Recommendations of my shop']] as $field => [$glyph, $label])
-                            <x-marketplace.preference-switch :name="$field" :glyph="$glyph" :label="$label" :checked="$selected($field, $prefs?->$field ?? true)" />
-                        @endforeach
-                    </fieldset>
                 </div>
-                <div class="mm-preference-actions">
-                    <button class="button">Save preferences</button>
-                    <button class="button secondary" name="after" value="preview">Save and preview profile</button>
-                </div>
-            </form>
-            <nav class="mm-preference-links" aria-label="More preferences">
-                <a href="{{ route('marketplace.public.market-life') }}#passport">Private passport @include('marketplace.partials.maker-glyph', ['glyph' => 'next'])</a>
-                <a href="{{ route('marketplace.public.market-life') }}#roundup">Weekly roundup @include('marketplace.partials.maker-glyph', ['glyph' => 'next'])</a>
-            </nav>
+            @endif
+            @include('marketplace.social.friend-invite')
         </section>
+        @include('marketplace.social.profile-studio')
     @endif
     <div class="network-exits">
         <a class="button compact secondary" href="{{ route('marketplace.public.stories') }}">Browse stories</a>
@@ -274,15 +245,24 @@
     const nav = document.querySelector('[data-network-switch]');
     const panels = Array.from(document.querySelectorAll('[data-network-panel]'));
     function show() {
-        const detail = ['#profile-details', '#profile-roles'].includes(location.hash);
+        const alerts = location.hash === '#alerts';
+        const detail = alerts || ['#profile-details', '#profile-roles'].includes(location.hash);
         const chosen = panels.find(p => '#'+p.id === (detail ? '#preferences' : location.hash))
             ?? panels.find(p => p.id === nav.dataset.networkSwitch)
             ?? panels[0];
         for (const panel of panels) {
             panel.hidden = panel !== chosen;
             const link = nav.querySelector('[href="#'+panel.id+'"]');
-            if (panel === chosen) link.setAttribute('aria-current','page');
+            if (panel === chosen && !alerts) link.setAttribute('aria-current','page');
             else link.removeAttribute('aria-current');
+        }
+        const settings = nav.querySelector('[href="#alerts"]');
+        if (settings) {
+            if (alerts) settings.setAttribute('aria-current','page');
+            else settings.removeAttribute('aria-current');
+            document.querySelector('[data-profile-settings]').hidden = !alerts;
+            document.querySelector('[data-profile-main]').hidden = alerts;
+            document.querySelector('#profile-settings').textContent = alerts ? 'Settings' : 'Profile preview';
         }
         if (location.hash === '#profile-details') {
             const editor = document.getElementById('profile-details');
@@ -292,15 +272,18 @@
     document.addEventListener('click', event => {
         const link = event.target.closest('a[href^="#"]');
         if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button) return;
-        if (!panels.some(p => '#'+p.id === link.hash)) return;
+        if (!panels.some(p => '#'+p.id === link.hash) && !(link.hash === '#alerts' && nav.contains(link))) return;
         event.preventDefault();
         if (location.hash !== link.hash) history.pushState(null, '', link.hash);
         show();
-        if (nav.getBoundingClientRect().top < 0) nav.scrollIntoView({block:'start'});
+        if (nav.getBoundingClientRect().top < 72) nav.scrollIntoView({block:'start'});
     });
     window.addEventListener('hashchange', show);
     window.addEventListener('popstate', show);
     show();
+    if (['#preferences', '#connections', '#circles', '#alerts'].includes(location.hash)) {
+        window.addEventListener('load', () => nav.scrollIntoView({block:'start', behavior:'instant'}), {once:true});
+    }
 })();
 </script>
 @endpush

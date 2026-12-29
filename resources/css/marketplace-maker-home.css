@@ -137,3 +137,45 @@ body.mm-console[data-mm-role="maker"] {
     .mh-more section { gap:4px; padding:16px; }
     .mh-more h2 { margin-bottom:7px; }
 }
+
+/* Put the six daily destinations ahead of setup, billing policies and integrations. */
+html .mm-console .mh-main .mh-more section.mh-tool-grid {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    border: 0;
+    background: transparent;
+    padding: 0;
+    gap: 9px;
+}
+html .mm-console .mh-main .mh-more .mh-tool-grid a {
+    display: flex;
+    justify-content: flex-start;
+    padding: 12px;
+    min-height: 64px;
+    box-sizing: border-box;
+    gap: 10px;
+    background: #fffefa;
+    border: 1px solid #dedbce;
+    border-radius: 16px;
+    color: #244932;
+    font-size: 14px;
+    line-height: 1.25;
+    text-decoration: none;
+}
+html .mm-console .mh-main .mh-more .mh-tool-grid a::after { content:none; }
+html .mm-console .mh-main .mh-more .mh-tool-grid a:is(:focus-visible,:hover) { background:#eef4e9; border-color:#91a48e; }
+.mh-more .mh-tool-grid a svg { color:#245036; flex:none; }
+html .mm-console .mh-main .mh-more :is(section,a)[hidden] { display:none; }
+@media(min-width: 901px) { .mh-more:has(.mh-tool-grid) { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width: 1390px) {
+    html .mm-console .mh-main .mh-more section.mh-tool-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width: 670px) {
+    html .mm-console .mh-main .mh-more section.mh-tool-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    html .mm-console .mh-main .mh-more .mh-tool-grid a { min-height:58px; gap:8px; padding:8px 10px; }
+    html .mm-console .mh-main .mh-more section:not(.mh-tool-grid) { padding:13px 15px 6px; gap:0; }
+    html .mm-console .mh-main .mh-more h2 { margin-bottom:6px; font-size:19px; }
+    html .mm-console .mh-main .mh-more a { font-size:15px; min-height:48px; }
+    html .mm-console .mh-main .mh-options { margin-bottom:12px; }
+}

@@ -258,6 +258,7 @@ class MakerController extends Controller
             $data['pickupProduct'] = $maker->listings()->select('id', 'title', 'variant_label')->find($request->integer('pickup_for'));
         }
         if (isset($data['listings'])) {
+            $data['variantFamilies'] = $data['listings']->whereNotNull('variant_family_id')->groupBy('variant_family_id');
             $data['shopifyBoundIds'] = ShopifyLocationStock::boundIds($data['listings']);
             $data['squarespaceByListing'] = SquarespaceStock::forListings($data['listings']);
         }
@@ -347,6 +348,10 @@ class MakerController extends Controller
         $required = $draft ? 'nullable' : 'required';
         $data = $request->validate([
             'submission_id' => 'nullable|uuid|prohibits:listing_id',
+            'additional_variants' => 'sometimes|array|list|max:20',
+            'additional_variants.*' => 'array:label,price',
+            'additional_variants.*.label' => 'required|string|max:160|distinct:ignore_case',
+            'additional_variants.*.price' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
             'listing_id' => 'nullable|integer', 'title' => $required.'|string|max:160', 'variant_label' => 'nullable|string|max:160',
             'category' => $required.'|string|max:80', 'description' => $required.'|string|max:10000', 'price' => [$required, 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
             'shipping' => 'nullable|boolean', 'pickup_location_ids' => 'nullable|array|max:10', 'pickup_location_ids.*' => 'integer', 'lead_time' => 'nullable|string|max:160',
@@ -354,6 +359,13 @@ class MakerController extends Controller
             'image_urls' => 'nullable|string|max:6000', 'photos' => 'nullable|array|max:6', 'photos.*' => 'image|mimes:jpg,jpeg,png,webp|max:8192',
         ]);
         $listing ??= empty($data['listing_id']) ? null : $maker->listings()->findOrFail($data['listing_id']);
+        foreach ($data['additional_variants'] ?? [] as $i => $option) {
+            $cents = MarketplaceShopify::cents($option['price']);
+            if ($cents < 1) {
+                throw ValidationException::withMessages(['additional_variants' => 'Enter a price above zero for each variant.']);
+            }
+            $data['additional_variants'][$i] = ['label' => $option['label'], 'price_cents' => $cents];
+        }
         $data['price_cents'] = filled($data['price'] ?? null) ? MarketplaceShopify::cents($data['price']) : 0;
         if ($data['price_cents'] <= 0 && (! $draft || filled($data['price'] ?? null))) {
             throw ValidationException::withMessages(['price' => 'Enter a price above zero.']);

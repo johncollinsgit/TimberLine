@@ -1,3 +1,4 @@
+import './marketplace-welcome-tail.js';
 import './marketplace-pickup-drafts.js';
 import './marketplace-home-picker.js';
 import './marketplace-notice-counts.js';

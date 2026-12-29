@@ -279,6 +279,32 @@ async function check(engine) {
             await page.locator('[data-map-view]').tap();
             await pins.first().waitFor();
         }
+        // Simulate a browser denying the first muted autoplay. The first deliberate
+        // tap should attempt playback immediately, without a pause/play cycle.
+        html = readFileSync(resolve(fixtures, 'home.html'), 'utf8');
+        await page.setViewportSize({width: 320, height: 690});
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.addInitScript(() => {
+            window.playAttempts = [];
+            HTMLMediaElement.prototype.play = function () {
+                window.playAttempts.push(this.src);
+                if (window.playAttempts.length === 1) {
+                    return Promise.reject(new DOMException('Gesture required', 'NotAllowedError'));
+                }
+                return Promise.resolve();
+            };
+        });
+        await page.goto('https://marketsandmakers.test/review/retry');
+        const retry = page.getByRole('button', {name:'Play video', exact:true});
+        await retry.waitFor();
+        assert.equal(await page.locator('.mb-feature .home-personal').count(), 0);
+        assert.ok(await page.locator('.mb-film-controls').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await retry.tap();
+        await page.getByRole('button', {name:'Pause slideshow'}).waitFor();
+        const played = await page.evaluate(() => window.playAttempts);
+        assert.equal(played.length, 2);
+        assert.match(played[0], /travelers-rest-portrait\.mp4$/);
+        assert.equal(played[1], played[0]);
         assert.deepEqual(errors, []);
         console.log(engine.name() + ' passed across ' + widths.length + ' widths');
     } finally {

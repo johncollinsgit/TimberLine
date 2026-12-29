@@ -4,6 +4,8 @@ Paid enrollment ships **off**. An approved owner can subscribe directly for **$8
 
 One subscription includes market research, fees, deadlines, alerts, private tracking, booth tools and the AI application assistant. Keep the public calendar, saved answers and hosted applications free under the usual approval rules.
 
+See the [Maker Plus design and value review](maker-plus-value-plan.md) for the usability, listing accuracy and renewal tests.
+
 ## Before changing the offer
 
 1. Inventory both the app and the dedicated Stripe account with read-only access. Group `maker_plus_subscriptions` by account, mode, price and status. Check open and pending Checkout attempts, active and past-due subscriptions, cancellations at period end, unresolved reviews and remaining paid or promised periods. Match the original session, subscription, customer and latest paid invoice for each shop. Resolve duplicates or missing evidence before opening enrollment. Keep personal identifiers out of reports.

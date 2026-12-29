@@ -20,6 +20,6 @@
     </div>
 </section>
 <div class="maker-identity-links">
-    <a href="{{ route('marketplace.public.social.me') }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Personal profile</a>
+    <a href="{{ route('marketplace.public.social.hub').'#preferences' }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Personal profile</a>
     <button data-welcome-replay type="button" hidden>Replay welcome</button>
 </div>

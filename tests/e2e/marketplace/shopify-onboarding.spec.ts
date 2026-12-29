@@ -341,6 +341,12 @@ test('the first welcome fills the screen, then the same shop can be previewed or
     const screen = page.viewportSize()!;
     expect(Math.abs(box!.width - screen.width)).toBeLessThan(1);
     expect(Math.abs(box!.height - screen.height)).toBeLessThan(1);
+    await expect(film.locator('[data-gate-sound]')).toHaveText('Sound on');
+    await expect(film.locator('audio')).not.toHaveAttribute('src');
+    await film.getByRole('button', {name:'Enter Markets & Makers'}).click();
+    await expect(film.locator('.ma-title')).toBeVisible();
+    await expect(film.locator('[data-opening-logo]')).toHaveAttribute('src', /cream-motion\.svg/);
+    await expect(film.locator('audio')).toHaveAttribute('src', /between-saturdays/);
     await film.getByRole('button', {name:'Pause', exact:true}).click();
     await expect(film.locator('video').first()).toHaveJSProperty('paused',true);
     await film.locator('[data-arrival-next]').click();
@@ -389,5 +395,29 @@ test('motion-sensitive makers can move between stills without downloading video'
     await expect(film.locator('[data-scene]').first()).toHaveAttribute('aria-hidden','false');
     await page.keyboard.press('Escape');
     await expect(film).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('a deliberate welcome press plays the guitar and keeps its ending through navigation', async ({page,baseURL}) => {
+    const {open,errors} = await onboarding(page, baseURL!);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await open('arrival');
+    const audio = page.locator('[data-arrival-music]');
+    await page.locator('[data-arrival-enter]').click();
+    await expect.poll(() => audio.evaluate((song: HTMLAudioElement) =>
+        song.error ? -song.error.code : song.currentTime)).toBeGreaterThan(0.08);
+    await page.locator('[data-scene-go="6"]').click();
+    await expect(page.locator('[data-arrival-stop]')).toBeVisible({timeout:6500});
+    await open('workspace');
+    const stop = page.locator('[data-arrival-stop]');
+    await expect(stop).toBeVisible();
+    await page.locator('main').first().click({position:{x:2,y:2}});
+    const outro = page.locator('[data-welcome-outro]');
+    await expect.poll(() => outro.evaluate((song: HTMLAudioElement) => !song.paused && song.currentTime > 28)).toBe(true);
+    await stop.click();
+    await expect(outro).toHaveCount(0);
+    await expect(stop).toBeHidden();
+    await open('workspace');
+    await expect(stop).toBeHidden();
     expect(errors).toEqual([]);
 });

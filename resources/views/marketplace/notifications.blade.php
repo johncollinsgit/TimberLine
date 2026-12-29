@@ -242,7 +242,7 @@
                         <a class="text-link" href="{{ route('marketplace.public.maker.dashboard', $item->maker_id) }}{{ $item->kind === 'invitation' ? '?tab=markets' : '' }}">{{ $item->kind === 'invitation' ? 'Open market invitations' : 'Open maker workspace' }}</a>
                     @endif
                     @unless($item->read_at)
-                        <form method="post" action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
+                        <form method="post" data-read-notice action="{{ route('marketplace.public.account.notifications.read', $item->event_key) }}">
                             @csrf
                             @if($messages)<input type="hidden" name="messages" value="1">@endif
                             <button class="text-button">Mark as read</button>
@@ -251,7 +251,7 @@
                 </div>
             </li>
         @empty
-            <li><p>You’re all caught up. New updates will appear here.</p></li>
+            <li class="mm-notices-empty"><p>You’re all caught up. New updates will appear here.</p></li>
         @endforelse
     </ul>
     {{ $items->links('marketplace.partials.pagination') }}

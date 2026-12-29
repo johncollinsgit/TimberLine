@@ -6,10 +6,10 @@
 @endunless
 @push('head')
     @if($basketPreview ?? false)
-        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=5">
+        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=6">
         @if($term === '')
             <link rel="preload" as="image" href="/images/marketplace/{{ $identity ? 'welcome/makers-meadow' : 'films/travelers-rest' }}.webp" fetchpriority="high">
-            @unless($identity)<script src="/images/marketplace/basket/landing.js?v=4" defer></script>@endunless
+            @unless($identity)<script src="/images/marketplace/basket/landing.js?v=5" defer></script>@endunless
         @endif
     @endif
     <script>

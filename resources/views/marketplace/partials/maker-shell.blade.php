@@ -44,11 +44,6 @@
                 </a>
             @endforeach
         </nav>
-        @if($memberHome)
-            <a class="mh-community" data-home-community href="{{ route('marketplace.public.stories') }}">
-                @include('marketplace.partials.maker-glyph', ['glyph' => 'customers']) Community
-            </a>
-        @endif
         @include('marketplace.partials.notification-bell', ['badgeShop' => $maker->id])
     </div>
 </header>
@@ -63,7 +58,7 @@
             <ul>@foreach($makerErrors as $error)<li>{{ $error }}</li>@endforeach</ul>
         </div>
     @endif
-    @if($section === 'more' && !in_array($activeTab, ['more','catalog','products','customers','pickups','booth-fees','earnings','agreements','launch'],true))
+    @if($section === 'more' && !in_array($activeTab, ['more','catalog','products','customers','pickups','booth-fees','earnings','agreements','launch','stats'],true))
         <a class="mh-back" href="{{ $base }}?tab=more">More</a>
     @endif
     @yield('content')

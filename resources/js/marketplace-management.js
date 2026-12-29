@@ -191,7 +191,7 @@ function restoreState() {
     }
     if (status) status.value = [...status.options].some(option => option.value === params.get('status')) ? params.get('status') : '';
     records.forEach(record => {
-        record.open = record.dataset.mmDetail === params.get('detail') || !!record.querySelector('[id^="edit-product-"][open]');
+        record.open = record.dataset.mmDetail === params.get('detail') || !!record.querySelector('[data-restore-listing]');
     });
     applyFilters();
     syncProfileLinks();
@@ -272,7 +272,6 @@ document.querySelectorAll('[data-listing-delivery-link]').forEach(link => {
 
     link.addEventListener('click', event => {
         event.preventDefault();
-        delivery.closest('.listing-delivery-options').open = true;
         delivery.closest('.mm-record-body details[id]').open = true;
         delivery.focus();
     });
@@ -320,7 +319,11 @@ function filterMakerTools(search, rows, empty, sections = []) {
     search.hidden = false;
     const update = () => {
         const term = search.value.trim().toLowerCase();
-        for (const row of rows) row.hidden = !row.textContent.toLowerCase().includes(term);
+        const words = term.split(/\s+/);
+        for (const row of rows) {
+            const text = (row.textContent + ' ' + (row.dataset.terms || '')).toLowerCase();
+            row.hidden = !words.every(word => text.includes(word));
+        }
         for (const section of sections) section.hidden = !section.querySelector('a:not([hidden])');
         if (empty) empty.hidden = rows.some(row => !row.hidden);
     };

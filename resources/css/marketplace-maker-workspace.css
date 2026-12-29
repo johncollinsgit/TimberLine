@@ -360,3 +360,65 @@ body.mm-console button.ma-stop:not([hidden]) {
 @media(max-width:1079px) {
     .maker-workspace .mb-maker-start:has(.mb-maker-week):not(:has(.mb-maker-queue)) { row-gap:10px; }
 }
+
+
+/* The invitation holds until a deliberate press, even when setup just redirected. */
+.ma-gate {
+    position:absolute; inset:0; z-index:2; display:grid; place-items:center; padding:76px var(--ma-edge) 44px;
+    text-align:center; overflow:auto; background:
+        radial-gradient(ellipse at 52% 45%, #12251f40 12%, #07191680 68%, #061611cb 100%),
+        linear-gradient(#10221a17,#10221aa8), url('/images/marketplace/films/travelers-rest.webp') center 55%/cover;
+}
+.ma-gate > div { display:grid; justify-items:center; gap:10px; }
+html[data-basket-preview] body.mm-console .maker-arrival .ma-gate h2 {
+    max-width:14ch; font-size:clamp(42px,min(7vw,10.5vh),112px); line-height:1.04;
+    margin-bottom:clamp(14px,3.4vh,40px); text-shadow:0 2px 27px #07171098; text-wrap:balance;
+}
+html body.mm-console .maker-arrival button[data-arrival-enter] {
+    min-height:56px; background:#fff6da; border:1px solid #fff7de; color:#123727; gap:9px;
+    font-size:clamp(15px,1.5vw,19px); padding:14px clamp(16px,2.5vw,36px);
+    box-shadow:0 8px 40px #081d1966, 0 0 20px #fdc47326;
+}
+html body.mm-console .maker-arrival button[data-arrival-enter]:hover { background:#ffdfa0; }
+html body.mm-console .maker-arrival [data-gate-sound] { background:#101d1761; color:white; border-color:transparent; gap:8px; }
+.ma-gate [aria-pressed=true] .ma-cross, .ma-gate [aria-pressed=false] .ma-waves,
+.maker-arrival:has(.ma-gate:not([hidden])) :is(.ma-footer,[data-arrival-sound]),.ma-at-title .ma-watermark { display:none!important; }
+.ma-at-title .ma-top { justify-content:flex-end; }
+.maker-arrival .ma-title {
+    background:radial-gradient(ellipse at 50% 40%,#2d4938a0,#0a221ded 68%,#041a17 100%),
+        linear-gradient(#1029237a,#09221ca8), url('/images/marketplace/welcome/blue-ridge.webp') center/cover;
+}
+.maker-arrival .ma-title[data-scene]::before { background:radial-gradient(ellipse 28% 26% at 50% 42%,#eeb35432,transparent); opacity:0; }
+.maker-arrival .ma-title[data-scene] > div {
+    inset:64px 12px 80px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; max-height:none; overflow:visible;
+}
+.ma-booth { display:block; width:clamp(135px,min(24vw,33vh),310px); aspect-ratio:134 / 120; overflow:hidden; }
+.ma-booth img { display:block; width:calc(356 / 134 * 100%); max-width:none; height:100%; object-fit:fill; }
+.ma-alt-logo { width:min(54vw,310px); }
+.ma-prelude {
+    display:flex; gap:14px; align-items:center; font:600 clamp(11px,1vw,16px)/1.4 var(--sans, sans-serif);
+    color:#f6d497; text-transform:uppercase; letter-spacing:.29em; padding-left:.29em; margin:18px 0 10px;
+}
+.ma-prelude::before,.ma-prelude::after { content:''; width:clamp(34px,6vw,82px); height:1px; background:linear-gradient(90deg,transparent,#e8c782); }
+.ma-prelude::after { transform:rotate(180deg); }
+html[data-basket-preview] body.mm-console .maker-arrival .ma-title h2 { font-size:clamp(28px,min(8.95vw,10vh),116px); max-width:none; white-space:nowrap; letter-spacing:-.035em; }
+.ma-title h2 em { color:#e8bd79; font-style:normal; }
+.ma-line { color:#f8efd7; font-size:clamp(15px,1.55vw,25px); line-height:1.35; text-wrap:balance; margin-top:18px; padding:0 12px; }
+@media(prefers-reduced-motion:no-preference) {
+    .ma-title[aria-hidden=false] .ma-booth { animation:ma-unveil 1.45s cubic-bezier(.17,.77,.16,1) both; }
+    .ma-title[aria-hidden=false] .ma-prelude { animation:ma-inscription .9s .48s both; }
+    .ma-title[aria-hidden=false] h2 { animation:ma-inscription 1.12s 1s both; }
+    .ma-title[aria-hidden=false] .ma-line { animation:ma-inscription .85s 1.85s both; }
+    .maker-arrival .ma-title[data-scene][aria-hidden=false]::before { animation:ma-lamplight 1.6s 1s both; }
+}
+@keyframes ma-unveil { from { opacity:0; transform:scale(.88); } to { opacity:1; transform:none; } }
+@keyframes ma-inscription { from { opacity:0; transform:translateY(12px); filter:blur(5px); } to { opacity:1; transform:none; filter:none; } }
+@keyframes ma-lamplight { to { opacity:1; } }
+@media(max-height:520px) {
+    .maker-arrival .ma-title[data-scene] > div { inset:34px 10px 58px; }
+    .ma-booth { width:27vh; }
+    .ma-prelude,.ma-line { margin:6px 0; }
+    html[data-basket-preview] body.mm-console .maker-arrival .ma-gate h2 { font-size:32px; max-width:none; margin:0; }
+    .ma-gate { padding:60px 12px 12px; }
+}

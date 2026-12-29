@@ -10,7 +10,7 @@
 <section class="mb-feature" aria-label="Shop and discover" aria-roledescription="carousel" data-basket-feature>
     @include('marketplace.partials.basket-landing-search')
     @foreach($films as [$id, $film, $place, $topic, $title, $accent, $caption, $route, $action])
-        <video class="mb-film mb-film-{{ $film }}" aria-hidden="true" muted playsinline preload="none"
+        <video class="mb-film mb-film-{{ $film }}" aria-hidden="true" muted playsinline loop preload="none"
             poster="/images/marketplace/films/{{ $film }}.webp" data-film="/images/marketplace/films/{{ $film }}"></video>
         <div class="mb-slide" role="group" aria-roledescription="slide" aria-label="{{ $loop->iteration }} of {{ $loop->count }}, {{ $place }}"
              data-slide="{{ $id }}" @if(!$loop->first) hidden @endif>
@@ -33,6 +33,7 @@
                 <path class="mb-pause" d="M5 4h5v16H5zm9 0h5v16h-5z"/>
                 <path class="mb-play" d="M6 3v18l15-9z"/>
             </svg>
+            <span aria-hidden="true" hidden>Play video</span>
         </button>
         <button type="button" class="mb-prev-slide" aria-label="Previous slide">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>

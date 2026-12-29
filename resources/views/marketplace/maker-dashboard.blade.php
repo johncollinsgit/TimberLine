@@ -9,8 +9,6 @@
 .listing-entry details>summary{display:flex;justify-content:space-between;align-items:center;gap:8px}
 details[open]>summary>.listing-chevron{transform:rotate(180deg)}
 .mh-main #new-product label{font-size:15px}
-.listing-saved-photos{display:flex;flex-wrap:wrap;gap:6px}
-.listing-saved-photos img{object-fit:cover;border-radius:8px}
 .listing-draft-action .button{min-height:44px}
 .record-dialog .listing-delivery-link{display:inline-flex;min-height:44px;align-items:center;margin-bottom:8px}
 .record-dialog .listing-delivery-link+details{scroll-margin-top:12rem}

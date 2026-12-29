@@ -54,6 +54,14 @@
                             href="{{ route('marketplace.public.maker.product-preview', [$listing->maker_id, $option->id, 'from'=>'shop', 'page'=>max(1, request()->integer('page'))]) }}">{{ $option->variant_label }}</a>
                     @endforeach
                 </nav>
+            @elseif(!$productPreview && isset($publicOptions) && $publicOptions->count() > 1)
+                <nav class="maker-preview-actions" aria-label="Product options">
+                    @foreach($publicOptions as $option)
+                        <a class="button compact {{ $option->is($listing) ? '' : 'secondary' }}"
+                            @if($option->is($listing)) aria-current="true" @endif
+                            href="{{ route('marketplace.public.product', $option->slug) }}">{{ $option->variant_label }} · {{ '$'.number_format($option->price_cents / 100, 2) }}</a>
+                    @endforeach
+                </nav>
             @elseif(filled($listing->variant_label))<p>{{ $listing->variant_label }}</p>@endif
             @unless($productPreview)
                 @include('marketplace.reviews.summary')

@@ -61,7 +61,19 @@ class CustomerFavoritesController extends Controller
                 ->appends(['view' => 'makers', 'add' => 1, 'maker_q' => $makerQuery ?: null]);
         }
 
+        // Keep discovery separate from actual saves and never fill a member's lists for them.
+        $empty = ($view === 'saved' && ! $savedCount) || ($view === 'liked' && ! $liked->total());
+        $suggestions = collect();
+        if ($empty) {
+            $suggestions = Listing::publiclyVisible()->inStock()
+                ->whereNotIn('maker_id', app(\App\Services\Marketplace\MakerCommunity::class)->blockedShops($identity))
+                ->whereJsonLength('images', '>', 0)
+                ->onePerProduct()->with('maker')->latest('id')->limit(16)->get()
+                ->filter(fn (Listing $item) => filled($item->images[0] ?? null))->unique('maker_id')->take(4);
+        }
+
         return response()->view('marketplace.customer-favorites', [
+            'suggestions' => $suggestions,
             ...compact('view', 'makers', 'saved', 'liked', 'savedCount', 'selections', 'taggedProducts', 'savedReferrals', 'unavailable'),
             ...compact('canAdd', 'adding', 'makerQuery', 'choices'),
             'shareKey' => $list?->share_key,

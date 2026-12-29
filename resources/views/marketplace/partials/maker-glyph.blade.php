@@ -22,6 +22,10 @@
         @case('pen')<path d="M3 21l1-5L17 3a2.8 2.8 0 0 1 4 4L8 20zM15 5l4 4"/>@break
         @case('eye')<path d="M1.5 12S5 5 12 5s10.5 7 10.5 7S19 19 12 19 1.5 12 1.5 12Z"/><circle cx="12" cy="12" r="3.2"/>@break
         @case('share')<path d="M12 15V2M7 7l5-5 5 5M7 11H4v10h16V11h-3"/>@break
+        @case('chart')<path d="M3 3v17h18M7 16v-5m5 5V5m5 11V9"/>@break
+        @case('community')<path d="M21 11a9 9 0 0 1-9 9H8l-5 2 1.4-5.6A9 9 0 1 1 21 11ZM8 9h8m-8 4h5"/>@break
+        @case('video')<rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/>@break
+        @case('clip')<rect x="5" y="2" width="14" height="20" rx="4"/><path d="m10 9 5 3-5 3z"/>@break
         @case('plus')<path d="M5 12h14M12 5v14"/>@break
     @endswitch
 </svg>

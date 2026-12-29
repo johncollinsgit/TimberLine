@@ -29,6 +29,12 @@
                     @include('marketplace.videos.theater-icon', ['icon' => $symbol]) {{ $label }}
                 </a>
             @endforeach
+            @if($memberHome?->shop?->status === 'approved' && !request()->attributes->has('studio_maker'))
+                <a class="mm-watch-studio" href="{{ route('marketplace.public.maker.videos', $memberHome->shop->id) }}">
+                    @include('marketplace.partials.maker-glyph', ['glyph' => 'plus'])
+                    {{ \App\Models\Marketplace\MakerVideo::invited($memberHome->shop->id) ? 'Upload' : 'Studio' }}
+                </a>
+            @endif
         </nav>
     @endunless
     <form action="{{ route('marketplace.public.watch') }}" role="search" class="cinema-search">
@@ -48,6 +54,9 @@
             <div class="cinema-drawer">
                 @include('marketplace.videos.library')
                 <nav aria-label="Browse videos" class="cinema-browse">
+                    @if($memberHome?->shops->isNotEmpty())
+                        <a href="{{ app(\App\Services\Marketplace\MakerWorkspaces::class)->home($memberHome->shops, $memberHome->shop) }}">Maker workspace</a>
+                    @endif
                     @if($memberHome?->canSwitch())
                         <a href="{{ route('marketplace.public.account') }}#settings">Settings</a>
                     @endif
