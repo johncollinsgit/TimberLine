@@ -1,3 +1,13 @@
+## Trajectory · Planning and standalone signup
+
+Plan opens with savings runway, upcoming bills and debt payoff. Runway shows
+when cash reaches a month of living costs and when it runs out. The optional
+metals scenario keeps the last-resort silver separate. Debt detail compares
+annual rates in vertical bars and shows dated evidence alongside estimates.
+
+The standalone host has its own sign-in and verified household signup. It
+uses the same household records and permissions for returning users.
+
 ## Trajectory · Daily mobile tasks
 
 Transactions use a compact toolbar and a dedicated selection mode. The category chart opens the matching transactions directly. Category confirmation preserves undo, with a brief celebration that respects the phone’s motion preference. The transaction sheet leads with merchant, amount, date and category.

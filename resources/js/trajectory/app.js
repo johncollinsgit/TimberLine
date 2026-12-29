@@ -1490,12 +1490,24 @@ function boot() {
   const foregroundEligible=()=>canRefreshFinance({visible:!document.hidden,online:navigator.onLine!==false,hasData:!!data&&!isFutureMonth(),tab,scope,
     loading:$('#tr-content').getAttribute('aria-busy')==='true'||visualFinance.isBusy(),
     editing:!!document.querySelector('dialog[open],#tr-mobile-drawer[role="dialog"],#tr-report-controls[data-open],#tr-options-toggle[aria-expanded="true"],#tr-content details[open]')||document.activeElement?.matches('input,select,textarea,[contenteditable="true"]'),
-    linking:linkInProgress,restoring:restoringNavigation,oauth:new URLSearchParams(location.search).has('oauth_state_id'),hasMetals:!!data?.metals?.length});
+    linking:linkInProgress,restoring:restoringNavigation,oauth:new URLSearchParams(location.search).has('oauth_state_id'),hasMetals:!!data?.metals?.length,
+    hasActiveRunway:!!(data?.household_runway?.metals?.length || data?.household_runway?.config?.use_report_income)});
   const refreshForeground=createForegroundRefresh({eligible:foregroundEligible,
     snapshot:()=>JSON.stringify([reportContext(),tab,visualFinance.capture(),loadVersion,foregroundInteraction]),
     refresh:async isCurrent=>{
       const position=window.scrollY,focus=focusDescriptor(),tableScroll=[...root.querySelectorAll('#tr-content .vf-table-wrap,#tr-content .tr-table-wrap')].map(node=>({left:node.scrollLeft,top:node.scrollTop}));
       try{
+        if(tab==='planning'&&isPlanContext(data)){
+          const query=dashboardPath(active).split('?')[1];
+          const result=validatePlanContext(await api(endpoint('/plan-context')+'?'+query),spaces.find(row=>row.id===active),accountFilter,{range:reportingRange,from:$('#tr-start').value,through:$('#tr-end').value});
+          if(!isCurrent())return false;
+          if(JSON.stringify(result.household_runway)!==JSON.stringify(data.household_runway)){
+            data=result;
+            render();
+            window.scrollTo(0,position);
+          }
+          return true;
+        }
         const primary=scope!=='both'&&isVisualFinanceView(tab);
         const previousReport=visualFinance.getReport(), previousBudgets=visualFinance.getBudgets();
         const [raw,refreshed]=await Promise.all([api(primary?endpoint(visualContextPath(accountFilter,data.range.end.slice(0,7))):dashboardPath(active)),tab==='assets'?Promise.resolve(true):visualFinance.refresh({background:true,isCurrent})]);

@@ -110,16 +110,22 @@ test('linked books forecast a household share and a cross-month bank match is co
         'created_by' => $this->owner->id, 'created_at' => now(), 'updated_at' => now()]);
     $bank = Account::create(['space_id' => $business->id, 'kind' => 'cash', 'source_key' => 'fixture:business',
         'name' => 'Fictional sending account', 'currency' => 'USD']);
-    $append = function (Account $account, $date, $cents) {
-        app(LedgerService::class)->ingest($account, [['id' => 'pair', 'date' => $date, 'merchant' => 'Fictional bank transfer', 'amount_cents' => $cents]]);
+    $append = function (Account $account, $date, $cents, $key = 'distribution') {
+        app(LedgerService::class)->ingest($account, [['id' => $key, 'date' => $date, 'merchant' => 'Fictional bank transfer', 'amount_cents' => $cents]]);
 
-        return Transaction::where('account_id', $account->id)->where('source_key', $account->source_key.':pair')->sole();
+        return Transaction::where('account_id', $account->id)->where('source_key', $account->source_key.':'.$key)->sole();
     };
     $out = $append($bank, '2027-01-31', -50000);
     $in = $append($this->cash, '2027-02-02', 50000);
     app(ReconciliationService::class)->confirm($this->owner, $this->home, [
         'left_id' => $in->id, 'right_id' => $out->id, 'left_version' => $in->version, 'right_version' => $out->version,
         'kind' => 'owner_distribution',
+    ]);
+    $contribution = $append($this->cash, '2027-02-08', -3000, 'contribution');
+    $received = $append($bank, '2027-02-09', 3000, 'contribution');
+    app(ReconciliationService::class)->confirm($this->owner, $this->home, [
+        'left_id' => $contribution->id, 'right_id' => $received->id, 'left_version' => $contribution->version, 'right_version' => $received->version,
+        'kind' => 'transfer',
     ]);
     $connection = IntegrationConnection::create(['tenant_id' => $tenant->id, 'provider' => 'quickbooks', 'status' => 'connected']);
     QuickBooksReportingSnapshot::create(['tenant_id' => $tenant->id, 'integration_connection_id' => $connection->id,
@@ -129,7 +135,10 @@ test('linked books forecast a household share and a cross-month bank match is co
                 'EndPeriod' => '2027-01-31', 'ReportBasis' => 'Accrual', 'SummarizeColumnsBy' => 'Total']]]);
     $this->patchJson($this->path.'/household-runway', ['version' => 0, 'year' => 2027, 'business_space_id' => $business->id,
         'share_bps' => 1000, 'pay_lag_months' => 1, 'use_report_income' => true, 'income_override_cents' => 0,
-        'contributions' => [['business_space_id' => $business->id, 'date' => '2027-02-22', 'amount_cents' => 30000]]])->assertOk();
+        'contributions' => [
+            ['business_space_id' => $business->id, 'date' => '2027-02-11', 'amount_cents' => 3000],
+            ['business_space_id' => $business->id, 'date' => '2027-02-22', 'amount_cents' => 30000],
+        ]])->assertOk();
     $this->getJson($this->path.'/plan-context')->assertOk()
         ->assertJsonPath('household_runway.available_cents', 750000)
         ->assertJsonPath('household_runway.months.0.paid_cents', 50000)

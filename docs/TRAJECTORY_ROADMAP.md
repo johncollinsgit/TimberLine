@@ -2,6 +2,21 @@
 
 Baseline audit opened December 1, 2026 against `bdddb8569`. The production readiness endpoint and active Forge checkout both reported this SHA. Existing financial data and bank connections are read-only during acceptance. Use dedicated fictional customers and disposable databases for changes. Store customer-specific evidence outside Git.
 
+## Household planning wizard and savings runway
+
+The three starting goals are savings runway, upcoming bills and debt payoff.
+Runway separates the one-month warning from the first month cash reaches zero.
+It compares updated gross-sales estimates with reviewed household receipts
+and shows the cash effect of a dated business contribution. A forecast-only
+loan exclusion keeps past proceeds from repeating in the debt and cash models.
+Dated quotes and saved holdings support a separate metals scenario.
+
+The implementation uses `HouseholdRunwayService`, `RunwayRevenueService`,
+the existing household Plan context and `plan-wizard.js`. Local fixtures cover
+cross-month receipt matching, historical sales import, exclusion of a one-time
+loan, forecast updates and dated price fallback. The workflow still needs
+protected release and acceptance with the intended provider connections.
+
 ## One-time QuickBooks forecast import
 
 Business forecast setup can preview one company-scoped monthly P&L, match the calendar months to the first forecast year and map expense accounts to funding accounts. Historical income is an optional receipts estimate. Booked COGS and cash purchases have separate inputs. Saving a scenario and applying its budget remain explicit actions.

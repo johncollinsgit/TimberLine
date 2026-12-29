@@ -1,8 +1,9 @@
 // These reads update saved figures only. Bank/provider synchronization remains
 // an explicit server/feed operation, and navigation/editing always wins.
-export function canRefreshFinance({visible, online, hasData, tab, scope, loading, editing, linking, restoring, oauth, hasMetals = false}) {
+export function canRefreshFinance({visible, online, hasData, tab, scope, loading, editing, linking, restoring, oauth, hasMetals = false, hasActiveRunway = false}) {
   return visible && online && hasData && !loading && !editing && !linking && !restoring && !oauth
-    && ((scope !== 'both' && ['overview', 'home-pies', 'analysis', 'budget'].includes(tab)) || (tab === 'assets' && hasMetals));
+    && ((scope !== 'both' && ['overview', 'home-pies', 'analysis', 'budget'].includes(tab))
+      || (tab === 'assets' && hasMetals) || (tab === 'planning' && scope === 'personal' && hasActiveRunway));
 }
 
 export function createForegroundRefresh({eligible, snapshot, refresh}) {
