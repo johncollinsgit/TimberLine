@@ -336,6 +336,10 @@ jobs:
         - teams
         - commerce
         - workspace
+        - marketplace
+        - trajectory
+        - website
+        - fleet-property
     steps:
     - name: Checkout code
       uses: actions/checkout@v6
@@ -460,46 +464,46 @@ jobs:
       if: matrix.group == 'commerce'
     - name: Verify native shipping desktop and mobile recovery
       run: node --test tests/e2e/website-shipping.test.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'website'
     - name: Verify Website editor save ordering and recovery
       run: |
         npx tsc --noEmit --jsx react-jsx --module ESNext --moduleResolution Bundler --target ES2022 --lib ES2022,DOM --esModuleInterop --skipLibCheck resources/js/managed-website/editor.tsx
         node --test tests/e2e/website-editor-save-recovery.test.mjs
         node --test tests/e2e/self-service-trial-controls.test.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'website'
     - name: Verify Trajectory mobile household navigation
       run: npm run test:trajectory:mobile
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'trajectory'
     - name: Verify Trajectory sales tax desktop and mobile evidence
       run: node tests/e2e/trajectory-sales-tax.browser.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'trajectory'
     - name: Verify Trajectory money flow and owned cash evidence
       run: node tests/e2e/trajectory-money-flow.browser.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'trajectory'
     - name: Verify Trajectory visual analysis and purchase conversations
       run: |
         node tests/e2e/trajectory-visual-finance.browser.mjs
         node tests/e2e/trajectory-assistant.browser.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'trajectory'
     - name: Verify Trajectory progressive startup
       run: node tests/e2e/trajectory-bootstrap.browser.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'trajectory'
     - name: Verify Trajectory SimpleFIN connection path
       run: node tests/e2e/trajectory-simplefin.browser.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'trajectory'
     - name: Verify Trajectory chart explanations
       run: node tests/e2e/trajectory-donut-explanation.browser.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'trajectory'
     - name: Verify Trajectory phone review and native budget details
       run: |
         node tests/e2e/trajectory-phone-ledger.browser.mjs
         node tests/e2e/trajectory-budget-detail.browser.mjs
         node tests/e2e/trajectory-split-editor.browser.mjs
         node tests/e2e/trajectory-bills-home.browser.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'trajectory'
     - name: Verify Fleet embedding and allowance in Chromium and WebKit
       run: npm run test:highlevel-fleet
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'fleet-property'
     - name: Verify native parcel and freight workflows with fictional providers
       run: |
         npm run test:shipping
@@ -518,18 +522,18 @@ jobs:
       run: |
         node --test tests/e2e/marketplace-studio-package.test.mjs
         MARKETPLACE_CONSOLE_FIXTURES=1 php vendor/bin/pest --compact tests/Feature/Marketplace/MakerVideoTest.php
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'marketplace'
     - name: Verify Marketplace management in Chromium and WebKit
       run: |
         MARKETPLACE_CONSOLE_FIXTURES=1 php vendor/bin/pest --compact tests/Feature/Marketplace/MarketManagementTest.php
         npx playwright test -c playwright.marketplace.config.ts
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'marketplace'
     - name: Verify native property workspace in Chromium and WebKit
       run: node tests/e2e/rentals-workspace.browser.mjs
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'fleet-property'
     - name: Verify public offer and accessibility in Chromium and WebKit
       run: npx playwright test -c playwright.public.config.ts --grep-invert 'stable public'
-      if: matrix.group == 'workspace'
+      if: matrix.group == 'website'
     - name: Retain browser failure evidence
       if: failure()
       uses: actions/upload-artifact@v4

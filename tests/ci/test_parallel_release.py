@@ -104,10 +104,39 @@ class ParallelReleaseTest(unittest.TestCase):
         self.assertNotIn('continue-on-error', step)
         browser = next(step for step in self.jobs['browser']['steps'] if step.get('name') ==
                        'Verify Website editor save ordering and recovery')
-        self.assertEqual(browser['if'], "matrix.group == 'workspace'")
+        self.assertEqual(browser['if'], "matrix.group == 'website'")
         self.assertIn('node --test tests/e2e/website-editor-save-recovery.test.mjs', browser['run'])
         self.assertIn('node --test tests/e2e/self-service-trial-controls.test.mjs', browser['run'])
         self.assertNotIn('continue-on-error', browser)
+
+    def test_product_browser_jobs_are_independently_retryable(self):
+        browser = self.jobs['browser']
+        groups = browser['strategy']['matrix']['group']
+        self.assertCountEqual(groups, ['teams', 'commerce', 'workspace', 'marketplace',
+                                       'trajectory', 'website', 'fleet-property'])
+        self.assertEqual(browser['runs-on'], 'ubuntu-24.04')
+        self.assertEqual(browser['environment'], 'Testing')
+        self.assertFalse(browser['strategy']['fail-fast'])
+        owners = {
+            'marketplace': ('Prepare Watch and maker Studio', 'Verify Marketplace management'),
+            'trajectory': ('Verify Trajectory',),
+            'website': ('Verify Website editor', 'Verify native shipping', 'Verify public offer'),
+            'fleet-property': ('Verify Fleet embedding', 'Verify native property'),
+            'workspace': ('Verify shared customer', 'Verify workspace branch',
+                          'Verify conversational voice', 'Verify native parcel'),
+            'teams': ('Verify event application',),
+            'commerce': ('Verify Birthday Club',),
+        }
+        for group, prefixes in owners.items():
+            for prefix in prefixes:
+                steps = [step for step in browser['steps'] if step.get('name', '').startswith(prefix)]
+                self.assertTrue(steps, prefix)
+                for step in steps:
+                    self.assertEqual(step['if'], f"matrix.group == '{group}'")
+                    self.assertNotIn('continue-on-error', step)
+        names = [step.get('name', '') for step in browser['steps']]
+        self.assertLess(names.index('Prepare Watch and maker Studio browser fixtures'),
+                        names.index('Verify Marketplace management in Chromium and WebKit'))
 
     def test_stable_required_checks_depend_on_all_work_and_always_verify_success(self):
         for job_id, name, dependencies in [('ci', 'ci (8.4)', ['plan', 'build', 'php', 'browser']),

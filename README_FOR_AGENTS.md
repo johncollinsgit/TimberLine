@@ -75,7 +75,7 @@ validation tier from the exact diff. Do not manually bypass or force a tier.
    automatically admits small literal copy/visual edits in approved views/CSS
    to presentation validation: production build, compiled views, auth/tenant/IDOR
    checks and desktop/mobile Chromium/WebKit smoke. Unknown, mixed, behavioral,
-   financial, schema and CI changes run the full six PHP shards, three browser
+   financial, schema and CI changes run the full six PHP shards, seven browser
    groups and four MySQL groups. Required check names remain `ci (8.4)` and
    `mysql migration recovery`; only policy-proven presentation skips are valid.
    Missing, failed, cancelled or unexpected skipped prerequisites fail closed.
