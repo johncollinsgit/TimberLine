@@ -55,8 +55,12 @@ All other diffs, manual/reusable runs and the nightly 08:00 UTC schedule run:
   automatically and unsupported discovery definitions fail closed.
   Each worker retains Node 22/npm dependencies, Ghostscript and the pinned
   tracer because PHP's real label-conversion tests invoke those tools.
-- Three browser groups: Teams, commerce, and other workspaces. Chromium and
-  WebKit coverage, fixture-specific PHP checks, TypeScript checks, and Shopify
+- Seven independent browser jobs cover Teams, commerce, shared workspace,
+  Markets & Makers, Trajectory, websites and Fleet/property. Each uses the
+  same build artifact. Keep fixture generation with its consumer on the same
+  runner. For a transient failure on an unchanged revision, rerun only the
+  affected job and its dependent gate. A new commit requires fresh checks.
+  Chromium and WebKit coverage, fixture-specific PHP checks, TypeScript checks, and Shopify
   Function validation remain in their original commands.
 - Four MySQL 8.4 groups: schema/recovery, durable subscription workflows, platform
   email outbox, and concurrency. Each runner owns a separate disposable MySQL
