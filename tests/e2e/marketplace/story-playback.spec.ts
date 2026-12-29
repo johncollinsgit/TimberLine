@@ -251,6 +251,11 @@ for (const disabled of [false, true]) {
         await expect(page).toHaveURL(/\/products\/bowl$/);
         await page.goBack();
         await restored();
+        // Native Back can apply the Shop return fragment after pageshow, too.
+        if (page.context().browser()?.browserType().name() === 'webkit') {
+            await post.evaluate(node => node.scrollIntoView({block:'start', behavior:'instant'}));
+            await restored();
+        }
         await post.locator('a.post-clip').click();
         await page.getByRole('link', {name:'Back to Community'}).click();
         await restored();

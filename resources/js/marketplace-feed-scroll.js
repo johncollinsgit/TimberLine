@@ -1,3 +1,4 @@
+import {alignStoryAnchor} from './marketplace-story-anchor.js';
 import {mountShare} from './marketplace-feed.js';
 import {mountStoryActions} from './marketplace-story-actions.js';
 
@@ -20,18 +21,21 @@ function rememberPlace(feed) {
         const position = {id: post.id, top: post.getBoundingClientRect().top};
         try { history.replaceState({...history.state, makerFeed: position}, '', url); } catch { /* Native Back still works. */ }
     });
-    const saved = history.state?.makerFeed;
-    if (!saved || location.hash !== '#' + saved.id || !Number.isFinite(saved.top)) return;
-    if (history.state?.watchPlace?.id === saved.id) return;
-    const post = document.getElementById(saved.id);
-    if (!post || !feed.contains(post)) return;
-    // As with Watch, let WebKit apply its fragment scroll before correcting
-    // the card offset. A first-frame correction can be overwritten on Back.
-    const restore = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-        window.scrollBy({top: post.getBoundingClientRect().top - saved.top, behavior: 'instant'});
-    }));
+    function restore() {
+        // A cached feed was mounted before the shopper opened the product.
+        // Read the current history entry on each return, not just at mount.
+        const saved = history.state?.makerFeed;
+        if (!saved || location.hash !== '#' + saved.id || !Number.isFinite(saved.top)) return;
+        if (history.state?.watchPlace?.id === saved.id) return;
+        const post = document.getElementById(saved.id);
+        if (!post || !feed.contains(post)) return;
+        if (saved.top >= 0) alignStoryAnchor(post, saved.top);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            window.scrollBy({top: post.getBoundingClientRect().top - saved.top, behavior: 'instant'});
+        }));
+    }
+    window.addEventListener('pageshow', restore);
     if (document.readyState === 'complete') restore();
-    else window.addEventListener('pageshow', restore, {once: true});
 }
 
 const snoozeKey = 'mm-hide-maker-invitations';
