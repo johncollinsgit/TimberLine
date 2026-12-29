@@ -1,3 +1,4 @@
+import {alignStoryAnchor} from './marketplace-story-anchor.js';
 import {validWatchOrigin, watchArrival} from './marketplace-product-return.js';
 
 // A transient hand-off within this tab. Never store feed content or viewing progress.
@@ -61,6 +62,9 @@ function remember(root) {
         if (!place || location.hash !== '#' + place.id || !Number.isFinite(place.top)) return;
         const card = document.getElementById(place.id);
         if (!card || !root.contains(card)) return;
+        if (saved?.restore === '/stories' && place === saved.place && place.top >= 0) {
+            alignStoryAnchor(card, place.top);
+        }
         requestAnimationFrame(() => requestAnimationFrame(() => {
             const rail = card.closest('.cinema-rail');
             if (rail && Number.isFinite(place.left)) rail.scrollLeft = place.left;

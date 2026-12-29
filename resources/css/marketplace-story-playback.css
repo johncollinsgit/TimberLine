@@ -1,0 +1,123 @@
+/* Only the opt-in light Community feed creates these frames. The original
+   Watch link sizes each card and stays tappable through the video. */
+[data-basket-preview] #feed.story-autoplay .feed-frame {
+    position: relative;
+    isolation: isolate;
+}
+[data-basket-preview] #feed.story-autoplay .feed-frame .post-clip > img:not(.post-clip-backdrop) {
+    display: block;
+    width: 100%;
+    max-height: min(65svh, 630px);
+    object-fit: contain;
+    object-position: center;
+}
+[data-basket-preview] #feed.story-autoplay .feed-frame .post-clip-backdrop {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: blur(22px) brightness(.6);
+    transform: scale(1.2);
+    z-index: -2;
+}
+[data-basket-preview] #feed .feed-frame video,
+[data-basket-preview] #feed .feed-frame .feed-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+[data-basket-preview] #feed .feed-frame video {
+    object-fit: contain;
+    opacity: 0;
+}
+[data-basket-preview] #feed .feed-frame.seen video { opacity: 1; }
+[data-basket-preview] #feed .feed-frame.seen .post-clip > img:not(.post-clip-backdrop),
+[data-basket-preview] #feed .feed-frame.seen .post-clip > svg { visibility: hidden; }
+[data-basket-preview] #feed .feed-frame.seen .post-clip > small {
+    bottom: 18px;
+    right: auto;
+    left: 61px;
+    z-index: 1;
+    border-radius: 18px;
+    background: #081710bf;
+    font: 600 12px/1.15 var(--mb-sans, sans-serif);
+    padding: 5px 9px;
+}
+/* Keep the founder's original greeting and Watch link below the picture. */
+[data-basket-preview] #feed .feed-welcome { margin: 12px 0 16px; }
+[data-basket-preview] #feed .feed-welcome .founder-welcome { position: relative; margin: 0; }
+[data-basket-preview] #feed .feed-welcome video,
+[data-basket-preview] #feed .feed-welcome .feed-overlay {
+    inset: 0 0 auto;
+    aspect-ratio: 1.72;
+    height: auto;
+}
+[data-basket-preview] #feed .feed-welcome video { background: #142a22; }
+[data-basket-preview] #feed .feed-frame .feed-ctrl {
+    display: none;
+    position: absolute;
+    bottom: 10px;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #fff6;
+    border-radius: 50%;
+    background: #12251bd9;
+    color: white;
+    pointer-events: auto;
+    cursor: pointer;
+    font: 700 14px/1 var(--mb-sans, sans-serif);
+}
+[data-basket-preview] #feed.story-autoplay .feed-frame.seen .feed-ctrl:not([hidden]),
+[data-basket-preview] #feed.story-autoplay .feed-frame.stopped .feed-ctrl.play { display: grid; }
+[data-basket-preview] #feed .feed-frame .feed-ctrl:focus-visible {
+    outline: 3px solid white;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 6px #12251b;
+}
+[data-basket-preview] #feed .feed-frame .feed-ctrl svg {
+    width: 21px;
+    height: 21px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+[data-basket-preview] #feed .feed-frame .feed-ctrl.play { left: 11px; }
+[data-basket-preview] #feed .feed-frame .feed-ctrl.audio { right: 11px; }
+[data-basket-preview] #feed .feed-frame .feed-ctrl.captions { right: 62px; }
+[data-basket-preview] #feed .feed-frame .feed-ctrl[aria-pressed=true] { color: #142a22; background: white; }
+[data-basket-preview] #feed .feed-frame .feed-cue { display: none; }
+[data-basket-preview] #feed .feed-frame.seen .feed-cue:not(:empty) {
+    display: block;
+    position: absolute;
+    bottom: 62px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 24px);
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #071510e8;
+    color: white;
+    font: 600 16px/1.3 var(--mb-sans, sans-serif);
+    white-space: pre-line;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+[data-basket-preview] #feed .feed-frame.seen .feed-progress {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 3px;
+    background: #ffdf9d;
+    transform-origin: left;
+    transform: scaleX(0);
+}

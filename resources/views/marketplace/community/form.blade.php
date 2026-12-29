@@ -19,9 +19,17 @@
         @php($profileName = ($basketPreview ?? false) && isset($viewer) && $authors->has('customer')
             ? app(\App\Services\Marketplace\MakerCommunity::class)->names('person', [$viewer->id])->get($viewer->id) : null)
         @unless(str_starts_with($preferredActor ?? '', 'market:'))
-            <label>Public name <small>(for personal posts)</small><input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name', $profileName) }}"></label>
+            @if(!empty($quickStory))
+                <label class="writing-as">
+                    <span class="writing-avatar"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 7 0 0 1 16 0v2"/></svg></span>
+                    <span>Public name<input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name', $profileName) }}"></span>
+                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="m16 4 4 4M4 16 17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1z"/></svg>
+                </label>
+            @else
+                <label>Public name <small>(for personal posts)</small><input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name', $profileName) }}"></label>
+            @endif
         @endunless
-        <label>Your post<textarea name="body" rows="3" maxlength="3000">{{ old('body') }}</textarea></label>
+        <label>@if(!empty($quickStory))<span class="sr-only">Your post</span>@else Your post @endif<textarea name="body" rows="3" maxlength="3000" @if(!empty($quickStory)) placeholder="What’s happening?" @endif>{{ old('body') }}</textarea></label>
     @endif
     @unless($photoFirst ?? false)<details @if($errors->hasAny(['photo', 'alt', 'feature_consent'])) open @endif><summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m3 17 5-4 4 3 5-6 4 5"/></svg> Add a photo</summary>@endunless
         <label>Photo <small>(JPEG, PNG or WebP, up to 4 MB)</small><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
@@ -37,7 +45,7 @@
             <label class="check"><input type="checkbox" name="show_on_profile" value="1" @checked(!old('request_key') || old('show_on_profile'))> Show on my profile</label>
             <small>Public in Community. A different name keeps this post off your profile.</small>
         @else
-            <p class="fine-print">Public in Community. A blank personal name appears as Market member.</p>
+            <p class="fine-print">{{ !empty($quickStory) ? 'Public in Community' : 'Public in Community. A blank personal name appears as Market member.' }}</p>
         @endif
     @endif
     <button class="button">{{ $replyTo ? (isset($question) ? 'Reply' : 'Comment') : 'Post' }}</button>

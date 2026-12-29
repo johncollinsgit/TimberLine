@@ -4,11 +4,16 @@
         'journal' => 'Studio journal', 'introduction' => 'Meet a maker', 'recap' => 'Market recap', default => null,
     };
     $stories = app(\App\Services\Marketplace\StudioStories::class);
-    $destinations = $resolvedLinks ?? $stories->links($entry, $storyDates ?? null, $viewer ?? null);
+    $feedPost = is_array($post ?? null) && ($post['record'] ?? null) === $entry ? $post : null;
+    $destinations = $resolvedLinks ?? $feedPost['storyLinks'] ?? $stories->links($entry, $storyDates ?? null, $viewer ?? null);
     $notice = isset($resolvedLinks) ? null : $stories->storyNotice($entry, $destinations);
     $cancelled = $destinations['event']['cancelled'] ?? false;
     $excerpt = $story['format'] === 'journal' && !($fullStory ?? false) && mb_strlen($entry->body) > 260;
     $actions = array_filter($destinations, fn ($destination) => isset($destination['url']));
+    $storyAction = $feedPost['action'] ?? null;
+    if ($storyAction) {
+        unset($actions[$storyAction['kind'] === 'date' ? 'event' : 'product']);
+    }
 @endphp
 @if($notice || $cancelled)
     <div class="lineup-note">
@@ -72,4 +77,7 @@
             </a>
         @endforeach
     </div>
+@endif
+@if($storyAction)
+    @include('marketplace.partials.story-action')
 @endif

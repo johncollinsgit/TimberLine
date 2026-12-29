@@ -48,6 +48,8 @@
             <a href="{{ route('marketplace.public.plus.preferences') }}">Set up text alerts</a>
         @endif
         @if(filled($name))
+            <input type="hidden" name="share_friends" value="0">
+            <label><input type="checkbox" name="share_friends" value="1" @checked($settings['friendShares']->get($market->id) === $market->starts_at->timestamp)> Show friends I’m going</label>
             <input type="hidden" name="share_name" value="0">
             <label><input type="checkbox" name="share_name" value="1" @checked($plan->share_name ?? false)> Show “{{ $name }}” to the organizer</label>
         @else

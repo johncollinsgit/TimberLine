@@ -30,6 +30,7 @@ use App\Services\Marketplace\TopComment;
 use App\Services\Marketplace\VideoComments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class CommunityController extends Controller
@@ -82,11 +83,12 @@ class CommunityController extends Controller
 
     public function show(Request $request, int $entry, MarketplaceFeed $feed)
     {
+        $sheet = $request->header('X-Story-Discussion') === '1';
         $viewer = $this->access->identity($request);
         $post = CommunityEntry::forFeed($viewer)->whereNull('parent_id')->find($entry);
         $position = $feed->returnPosition($request->query());
         if (! $post) {
-            abort_if($request->expectsJson(), 404);
+            abort_if($sheet || $request->expectsJson(), 404);
 
             return $this->unavailable($viewer, $position);
         }
@@ -95,11 +97,20 @@ class CommunityController extends Controller
 
         $top = TopComment::thread($post->id, $viewer);
 
-        $respond = $viewer ? $request->old('reply_to_id', $request->query('respond')) : null;
+        $respond = $sheet ? $request->query('respond') : ($viewer ? $request->old('reply_to_id', $request->query('respond')) : null);
         $question = $respond && is_scalar($respond) ? CommunityEntry::visible($viewer)->forParticipant($viewer)
             ->where('parent_id', $post->id)->whereNull('reply_to_id')->find((int) $respond) : null;
 
         $circleId = $this->circles->circleForEntry($post);
+        if ($sheet) {
+            // Circles have their own audience, author and reply controls.
+            abort_if($circleId || ($request->has('respond') && ! $question), 404);
+
+            return response()->view('marketplace.partials.story-replies', [
+                ...compact('viewer', 'post', 'top', 'question'), 'comments' => $replies,
+                'authors' => $viewer ? $this->authors->choices($viewer) : collect(),
+            ])->header('Cache-Control', 'private, no-store')->header('Vary', 'X-Story-Discussion');
+        }
         $circle = $circleId ? $this->circles->readable($viewer)->where('id', $circleId)->firstOrFail() : null;
         $privateCircle = $circle?->visibility === 'private';
         $authors = $viewer ? $this->authors->choices($viewer) : collect();
@@ -340,6 +351,7 @@ class CommunityController extends Controller
 
         if ($request->wantsJson()) {
             return response()->json(['status' => $status, 'published' => $published,
+                ...($entry ? ['next_key' => (string) Str::uuid()] : []),
                 'url' => $published ? route('marketplace.public.community.permalink', $item->id) : null,
             ], $published ? 200 : 202)->header('Cache-Control', 'private, no-store');
         }

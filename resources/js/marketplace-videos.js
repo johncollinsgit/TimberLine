@@ -30,6 +30,12 @@ for (const stage of document.querySelectorAll('[data-film-stage]')) {
 const makerFeed = document.querySelector('#feed[data-feed-page]');
 if (makerFeed) {
     import('./marketplace-feed-scroll.js').then(({mountFeed}) => mountFeed(makerFeed, mountStage));
+    if (makerFeed.matches('.stories-stream') && document.documentElement.hasAttribute('data-basket-preview')) {
+        import('./marketplace-stories.js');
+        if (makerFeed.hasAttribute('data-story-playback')) {
+            import('./marketplace-story-playback.js').then(({mountStoryPlayback}) => mountStoryPlayback(makerFeed, recordPlay));
+        }
+    }
 }
 
 for (const detail of document.querySelectorAll('[data-film-detail]')) mountTranscript(detail);

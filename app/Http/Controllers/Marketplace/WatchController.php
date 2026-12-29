@@ -12,6 +12,7 @@ use App\Services\Marketplace\MakerVideoCatalog;
 use App\Services\Marketplace\MakerVideoQualities;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\TaggedStoreOptions;
+use App\Services\Marketplace\VideoComments;
 use App\Services\Marketplace\VideoEngagement;
 use App\Services\Marketplace\WatchMarkets;
 use Illuminate\Http\Request;
@@ -174,10 +175,20 @@ class WatchController extends Controller
     public function show(Request $request, int $videoId, MakerVideoCatalog $catalog, MarketplaceAccess $access)
     {
         $viewer = $access->identity($request);
-        $video = MakerVideo::published()->with('maker')->findOrFail($videoId);
+        $sheet = $request->header('X-Story-Discussion') === '1';
+        $video = MakerVideo::published()->when($sheet, fn ($q) => $q->withoutBlockedShops($viewer))->with('maker')->findOrFail($videoId);
         $available = $video->isPlayable();
         if ($request->has('story_revision')) {
             abort_unless($available && (string) $video->revision === $request->input('story_revision'), 404);
+        }
+        if ($sheet) {
+            abort_unless($available && $video->commentsEnabled() && $request->has('story_revision'), 404);
+            $panel = app(VideoComments::class)->panel($request, $video);
+            abort_if($request->has('answer') && (! $panel['focus'] || $panel['focus']->parent_id), 404);
+
+            return response()->view('marketplace.partials.story-replies', [
+                ...$panel, 'video' => $video, 'question' => $panel['focus'],
+            ])->header('Cache-Control', 'private, no-store')->header('Vary', 'X-Story-Discussion');
         }
         if ($available && $video->format === 'short') {
             // Keep a filtered grid's scope without letting a mismatched query
@@ -244,6 +255,7 @@ class WatchController extends Controller
     public function file(Request $request, int $videoId)
     {
         $video = MakerVideo::published()->whereNotNull('render_path')->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
+        abort_if($request->query->has('story_revision') && $request->query('story_revision') !== (string) $video->revision, 404);
         $path = $video->render_path;
         if ($request->query->has('quality')) {
             $query = $request->query();
@@ -275,9 +287,10 @@ class WatchController extends Controller
         return response()->file($poster, ['Content-Type' => 'image/jpeg']);
     }
 
-    public function captions(int $videoId)
+    public function captions(Request $request, int $videoId)
     {
         $video = MakerVideo::published()->whereNotNull('captions')->findOrFail($videoId);
+        abort_if($request->query->has('story_revision') && $request->query('story_revision') !== (string) $video->revision, 404);
 
         return response($video->captions, 200, ['Content-Type' => 'text/vtt; charset=UTF-8']);
     }
@@ -315,6 +328,7 @@ class WatchController extends Controller
     public function viewed(Request $request, int $videoId)
     {
         $video = MakerVideo::published()->where('source_type', '!=', MakerVideo::YOUTUBE)->findOrFail($videoId);
+        abort_if($request->query->has('story_revision') && $request->query('story_revision') !== (string) $video->revision, 404);
         abort_unless($video->isPlayable(), 404);
         $key = 'mm:video:play:'.$video->id.':'.hash('sha256', $request->session()->getId());
         if (Cache::add($key, true, now()->addDay())) {

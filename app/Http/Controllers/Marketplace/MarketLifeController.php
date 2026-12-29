@@ -97,7 +97,7 @@ class MarketLifeController extends Controller
         $member = $this->member($request);
         $data = $request->validate([
             'going' => 'required|boolean', 'email_reminder' => 'sometimes|boolean', 'text_reminder' => 'sometimes|boolean',
-            'share_name' => 'sometimes|boolean', 'revision' => 'nullable|string|size:64',
+            'share_name' => 'sometimes|boolean', 'share_friends' => 'sometimes|boolean', 'revision' => 'nullable|string|size:64',
         ]);
         $key = ['identity_id' => $member->id, 'market_id' => $marketId];
         if ($request->boolean('going')) {
@@ -109,7 +109,11 @@ class MarketLifeController extends Controller
             }
             app(MarketReminders::class)->attend($member, $marketId, $data);
         } else {
-            DB::table('marketplace_market_rsvps')->where($key)->delete();
+            DB::transaction(function () use ($member, $marketId, $key) {
+                Identity::whereKey($member->id)->lockForUpdate()->firstOrFail();
+                \App\Services\Marketplace\CommunityDates::share($member->id, $marketId, false);
+                DB::table('marketplace_market_rsvps')->where($key)->delete();
+            }, 3);
             if (config('marketplace.market_reminders') && app(PaidMarketAttendance::class)->hasPickup($member->id, $marketId)) {
                 return back()->with('status', 'Your RSVP was removed. Your paid pickup is still in My Markets.');
             }
@@ -154,6 +158,8 @@ class MarketLifeController extends Controller
     {
         $member = $this->member($request);
         $market = Market::where('status', 'published')->whereNull('superseded_by_market_id')->where('ends_at', '>', now())->findOrFail($marketId);
+        app(MarketNotices::class)->attach($market->newCollection([$market]));
+        abort_if($market->hasCancellationNotice, 410);
         DB::transaction(function () use ($member, $market, $plus) {
             // Saving again from a receipt must leave any existing reminders untouched.
             if (! DB::table('marketplace_saved_events')->where(['identity_id' => $member->id, 'market_id' => $market->id])->lockForUpdate()->first()) {
@@ -161,7 +167,9 @@ class MarketLifeController extends Controller
             }
         }, 3);
 
-        return $this->home('Saved '.$market->name.'.');
+        return $request->expectsJson()
+            ? response()->json(['selected' => true])->header('Cache-Control', 'private, no-store')
+            : $this->home('Saved '.$market->name.'.');
     }
 
     public function follow(Request $request, int $makerId, MakerFollows $follows)

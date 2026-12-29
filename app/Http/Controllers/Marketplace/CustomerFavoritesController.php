@@ -142,6 +142,9 @@ class CustomerFavoritesController extends Controller
         $item = $catalog->items()->firstWhere('id', $makerSlug.'/'.$productSlug);
         abort_unless(is_int($item['preference_id'] ?? null) && $item['preference_id'] > 0, 404);
         $this->favorites->saveReferral($identity, $item['preference_id'], $request->boolean('selected'));
+        if ($request->expectsJson()) {
+            return response()->json(['selected' => $request->boolean('selected')])->header('Cache-Control', 'private, no-store');
+        }
 
         if ($data['from'] === 'home') {
             $this->rememberHomeTurn($request);

@@ -6,10 +6,11 @@
     $storyComments = (int) $entry->replies_count;
     $storyUrl = route('marketplace.public.community.show', ['entry' => $entry->id, ...($storyPosition ?? [])]);
     $authorUrl = $entry->authorUrl($visitor ?? false);
+    $storyMaker = !empty($isStoryFeed) && $entry->actor_kind === 'maker' && $entry->maker && $entry->identity_id !== $viewer?->id;
     $personalByline = isset($profilePerson) && $entry->actor_kind === 'customer';
 @endphp
 <article class="community-entry{{ $entry->parent_id ? ' community-reply' : '' }}" id="{{ !empty($homeCard) ? 'home-thread' : 'community' }}-{{ $entry->id }}" @if($inPrivateCircle) data-private-gallery @endif @if(isset($entry->story_context['video_ref'])) data-watch-card @endif>
-    <header class="community-byline">
+    <header class="community-byline{{ $storyMaker ? ' story-byline' : '' }}">
         @if(!empty($homeCard) && $circleInfo)
             @include('marketplace.partials.home-circle-byline', ['homeCircle' => $circleInfo, 'privateCircle' => $inPrivateCircle])
         @else
@@ -29,9 +30,13 @@
         @endif
         @if($authorUrl && !$personalByline)</a>@endif
         <div>
+        @if($storyMaker)<div class="story-signature">@endif
         @if($authorUrl && !$personalByline)
             <a class="community-author" href="{{ $authorUrl }}">{{ $entry->public_name }}</a>
         @else<strong>{{ $personalByline ? $name : $entry->public_name }}</strong>@endif
+        @if($storyMaker)
+            @include('marketplace.partials.story-follow', ['maker' => $entry->maker, 'anchor' => 'community-'.$entry->id])
+        </div>@endif
         @if($circleProfile) @include('marketplace.social.circle-badges', ['person' => $circleProfile]) @endif
         @if($entry->parent_id)
             @if($entry->reply_to_id && $entry->question)
@@ -76,6 +81,9 @@
     @if($entry->story_context)
         @include('marketplace.community.story-links')
     @endif
+    @if(!empty($isStoryFeed) && !$entry->story_context && !empty($post['action']))
+        @include('marketplace.partials.story-action', ['storyAction' => $post['action']])
+    @endif
     <div class="inline-actions community-actions" @unless($entry->parent_id) id="story-actions-{{ $entry->id }}" @endunless>
         @if($entry->parent_id)
             <a class="reply-date" href="{{ route('marketplace.public.community.permalink', $entry->id) }}" aria-label="Open comment from {{ $entry->published_at->format('M j, Y') }}">
@@ -112,6 +120,9 @@
         @endif
         <small data-community-status role="status"></small>
     </div>
+    @if(!empty($isStoryFeed))
+        @include('marketplace.partials.story-preview', ['discussionKey' => 'community-'.$entry->id])
+    @endif
     @if(isset($profilePerson) && $viewer && $viewer->id === $entry->identity_id)
         @include('marketplace.social.profile-post', ['profile' => $profilePerson, 'show' => false])
     @endif

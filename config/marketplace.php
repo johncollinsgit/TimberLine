@@ -18,6 +18,7 @@ return [
     'maker_provider_signup' => env('MARKETPLACE_MAKER_PROVIDER_SIGNUP', false) === true,
     'applications' => (bool) env('MARKETPLACE_MAKER_APPLICATIONS', false),
     // Public standalone posts start with approved businesses. Replies and circles remain available.
+    'story_autoplay' => (bool) env('MARKETPLACE_STORY_AUTOPLAY', true),
     'customer_posts' => (bool) env('MARKETPLACE_CUSTOMER_POSTS', false),
     // Paid production offers are separate from maker uploads and public playback.
     'promo_video_packages' => (bool) env('MARKETPLACE_PROMO_VIDEO_PACKAGES', false),

@@ -1,9 +1,13 @@
 @if($welcome)
     @pushOnce('head', 'maker-welcome')
         <link rel="stylesheet" href="/images/marketplace/tent/welcome.css">
-        <script src="/images/marketplace/tent/welcome.js" defer></script>
+        @unless(request()->routeIs('marketplace.public.stories') && ($basketPreview ?? false))
+            <script src="/images/marketplace/tent/welcome.js" defer></script>
+        @endunless
     @endPushOnce
     <a class="founder-welcome" href="{{ $welcome['url'] }}"
+       @if(!empty($isStoryFeed)) data-play-url="{{ $welcome['play'] }}" @endif
+       @if(!empty($welcome['captions'])) data-story-captions="{{ $welcome['captions'] }}" @endif
        data-film="{{ $welcome['film'] }}" data-light="{{ $welcome['light'] }}" data-poster="{{ $welcome['photo'] }}">
         <img src="/images/marketplace/tent/john-welcome.jpg" width="68" height="58" alt="">
         <span><strong>John’s welcome</strong><small>Watch · 0:47</small></span>

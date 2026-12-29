@@ -45,15 +45,18 @@ final class MakerWelcome
         }
 
         $files = collect(MakerVideoQualities::options($welcome))->pluck('url', 'label');
+        $edition = ['videoId' => $welcome->id, 'story_revision' => $welcome->revision];
 
         return [
             'label' => $welcome->title,
             'action' => 'Watch clip',
             'url' => self::link($welcome),
             'video' => true,
-            'photo' => route('marketplace.public.watch.poster', ['videoId' => $welcome->id, 'story_revision' => $welcome->revision]),
-            'film' => $files->get('720p') ?? route('marketplace.public.watch.file', $welcome->id),
+            'photo' => route('marketplace.public.watch.poster', $edition),
+            'film' => $files->get('720p') ?? route('marketplace.public.watch.file', $edition),
             'light' => $files->get('360p'),
+            'captions' => $welcome->captions ? route('marketplace.public.watch.captions', $edition) : null,
+            'play' => route('marketplace.public.watch.play', $edition),
         ];
     }
 
