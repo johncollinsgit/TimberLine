@@ -95,8 +95,13 @@ body:has(.day-modal[open]){overflow:hidden}
 .market-day .day-modal label{font-size:15px;font-weight:600;color:var(--ink);display:block;padding:6px 0}
 .market-day .day-modal :is(input[type=search],select){margin:4px 0 8px;padding:10px 14px;font:400 16px var(--mb-sans);border:1px solid #c9cebd;border-radius:14px;width:100%;min-height:46px;background:#fffffc;color:var(--ink)}
 .market-day .day-choices{display:grid;gap:8px;max-height:43dvh;overflow:auto;overscroll-behavior:contain}
-.market-day .day-modal :is(.day-choice,.day-check){display:flex;padding:12px;align-items:center;gap:12px;line-height:1.3;border:1px solid var(--edge);border-radius:16px;overflow-wrap:anywhere}
-.market-day .day-modal .day-check{border:0;padding-bottom:0}
+.market-day #day-dates :is(.day-choice,.day-check){display:flex;flex-direction:row;justify-content:flex-start;text-align:left;padding:12px;align-items:center;gap:12px;line-height:1.3;border:1px solid var(--edge);border-radius:16px;overflow-wrap:anywhere}
+.market-day #day-dates .day-check{margin-top:10px;background:#f0f2e9;border-color:transparent;padding:11px 12px;min-height:48px;font-size:14px}
+.market-day #day-dates .day-check:has(:checked){background:#e3eddc;border-color:#8ca584}
+.market-day #day-dates .day-check input{appearance:none;display:grid;place-content:center;border:1.5px solid #687662;border-radius:6px;background:#fff;padding:0}
+.market-day #day-dates .day-check input:checked{border-color:var(--green);background:var(--green)}
+.market-day #day-dates .day-check input:checked:after{content:"";display:block;width:6px;height:11px;border:solid white;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+@media(forced-colors:active){.market-day #day-dates .day-check input{appearance:auto}}
 .market-day .day-modal .day-choice:has(:checked){background:#eef2e6;box-shadow:inset 0 0 0 1.5px #244331}
 .market-day .day-modal :is(input[type=radio],input[type=checkbox]){appearance:auto;flex:none;width:20px;height:20px;min-height:0;accent-color:var(--green);margin:0}
 .market-day .day-choice:focus-within{outline:2px solid #9f4b27;outline-offset:-3px}
