@@ -1,3 +1,7 @@
+## Markets & Makers · Shop and Home
+
+Shop opens with the next public market or the visitor’s chosen date, then live collections, a featured maker and the catalog. The welcome, guitar and market film have separate controls. The location pin on Home follows the active film and respects reduced motion. See [Shop discovery](../markets-and-makers/shop-discovery.md).
+
 ## Trajectory · Planning and standalone signup
 
 The household Plan now puts the cash date and reserve target on a photo
