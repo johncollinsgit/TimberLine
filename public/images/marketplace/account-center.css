@@ -155,7 +155,7 @@ html .mm-console .mm-maker-create .mm-manage-media { justify-content:center; fon
 html .mm-console .mm-maker-create a:is(:hover,:focus-visible) { background:#eef3e9; }
 @media (max-width: 440px) {
     .market-public-site .cinema-bar .cinema-destinations:has(.mm-watch-studio) a {
-        flex-direction: column; min-height: 48px; gap: 2px; padding: 2px; font-size: 13px;
+        flex-direction: column; min-height: 44px; gap: 2px; padding: 2px; font-size: 13px; line-height: 1.2;
     }
 }
 @media (max-width: 370px) {

@@ -390,7 +390,17 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
         expect(button.height, path).toBeGreaterThanOrEqual(44);
         expect(button.width, path).toBeGreaterThanOrEqual(44);
         expect(Math.abs(mark.x + mark.width / 2 - 160), path).toBeLessThanOrEqual(1);
-        await expect(nav.getByRole('link')).toHaveCount(0);
+        const owner = path.startsWith('/makers/');
+        const menu = nav.locator('[data-market-menu]');
+        await expect(menu.getByRole('link')).toHaveCount(0);
+        await expect(nav.getByRole('link')).toHaveCount(owner ? 1 : 0);
+        const shortcut = nav.locator('.mm-phone-workspace');
+        if (owner) {
+            await expect(shortcut).toHaveAccessibleName('Maker workspace');
+            await expect(shortcut).toHaveAttribute('href', /\/maker\/\d+$/);
+            const workspace = (await shortcut.boundingBox())!;
+            expect(workspace.x + workspace.width).toBeLessThanOrEqual(mark.x + 1);
+        }
         const reserved = await page.evaluate(() => Math.max(
             parseFloat(getComputedStyle(document.body).paddingBottom) || 0,
             parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0,
@@ -398,7 +408,7 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
         expect(reserved, 'Obsolete space below ' + path).toBeLessThan(44);
         await toggle.click();
         // The owner has not yet chosen a Home on this device. Guests go to the public site.
-        const home = path.startsWith('/makers/') ? '/account/home?first=1' : '/';
+        const home = owner ? '/account/home?first=1' : '/';
         for (const [name, href] of [
             ['Home', home], ['Shop Online', '/shop'], ['Shop Local', '/markets'], ['Clips', '/watch/clips'],
             ['Become a Maker', '/sell'], ['Your account', '/account'], ['My Orders', '/account/orders'],
@@ -412,16 +422,22 @@ test('phone navigation sits left of the centered logo and leaves the foot of the
                 else await disclosure.click();
                 await expect(group).toHaveAttribute('open', '');
             }
-            const link = nav.getByRole('link', {name, exact: true});
+            if (owner && href === '/sell') {
+                await expect(menu.getByRole('link', {name, exact:true})).toHaveCount(0);
+                await expect(menu.getByRole('link', {name:'Maker workspace'})).toHaveAttribute('href', (await shortcut.getAttribute('href'))!);
+                continue;
+            }
+            const link = menu.getByRole('link', {name, exact: true});
             await expect(link).toHaveJSProperty('href', new URL(href, page.url()).href);
         }
-        const last = nav.getByRole('link').last();
+        const last = menu.getByRole('link').last();
         await last.scrollIntoViewIfNeeded();
         await expect(last).toBeInViewport({ratio: 1});
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
         // The rightmost pixels can be the native scrollbar on Windows.
         await page.mouse.click(2, 1);
-        await expect(nav.getByRole('link')).toHaveCount(0);
+        await expect(menu.getByRole('link')).toHaveCount(0);
+        await expect(nav.getByRole('link')).toHaveCount(owner ? 1 : 0);
     }
 });
 
@@ -434,6 +450,10 @@ test('the private passport fits narrow screens and keeps the collection links in
     }));
     await page.goto('/account');
     const passport = page.getByRole('region', {name: 'Market Passport'});
+    await expect(passport).toBeHidden();
+    await page.getByRole('link', {name: 'Market Passport', exact: true}).click();
+    await expect(page.locator('#ac-passport')).toHaveAttribute('open', '');
+    await expect(passport).toBeInViewport();
     await expect(passport.locator('.passport-stamp')).toHaveCount(3);
     await expect(passport.getByText('Only you can see this')).toBeVisible();
     await expect(passport.getByRole('link', {name:'Choose what to share'})).toHaveAttribute('href', /community\/network#preferences$/);
