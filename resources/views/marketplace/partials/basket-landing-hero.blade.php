@@ -15,7 +15,7 @@
         <div class="mb-slide" role="group" aria-roledescription="slide" aria-label="{{ $loop->iteration }} of {{ $loop->count }}, {{ $place }}"
              data-slide="{{ $film }}" @if(!$loop->first) hidden @endif>
             <span class="mb-film-place">
-                @include('marketplace.partials.maker-glyph', ['glyph' => 'pin'])
+                @include('marketplace.partials.market-pin')
                 {{ $place }}
             </span>
         </div>

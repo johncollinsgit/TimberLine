@@ -70,7 +70,7 @@
     $picks = [
         'maker_feed' => ['Maker Feed', 'Among public maker posts', 'categories/ceramics.jpg'],
         'home' => ['Home page', 'A featured product on Home', 'categories/candles.jpg'],
-        'shop' => ['Shop category', 'Beside similar products', 'categories/jewelry.jpg'],
+        'shop' => ['Featured maker', 'In Shop, below the collections', 'categories/jewelry.jpg'],
         'market' => ['Market week', 'Your confirmed booth and dates', 'welcome/market.webp'],
         'mondays' => ['Market Mondays', 'One sponsored roundup spot', 'categories/flowers.jpg'],
         'region' => ['Regional sponsor', 'One region for one month', 'welcome/makers-meadow.webp'],

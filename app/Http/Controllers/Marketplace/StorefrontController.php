@@ -22,6 +22,7 @@ use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerFollows;
 use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MarketConnections;
+use App\Services\Marketplace\MarketDay;
 use App\Services\Marketplace\MarketFollows;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceBrand;
@@ -131,6 +132,23 @@ class StorefrontController extends Controller
         return $response->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
     }
 
+    public function chooseMarket(Request $request, MarketDay $day)
+    {
+        $data = $request->validate(['market' => 'required|string|max:200', 'remember' => 'nullable|in:save,clear']);
+        $slug = $data['market'];
+        if (! $day->dates($slug, null)->has($slug)) {
+            return redirect()->route('marketplace.public.shop')->withErrors(['market' => 'This date is no longer available. Choose another market.']);
+        }
+
+        $response = redirect()->route('marketplace.public.shop', ['market' => $slug]);
+
+        return match ($data['remember'] ?? null) {
+            'save' => $response->withCookie(cookie(MarketDay::COOKIE, $slug, 60 * 24 * 180, '/', null, $request->isSecure(), true, false, 'lax')),
+            'clear' => $response->withoutCookie(MarketDay::COOKIE),
+            default => $response,
+        };
+    }
+
     public function shop(Request $request, MarketplaceShopCategories $directory, EditorialShopCatalog $editorial, ?string $categorySlug = null)
     {
         $filters = $request->validate(['q' => 'nullable|string|max:100', 'category' => 'nullable|string|max:80', 'delivery' => 'nullable|in:shipping,pickup', 'city' => 'nullable|string|max:100', 'budget' => 'nullable|in:25,50,100']);
@@ -194,18 +212,22 @@ class StorefrontController extends Controller
             ->when($city, fn ($q) => $q->whereHas('maker', fn ($m) => $m->where('city', $city)))
             ->when(filled($filters['category'] ?? null) || filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'));
 
-        return view('marketplace.shop', [
-            'shopIdentity' => $shopIdentity,
-            'savedReferralIds' => app(CustomerFavorites::class)->savedReferralIds($shopIdentity),
+        $listings = $query->onePerProduct()->latest('id')->paginate(12)->appends($filters);
+        $storeProducts = app(StoreProductCards::class)->paginate($visibleVariants, $request->integer('store_variant'));
+        $savedReferralIds = app(CustomerFavorites::class)->savedReferralIds($shopIdentity);
+        $day = MarketplaceBrand::basket() && ! $category && ! array_filter($filters, fn ($value) => filled($value))
+            && $listings->currentPage() === 1 && $storeProducts->currentPage() === 1
+            ? app(MarketDay::class)->browse($request, $shopIdentity, $storeGoods, $listings->getCollection(), $storeProducts->getCollection(), $categories, $savedReferralIds)
+            : null;
+
+        return response()->view('marketplace.shop', compact('day', 'listings', 'storeProducts', 'shopIdentity', 'savedReferralIds') + [
             'storeGoods' => $storeGoods,
             'relatedGoods' => $relatedGoods,
-            'listings' => $query->onePerProduct()->latest('id')->paginate(12)->appends($filters),
-            'storeProducts' => app(StoreProductCards::class)->paginate($visibleVariants, $request->integer('store_variant')),
             'categories' => $categories,
             'category' => $category,
             'cities' => Maker::query()->where('status', 'approved')->distinct()->orderBy('city')->pluck('city'),
             'filters' => $filters,
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function makers(Request $request, MarketplaceAccess $access)
