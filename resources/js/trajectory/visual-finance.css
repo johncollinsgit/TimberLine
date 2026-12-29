@@ -267,7 +267,8 @@
   .trajectory-site .tr-mobile-enhanced .tr-workspace { padding-bottom:calc(80px + env(safe-area-inset-bottom)); }
   .vf-mobile-nav { display:flex; position:fixed; inset:auto 0 0; z-index:80; gap:2px; padding:5px 7px calc(5px + env(safe-area-inset-bottom, 0px)); border-top:1px solid #d6e4da; background:#fff; box-shadow:0 -3px 15px #203d2b12; }
   .vf-mobile-nav::after{content:"";position:absolute;top:100%;inset-inline:0;height:calc(32px + env(safe-area-inset-bottom, 0px));background:#fff;pointer-events:none}
-  .vf-mobile-nav button { flex:1 1 0; display:grid; justify-items:center; align-content:center; gap:2px; min-height:48px; min-width:0; padding:3px 1px; border:0; border-radius:8px; background:transparent; font-size:clamp(10px, 3vw, 12px); }
+  .vf-mobile-nav button { flex:1 1 0; display:grid; justify-items:center; align-content:center; gap:2px; min-height:48px; min-width:0; padding:3px 1px; border:0; border-radius:8px; background:transparent; font-size:clamp(10px, 2.7vw, 12px); }
+  .vf-mobile-nav button[data-tab="home-transactions"] { flex-grow:1.55; }
   .vf-mobile-nav button[hidden] { display:none; }
   .vf-mobile-nav button span { font-size:18px; line-height:20px; }
   .vf-mobile-nav button[aria-current] { color:#124936; background:#dcefe3; font-weight:650; }

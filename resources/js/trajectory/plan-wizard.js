@@ -84,16 +84,18 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
     if (projection[field]) return monthName(projection[field]);
     return projection.reviewMonth || !projection.through ? 'Needs review' : 'After ' + monthName(projection.through);
   }
-  function timeline(projection) {
+  function timeline(projection, year) {
     if (!projection.months.length) return '';
-    const marks = projection.months.map(row => {
+    const inYear = projection.months.filter(row => row.month.startsWith(String(year) + '-'));
+    const months = inYear.length ? inYear : projection.months.slice(-12);
+    const marks = months.map(row => {
       const phase = row.balance_cents <= 0 ? 'short' : numberValue(projection.reserve) && row.balance_cents <= projection.reserve ? 'reserve' : 'covered';
       return '<li class="pt-runway-' + phase + '" title="' + esc(monthName(row.month) + ' · ' + cash(row.balance_cents)) +
         '"><span aria-hidden="true">' + esc(dateFormat.format(monthDate(row.month))) + '</span><span class="sr-only">' +
         esc(monthName(row.month) + ', cash balance ' + cash(row.balance_cents)) + '</span></li>';
     }).join('');
     return '<ol class="pt-runway-timeline" aria-label="Closing cash by month" style="--pt-runway-columns:' +
-      Math.min(12,projection.months.length) + '">' + marks + '</ol>';
+      months.length + '">' + marks + '</ol>';
   }
   function metalValues(report) {
     let remainingReserve = Number(report.config?.silver_reserve_ounces ?? 0);
@@ -192,7 +194,7 @@ export function createPlanWizard({getData, esc, precise, btn, api, endpoint, loa
       esc(input.manual ? 'Your estimate' : 'Cash forecast') + '</span><span>' + esc(String(report.year ?? '')) +
       '</span></div><div class="pt-runway-dates"><div><strong>' + esc(milestoneDate(projected,'reserveMonth')) +
       '</strong><span>One month of costs left</span></div><div><strong>' + esc(milestoneDate(projected,'zeroMonth')) +
-      '</strong><span>Available cash reaches zero</span></div></div>' + timeline(projected) + '<p>' + esc(note) + '</p></div>' +
+      '</strong><span>Available cash reaches zero</span></div></div>' + timeline(projected, report.year) + '<p>' + esc(note) + '</p></div>' +
       '<div class="pt-runway-income"><div class="pt-runway-fact"><span>' + (input.extra > 0 ? 'Income still needed to cover costs' : 'Extra income to cover costs') +
       '</span><strong>' + esc(needed) + '</strong></div>' + reserveTarget + '</div>' +
       evidence + metals(report,input,projected) + rowsDetail(projected) +

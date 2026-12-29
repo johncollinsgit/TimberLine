@@ -59,7 +59,10 @@
                     <div id="tr-space-tabs" class="tr-space-tabs" role="tablist" aria-label="Finance view"></div>
                 </div>
                 <div class="tr-header-priority">
-                <button type="button" id="tr-add-account" data-action="add-account" @disabled($spaces->isEmpty())>Add Account</button>
+                <button type="button" id="tr-add-account" class="tr-icon-action" data-action="add-account" aria-label="Add Account" title="Add Account" @disabled($spaces->isEmpty())>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h14M4 8l6-4 6 4M5 10v7m5-7v7m5-7v4M3 19h10m6-5v6m-3-3h6"/></svg>
+                    <span class="tr-action-text">Add Account</span>
+                </button>
                 <button type="button" class="tr-icon-action" data-action="vf-inbox" aria-label="Open expense notifications" title="Expense notifications">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span class="tr-action-text">Notifications</span>
                 </button>
