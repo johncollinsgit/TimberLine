@@ -2,6 +2,7 @@ import {minor} from './money.js';
 import {installmentAmounts, bridgeTarget, temporaryMedicalDraw} from './plan-scenario.js';
 import {createPlanDebt} from './plan-debt.js';
 import {createPlanCharts} from './plan-charts.js';
+import {createPlanWizard} from './plan-wizard.js';
 import './plan-trajectory.css';
 
 const moneyValue = value => Number.isSafeInteger(value);
@@ -12,6 +13,7 @@ const monthName = month => prettyDate(month + '-01', {month:'short', year:'numer
 const dateName = date => prettyDate(date, {month:'short', day:'numeric', year:'numeric'});
 
 export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint, load, notice}) {
+  const wizard = createPlanWizard({getData, esc, precise, btn, api, endpoint, load});
   const charts = createPlanCharts({esc, format:precise, monthName, dateName});
   const debt = createPlanDebt({getData, esc, precise, api, endpoint, load,
     getMonthlyTarget:() => spendingBasis(getData().household_trajectory.monthly).target});
@@ -158,6 +160,8 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
     const difference = moneyValue(target) && moneyValue(income) ? target - income : null;
     const extras = monthly.goals_cents + monthly.debt_extra_cents;
     return `<div class="pt-trajectory">
+      ${wizard.render()}
+      <details class="pt-plan-details" data-pt-plan-details><summary>Income and spending details</summary>
       <div class="pt-monthly" data-pt-monthly data-space-id="${Number(getData().space.id)}">
       <section class="pt-hero"><div><span class="pt-kicker">Monthly take-home needed</span><strong class="pt-target" data-pt-target>${esc(money(target))}</strong><p class="pt-note">Projected spending and recorded required payments, before optional savings and extra debt payoff.${getData().planning?.debt_strategy?.missing?.length ? ' Some debt payments still need current lender terms.' : monthly.status !== 'estimated' ? ' Based on incomplete records.' : ''}</p></div>
         <div class="pt-earnings">${line('Expected take-home', money(income))}<div data-pt-gap>${line(difference !== null && difference < 0 ? 'Above monthly target' : 'Additional income needed', money(difference === null ? null : Math.abs(difference)))}</div>${btn('Review income','plan-income')}</div>
@@ -170,7 +174,7 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
         <div class="pt-actions">${btn('Adjust spending','plan-costs')}</div></section>
       <section class="pt-panel pt-pace">${charts.pace(report)}</section></div>
       <div class="pt-grid">${cashPanel(report)}${receiptsPanel(report.medical)}</div>
-      ${scenarioPanel(report)}</div>
+      ${scenarioPanel(report)}</div></details>
     </div>`;
   }
 
@@ -182,6 +186,7 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
   function input(event) {
     const target = event.target, surface = target.closest('.pt-trajectory');
     if (!surface) return;
+    if (wizard.input(target)) return;
     const report = getData()?.household_trajectory;
     if (!report) return;
     if (target.closest('.pt-debt-section')) {debt.input(target); return;}
@@ -237,6 +242,7 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
     } finally {saving = false; if (button.isConnected) button.disabled = false;}
   }
   async function handle(action, button) {
+    if (action.startsWith('pt-wizard-') || action.startsWith('pt-runway-')) return wizard.handle(action,button);
     if (action === 'pt-chart-detail') {
       if (button.closest('.pt-debt-section')) return debt.handle(action, button);
       const data = getData();
@@ -245,5 +251,5 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
     if (action.startsWith('pt-debt-')) return debt.handle(action, button);
     return false;
   }
-  return {render, renderDebt, input, save, handle, mountDebt:surface => debt.open(surface.querySelector('.pt-debt-section'))};
+  return {render, renderDebt, input, save, handle, rememberGoal:wizard.rememberGoal, mountDebt:surface => debt.open(surface.querySelector('.pt-debt-section'))};
 }

@@ -127,7 +127,10 @@ export function planningUI({getData, householdPlan, spaces, esc, money, precise,
       }
     }
     else if(a==='plan-profit-evidence'){await evidence({ids:JSON.parse(target.dataset.ids),economic_costs:true,economic_category:target.dataset.category});}
-    else if(a==='plan-nav'){document.querySelector('#tr-dialog').close();navigate(target.dataset.view);}
+    else if(a==='plan-nav'){
+      if(target.dataset.goal)householdPlan.rememberGoal(target.dataset.goal);
+      document.querySelector('#tr-dialog').close();navigate(target.dataset.view);
+    }
     else if(a==='plan-evidence'){document.querySelector('#tr-dialog').close();await evidence({ids:JSON.parse(target.dataset.ids)});}
     else if(a==='plan-income')dialog('Expected monthly income',`<p class="tr-subtle">Blank uses reviewed history. An amount replaces that source’s historical estimate. These are planning inputs, not bank transactions.</p>${p.sources.map(s=>field('income-'+s.category,s.label+' ($/month)','number',s.user_entered?s.expected_monthly_cents/100:'')).join('')}`,async v=>{const income_expectations={};p.sources.forEach(s=>{if(v.get('income-'+s.category)!=='')income_expectations[s.category]=minor(v.get('income-'+s.category));});await api(endpoint('/workspace'),'PATCH',{income_expectations});});
     else if(a==='plan-costs')dialog('Spending and debt scenario',field('flex','Adjustable spending / month ($)','number',p.flexible_monthly_cents/100)+(data.space?.kind === 'household' ? '' : field('extra','Extra debt payment / month ($)','number',(data.workspace_settings.debt_extra_cents||0)/100))+field('months','Debt payoff target (months)','number',data.workspace_settings.debt_target_months||36),async v=>{await api(endpoint('/workspace'),'PATCH',{flexible_monthly_cents:minor(v.get('flex')),...(data.space?.kind === 'household' ? {} : {debt_extra_cents:minor(v.get('extra'))}),debt_target_months:Number(v.get('months'))});});
