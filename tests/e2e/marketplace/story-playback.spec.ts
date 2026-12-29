@@ -231,6 +231,9 @@ test('Watch returns to a manually paused post at its own playback time and revis
 
 for (const disabled of [false, true]) {
     test('Back from Shop and Watch restores a later ' + (disabled ? 'poster' : 'inline video') + ' card', async ({page}) => {
+        if (page.context().browser()?.browserType().name() === 'webkit') {
+            await page.addInitScript(() => Object.defineProperty(window, 'navigation', {value:undefined}));
+        }
         const {errors} = await stories(page, {disabled});
         await center(page, 10);
         await expect(page.locator('#post-video-20')).toBeAttached();
@@ -251,6 +254,11 @@ for (const disabled of [false, true]) {
         await post.locator('a.post-clip').click();
         await page.getByRole('link', {name:'Back to Community'}).click();
         await restored();
+        // Older WebKit can follow the link as a fresh page and apply its fragment late.
+        if (page.context().browser()?.browserType().name() === 'webkit') {
+            await post.evaluate(node => node.scrollIntoView({block:'start', behavior:'instant'}));
+            await restored();
+        }
         expect(errors).toEqual([]);
     });
 }
