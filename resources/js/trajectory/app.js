@@ -621,8 +621,12 @@ function boot() {
     budgetDetail?.contextChanged?.();
     updateHomeHeader();
     if (data?.projection === 'future_home') {renderFuture();return;}
-    const scopedBills=isBillsContext(data)&&(tab==='home-bills'||tab==='transactions'&&evidenceRows);
-    if(!data||isMetadataContext(data)&&!(data.projection==='transaction_context'?tab==='home-transactions':isVisualFinanceView(tab))&&!(isPlanContext(data)&&isPlanView(tab))&&!(tab==='house'&&data.projection==='house_context')&&!(tab==='accounts'&&isAccountsContext(data))&&!scopedBills){renderBootstrap();return;}
+    const supportedScope=isBillsContext(data) ? tab==='home-bills'||tab==='transactions'&&!!evidenceRows
+      : isAccountsContext(data) ? tab==='accounts'
+      : data?.projection==='transaction_context' ? tab==='home-transactions'
+      : isPlanContext(data) ? isPlanView(tab)||isVisualFinanceView(tab)
+      : isVisualFinanceView(tab)||tab==='house'&&data?.projection==='house_context';
+    if(!data||isMetadataContext(data)&&!supportedScope){renderBootstrap();return;}
     if(moneyFlowMode==='inflows'&&!data.money_flow?.family_inflows)moneyFlowMode='spending';
     charts.forEach(c=>c.destroy());charts=[];chartTables={};
     syncSectionTabs();
