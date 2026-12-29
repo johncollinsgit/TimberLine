@@ -1,3 +1,5 @@
+import { finishWelcome, endOutro } from './marketplace-welcome-tail.js';
+
 const film = document.querySelector('[data-maker-arrival]');
 if (film?.showModal) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -11,7 +13,12 @@ if (film?.showModal) {
     const last = chapters.length - 1;
     const restart = film.querySelector('[data-arrival-restart]');
     const preview = film.querySelector('[data-arrival-preview]');
-    const lengths = [3900, 4900, 4400, 4600, 3600, 5000, 3300];
+    // Leave the last ten seconds of the original recording for the workspace.
+    const lengths = [4050, 3400, 4200, 3600, 3550, 3150, 4650, 3100];
+    const gate = film.querySelector('[data-arrival-gate]');
+    const enter = film.querySelector('[data-arrival-enter]');
+    const cue = film.querySelector('[data-gate-sound]');
+    const opening = film.querySelector('[data-opening-logo]');
     let position = 0, paused = false, timer, remaining, since, celebrated = false;
     let storage;
     try { storage = localStorage; } catch { /* Storage disabled. Replay is still available. */ }
@@ -22,7 +29,7 @@ if (film?.showModal) {
     const sound = film.querySelector('[data-arrival-sound]');
     const stop = document.querySelector('[data-arrival-stop]');
     const soundKey = 'mm:arrival:muted';
-    let muted = false, blocked = false, trailing = false, attempt = 0, stopTimer;
+    let muted = false, blocked = false, trailing = false, attempt = 0;
     try { muted = storage?.getItem(soundKey) === 'yes'; } catch { /* Current page only. */ }
 
     function soundIcon(enabled) {
@@ -33,7 +40,7 @@ if (film?.showModal) {
 
     function silence() {
         attempt++;
-        clearTimeout(stopTimer);
+        endOutro();
         trailing = false;
         stop.hidden = true;
         song.pause();
@@ -65,7 +72,24 @@ if (film?.showModal) {
         if (paused && !muted) { paused = false; run(); }
         else syncMusic(!paused && !document.hidden && !sound.hidden);
     });
-    stop.addEventListener('click', silence);
+    function updateCue() {
+        cue.hidden = !song.canPlayType('audio/mpeg') || !!song.error;
+        cue.setAttribute('aria-pressed', String(!muted));
+        cue.querySelector('span').textContent = muted ? 'Sound off' : 'Sound on';
+    }
+    cue.addEventListener('click', () => {
+        muted = !muted;
+        try { storage?.setItem(soundKey, muted ? 'yes' : 'no'); } catch { /* Current page only. */ }
+        updateCue();
+    });
+    enter.addEventListener('click', () => {
+        // play() runs synchronously inside this gesture, including on touch devices.
+        gate.hidden = true;
+        blocked = false;
+        film.focus({preventScroll:true});
+        showControls();
+        show(0);
+    });
     song.addEventListener('ended', silence);
     song.addEventListener('error', () => { silence(); sound.hidden = true; });
 
@@ -118,10 +142,7 @@ if (film?.showModal) {
 
     function run() {
         suspend();
-        if (!film.open) {
-            if (document.hidden && trailing) silence();
-            return;
-        }
+        if (!film.open || !gate.hidden) return;
         const manual = reduced.matches || navigator.connection?.saveData;
         const active = !manual && !paused && !document.hidden;
         film.toggleAttribute('data-paused', paused || !!manual);
@@ -151,6 +172,13 @@ if (film?.showModal) {
         suspend();
         position = i;
         remaining = lengths[i];
+        film.classList.toggle('ma-at-title', i === 0);
+        if (i === 0 && opening) {
+            const animated = !reduced.matches && !navigator.connection?.saveData;
+            opening.src = animated ? opening.dataset.openingLogo + '#play-' + Date.now()
+                : opening.dataset.openingLogo.replace('-motion.svg', '.svg');
+        }
+        if (i === 0) prepare(1);
         if (i >= last - 2 && preview.isConnected) preview.replaceWith(preview.content);
         film.classList.toggle('ma-ending', i === last);
         if (i === last && !paused && !reduced.matches && document.activeElement !== film && !document.activeElement?.matches(':focus-visible')) film.focus({preventScroll:true});
@@ -180,7 +208,7 @@ if (film?.showModal) {
     }
     for (const event of ['pointermove','pointerdown','keydown']) film.addEventListener(event, showControls);
 
-    function start() {
+    function start(first = false) {
         if (film.open) return;
         silence();
         blocked = false;
@@ -189,13 +217,20 @@ if (film?.showModal) {
         film.showModal();
         film.focus({preventScroll:true});
         if (!film.matches(':modal')) return;
-        show(0);
+        if (first && !reduced.matches && !navigator.connection?.saveData) {
+            gate.hidden = false;
+            updateCue();
+            // The dialog already has focus. The entry action is the first tab stop.
+        } else {
+            gate.hidden = true;
+            show(0);
+        }
         try { storage?.setItem(key, 'seen'); } catch { /* Do not block the workspace. */ }
     }
 
     for (const button of replay) {
         button.hidden = false;
-        button.addEventListener('click', start);
+        button.addEventListener('click', () => start());
     }
     steps.forEach((button, i) => button.addEventListener('click', () => show(i)));
     next.addEventListener('click', advance);
@@ -204,8 +239,8 @@ if (film?.showModal) {
     play.addEventListener('click', () => { paused = !paused; run(); });
     film.addEventListener('close', () => {
         if (trailing && !document.hidden) {
-            stop.hidden = false;
-            stopTimer = setTimeout(silence, 10000);
+            finishWelcome(song);
+            trailing = false;
         } else silence();
         clearTimeout(quietTimer);
         suspend();
@@ -218,12 +253,17 @@ if (film?.showModal) {
     document.addEventListener('visibilitychange', run);
     reduced.addEventListener('change', () => {
         if (!film.open) return;
+        if (!gate.hidden && reduced.matches) {
+            gate.hidden = true;
+            show(0);
+            return;
+        }
         prepare(position);
         run();
     });
-    window.addEventListener('pagehide', () => { silence(); if (film.open) film.close(); });
+    window.addEventListener('pagehide', () => { if (film.open) { silence(); film.close(); } });
     let seen = true;
     try { seen = !storage || !!storage.getItem(key); } catch { /* Use the replay button. */ }
-    if (!seen && film.hasAttribute('data-first-arrival') && !location.hash && !document.querySelector('dialog[open]')) start();
+    if (!seen && film.hasAttribute('data-first-arrival') && !location.hash && !document.querySelector('dialog[open]')) start(true);
     else if (!document.querySelector('dialog[open]')) celebrate();
 }

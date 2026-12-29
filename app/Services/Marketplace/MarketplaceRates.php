@@ -89,13 +89,22 @@ class MarketplaceRates
 
     public function resolve(Listing $listing): RateAgreement
     {
-        foreach (['listing:'.$listing->id, 'maker:'.$listing->maker_id] as $scope) {
+        return $this->override($listing->maker_id, $listing) ?? $this->global();
+    }
+
+    private function override(int $makerId, ?Listing $listing): ?RateAgreement
+    {
+        $scopes = ['maker:'.$makerId];
+        if ($listing) {
+            array_unshift($scopes, 'listing:'.$listing->id);
+        }
+        foreach ($scopes as $scope) {
             if ($rate = RateAgreement::query()->where('scope_key', $scope)->latest('version')->first()) {
                 return $rate;
             }
         }
 
-        return $this->global();
+        return null;
     }
 
     public function amounts(int $price, RateAgreement $rate, bool $retail = false): array
@@ -191,6 +200,45 @@ class MarketplaceRates
     public function accepted(Listing $listing, ?RateAgreement $rate = null): bool
     {
         return MakerAgreement::accepted($listing->maker_id, ($rate ?? $this->resolve($listing))->id);
+    }
+
+    /** A one-item illustration for the editor. Checkout still allocates processing across the order. */
+    public function productEstimate(Maker $maker, ?Listing $listing): ?array
+    {
+        $price = (int) $listing?->price_cents;
+        $rate = $this->override($maker->id, $listing);
+        $standard = ! $rate || $rate->kind === self::STANDARD;
+        $retail = $maker->hasRetailFeeBenefit();
+        $policy = PilotPolicy::current();
+        if ($standard) {
+            $labels = self::labels($policy);
+            $rules = ['marketplace_bps' => $policy[$retail ? 'retail_bps' : 'standard_bps'], 'marketplace_fixed' => 0,
+                'processing_bps' => $policy['processing_bps'], 'processing_fixed' => $policy['processing_cents'],
+                'commission' => $labels[$retail ? 'retail' : 'standard'], 'processing' => $labels['processing']];
+        } elseif (in_array($rate->kind, ['percentage', 'fixed'], true)) {
+            $fixed = $rate->kind === 'fixed';
+            $rules = ['marketplace_bps' => $fixed ? 0 : $rate->value, 'marketplace_fixed' => $fixed ? $rate->value : 0,
+                'processing_bps' => 0, 'processing_fixed' => 0,
+                'commission' => $fixed ? '$'.number_format($rate->value / 100, 2).' per item' : ($rate->value / 100).'%',
+                'processing' => null];
+        } else {
+            return null;
+        }
+        $fees = null;
+        try {
+            if ($price > 0) {
+                if ($standard) {
+                    $fees = self::saleFees($price, 1, $retail, $policy);
+                } else {
+                    $amounts = $this->amounts($price, $rate);
+                    $fees = ['marketplace_cents' => $amounts['fee_cents'], 'processing_cents' => 0, 'maker_cents' => $amounts['maker_cents']];
+                }
+            }
+        } catch (ValidationException) {
+            // The seller can correct a price that does not cover the fees.
+        }
+
+        return $rules + ['fees' => $fees];
     }
 
     public function preview(Listing $listing): ?array

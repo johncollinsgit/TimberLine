@@ -10,9 +10,11 @@ use App\Services\Marketplace\CommunityLogin;
 use App\Services\Marketplace\MarketplacePortrait;
 use App\Services\Marketplace\MemberSession;
 use Closure;
+use GuzzleHttp\Exception\RequestException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
 use Laravel\Socialite\Two\FacebookProvider;
@@ -34,7 +36,7 @@ class CommunityLoginController extends Controller
         if ($provider === 'facebook') {
             return $driver->usingGraphVersion('v27.0')
                 ->fields($shopper ? ['id', 'name', 'email', 'picture.width(256).height(256)'] : ['id'])
-                ->setScopes($shopper ? ['public_profile', 'email'] : []);
+                ->setScopes($shopper ? ['public_profile', 'email'] : ['public_profile']);
         }
 
         return $driver->enablePKCE()->setScopes(['openid', 'email']);
@@ -78,20 +80,47 @@ class CommunityLoginController extends Controller
 
     public function callback(Request $request, string $provider, MemberSession $sessions, AccountController $accounts): RedirectResponse
     {
-        $attempt = $request->session()->pull('marketplace_oauth');
-        if (! $attempt || $attempt['provider'] !== $provider || $attempt['expires'] <= now()->timestamp || $request->has('error')) {
-            return $this->retry($attempt);
+        $session = $request->session();
+        $attempt = $session->get('marketplace_oauth');
+        if (! $attempt || $attempt['provider'] !== $provider) {
+            return $this->retry(null, $provider, 'missing_attempt');
+        }
+        if ($attempt['expires'] <= now()->timestamp) {
+            $session->forget(['marketplace_oauth', 'state', 'code_verifier']);
+
+            return $this->retry($attempt, $provider, 'expired');
+        }
+        // An old tab returning late must not consume the new tab's state or PKCE verifier.
+        $state = $request->query('state');
+        if ((! $request->has('error') || $state !== null)
+            && (! is_string($state) || $state === '' || ! hash_equals((string) $session->get('state'), $state))) {
+            return $this->retry($attempt, $provider, 'state_mismatch');
+        }
+        $session->forget('marketplace_oauth');
+        if ($request->has('error') || ! is_string($request->query('code')) || blank($request->query('code'))) {
+            $session->forget(['state', 'code_verifier']);
+
+            return $this->retry($attempt, $provider, $request->query('error') === 'access_denied' ? 'cancelled' : 'no_code');
         }
 
         try {
             $user = $this->driver($provider, ($attempt['intent']['role'] ?? '') === 'customer')->user();
-        } catch (\Exception) {
-            return $this->retry($attempt);
+        } catch (RequestException $failure) {
+            $stage = $failure->getRequest()->getMethod() === 'POST' ? 'exchange' : 'profile';
+            $error = json_decode((string) $failure->getResponse()?->getBody(), true)['error'] ?? '';
+            $reason = in_array($error, ['invalid_client', 'invalid_grant', 'invalid_scope', 'redirect_uri_mismatch'], true)
+                ? $error : (string) ($failure->getResponse()?->getStatusCode() ?? 'unreachable');
+
+            return $this->retry($attempt, $provider, $stage.'_'.$reason);
+        } catch (\Exception $exception) {
+            return $this->retry($attempt, $provider, class_basename($exception));
+        } finally {
+            $session->forget(['state', 'code_verifier']);
         }
         $subject = (string) $user->getId();
         $name = $this->profileName($user->getName());
         if ($subject === '' || strlen($subject) > 191) {
-            return $this->retry($attempt);
+            return $this->retry($attempt, $provider, 'missing_subject');
         }
         $identityId = DB::table('marketplace_social_logins')->where(['provider' => $provider, 'subject' => $subject])->value('identity_id');
         $intent = $attempt['intent'];
@@ -142,7 +171,7 @@ class CommunityLoginController extends Controller
         if (! $pending || $pending['expires'] <= now()->timestamp) {
             $request->session()->forget('marketplace_facebook_email');
 
-            return $this->retry($pending);
+            return $this->retry($pending, 'facebook', 'expired');
         }
 
         if ($request->isMethod('get')) {
@@ -160,7 +189,7 @@ class CommunityLoginController extends Controller
             'name' => ($pending['intent']['role'] ?? null) === 'customer' ? $this->profileName($data['name'] ?? null) : null]);
     }
 
-    private function retry(?array $attempt): RedirectResponse
+    private function retry(?array $attempt, string $provider, string $reason): RedirectResponse
     {
         $intent = $attempt['intent'] ?? [];
         $role = $intent['role'] ?? null;
@@ -174,9 +203,25 @@ class CommunityLoginController extends Controller
             $destination += ['maker' => $intent['maker'], 'follow' => 1];
         }
 
+        if ($reason !== 'cancelled') {
+            // Exceptions and provider responses can contain credentials. Record only a bounded reason.
+            Log::warning('marketplace.social_login.failed', ['provider' => $provider, 'role' => $role, 'reason' => $reason]);
+        }
+        $name = ucfirst($provider);
+        $message = match ($reason) {
+            'state_mismatch' => 'This sign-in link is out of date. Finish in your most recent tab or start again here.',
+            'expired', 'missing_attempt' => 'Your sign-in session expired. Start again in this browser.',
+            'cancelled' => "$name sign-in was canceled. You can continue with email.",
+            default => "$name couldn’t finish signing you in. Continue with email below.",
+        };
+        if ($role === 'maker' && ($intent['entry'] ?? null) === 'signup') {
+            return redirect()->route('marketplace.public.join.path', ['path' => 'maker',
+                ...MemberSession::marketIntent($intent), ...MemberSession::makerClaimIntent($intent)])
+                ->with('status', $message)->with('maker_email_recovery', true);
+        }
+
         return redirect()->route('marketplace.public.account', $destination)
-            ->withInput(['role' => $role])
-            ->with('status', 'Social sign-in did not finish. Try again or use an email link.');
+            ->withInput(['role' => $role])->with('status', $message);
     }
 
     private function profileName(?string $name): ?string

@@ -44,6 +44,11 @@ class EvergroveChannelInstallation
         return filled(config('evergrove_channel.client_id')) && filled(config('evergrove_channel.client_secret'));
     }
 
+    public function canStartInstall(): bool
+    {
+        return $this->enabled() && config('evergrove_channel.public_install', false);
+    }
+
     public function signedShop(string $token): string
     {
         return $this->sessionClaims($token)->shop;

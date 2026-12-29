@@ -7,13 +7,41 @@
     @endif
 @endif
 <div class="home-frame mb-landing">
-    @if($term === '')
-        <div class="mb-explore">
-            <nav aria-label="Explore {{ $marketBrand::spoken() }}">
-                @foreach(['shop' => 'Shop', 'markets' => 'Markets', 'stories' => 'Community', 'watch' => 'Watch'] as $destination => $label)
-                    <a href="{{ route('marketplace.public.'.$destination) }}" data-home-path="{{ $destination }}">{{ $label }}</a>
+    @if($term === '' && !$identity)
+        <section class="mb-crafts" aria-labelledby="craft-title">
+            <div>
+                <h2 id="craft-title">Shop by craft</h2>
+                <a href="{{ route('marketplace.public.shop') }}">Shop all</a>
+            </div>
+            <nav aria-label="Shop by craft">
+                @foreach(['art-prints' => 'Art prints', 'ceramics' => 'Pottery', 'jewelry' => 'Jewelry', 'candles' => 'Candles'] as $slug => $craft)
+                    <a href="{{ route('marketplace.public.shop.category', $slug) }}">
+                        <img src="/images/marketplace/categories/{{ $slug }}.jpg" alt="" loading="lazy">
+                        <span>{{ $craft }}</span>
+                    </a>
                 @endforeach
             </nav>
+        </section>
+        <section class="mb-start">
+            <div>
+                <h2>Make something?</h2>
+                <p>Bring your shop or your market to the community.</p>
+            </div>
+            <nav aria-label="Sell or host a market">
+                <a href="{{ route('marketplace.public.join.path', 'maker') }}" data-home-path="sell">Start a shop</a>
+                <a href="{{ route('marketplace.public.organizer.setup') }}" data-home-path="organizer.setup">List a market</a>
+            </nav>
+        </section>
+    @endif
+    @if($term === '')
+        <div class="mb-explore">
+            @if($identity)
+                <nav aria-label="Explore {{ $marketBrand::spoken() }}">
+                    @foreach(['shop' => 'Shop', 'markets' => 'Markets', 'stories' => 'Community', 'watch' => 'Watch'] as $destination => $label)
+                        <a href="{{ route('marketplace.public.'.$destination) }}" data-home-path="{{ $destination }}">{{ $label }}</a>
+                    @endforeach
+                </nav>
+            @endif
             <a class="mb-region" href="{{ route('marketplace.public.markets') }}#map">
                 @include('marketplace.partials.icon', ['name' => 'pin'])
                 Upstate SC · Western NC · North GA
@@ -29,7 +57,7 @@
 
     @include('marketplace.partials.home-shelves')
 
-    @if($term === '')
+    @if($term === '' && $identity)
         <nav class="mb-participate" aria-label="Sell or host a market">
             <a href="{{ route('marketplace.public.sell') }}" data-home-path="sell">
                 <img src="/images/marketplace/retail.jpg" width="1122" height="1402" alt="" loading="lazy">

@@ -46,14 +46,23 @@ class MakerController extends Controller
     public function index(Request $request, MarketplaceAccess $access, ShopIntake $intake)
     {
         $identity = $access->identity($request);
-        $preview = $identity ? $intake->read($identity, old('shop_preview')) : null;
+        // A second page load (or another tab) can consume flash input before the picker opens.
+        // Resolve the opaque preview only in the current maker's encrypted cache namespace.
+        $previewKey = $request->query('preview', old('shop_preview'));
+        $preview = $identity ? $intake->read($identity, $previewKey) : null;
+        $previewMissing = $identity && $request->query->has('preview') && ! $preview;
+        $fields = $preview ? ['website' => $preview['url'], ...$preview['profile']] : [];
+        if (! $request->query->has('preview') || ($preview && $previewKey === old('shop_preview'))) {
+            $fields = array_replace($fields, $request->session()->getOldInput());
+        }
         $memberships = $identity?->memberships()->where('active', true)->with('maker')->get() ?? collect();
         $hasShops = $memberships->contains('role', 'owner');
 
         $handle = $identity ? $request->session()->get('mm_shopify_link') : null;
         $shopifyDomain = $handle ? cache()->get('mm-shopify-handoff:'.hash('sha256', $handle))['domain'] ?? null : null;
 
-        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops', 'shopifyDomain'))
+        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops', 'shopifyDomain', 'previewKey', 'previewMissing', 'fields'))
+            ->header('Referrer-Policy', 'same-origin')
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -69,12 +78,13 @@ class MakerController extends Controller
         } else {
             $source = $web->preview($data['website'], true);
         }
-        $fields = ['website' => $source['url'], 'shop_preview' => $intake->preview($identity, $source)];
         foreach (['name', 'city', 'story', 'category'] as $key) {
-            $fields[$key] = ($data[$key] ?? '') ?: ($source['profile'][$key] ?? null);
+            if (filled($data[$key] ?? null)) {
+                $source['profile'][$key] = $data[$key];
+            }
         }
 
-        return redirect()->route('marketplace.public.sell')->withInput($fields);
+        return redirect()->route('marketplace.public.sell', ['preview' => $intake->preview($identity, $source)]);
     }
 
     public function apply(Request $request, MarketplaceAccess $access, MarketplaceCatalog $catalog, ShopIntake $intake)
@@ -248,6 +258,7 @@ class MakerController extends Controller
             $data['pickupProduct'] = $maker->listings()->select('id', 'title', 'variant_label')->find($request->integer('pickup_for'));
         }
         if (isset($data['listings'])) {
+            $data['variantFamilies'] = $data['listings']->whereNotNull('variant_family_id')->groupBy('variant_family_id');
             $data['shopifyBoundIds'] = ShopifyLocationStock::boundIds($data['listings']);
             $data['squarespaceByListing'] = SquarespaceStock::forListings($data['listings']);
         }
@@ -337,6 +348,10 @@ class MakerController extends Controller
         $required = $draft ? 'nullable' : 'required';
         $data = $request->validate([
             'submission_id' => 'nullable|uuid|prohibits:listing_id',
+            'additional_variants' => 'sometimes|array|list|max:20',
+            'additional_variants.*' => 'array:label,price',
+            'additional_variants.*.label' => 'required|string|max:160|distinct:ignore_case',
+            'additional_variants.*.price' => ['required', 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
             'listing_id' => 'nullable|integer', 'title' => $required.'|string|max:160', 'variant_label' => 'nullable|string|max:160',
             'category' => $required.'|string|max:80', 'description' => $required.'|string|max:10000', 'price' => [$required, 'regex:/^[0-9]{1,5}(\.[0-9]{1,2})?$/'],
             'shipping' => 'nullable|boolean', 'pickup_location_ids' => 'nullable|array|max:10', 'pickup_location_ids.*' => 'integer', 'lead_time' => 'nullable|string|max:160',
@@ -344,6 +359,13 @@ class MakerController extends Controller
             'image_urls' => 'nullable|string|max:6000', 'photos' => 'nullable|array|max:6', 'photos.*' => 'image|mimes:jpg,jpeg,png,webp|max:8192',
         ]);
         $listing ??= empty($data['listing_id']) ? null : $maker->listings()->findOrFail($data['listing_id']);
+        foreach ($data['additional_variants'] ?? [] as $i => $option) {
+            $cents = MarketplaceShopify::cents($option['price']);
+            if ($cents < 1) {
+                throw ValidationException::withMessages(['additional_variants' => 'Enter a price above zero for each variant.']);
+            }
+            $data['additional_variants'][$i] = ['label' => $option['label'], 'price_cents' => $cents];
+        }
         $data['price_cents'] = filled($data['price'] ?? null) ? MarketplaceShopify::cents($data['price']) : 0;
         if ($data['price_cents'] <= 0 && (! $draft || filled($data['price'] ?? null))) {
             throw ValidationException::withMessages(['price' => 'Enter a price above zero.']);

@@ -36,6 +36,44 @@ async function onboarding(page: Page, baseURL: string) {
     return {open, errors};
 }
 
+test('email-first signup explains the offer and fees without losing the address', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('join');
+    const form = page.locator('#community-access');
+    await expect(form).toHaveAttribute('action', /\/join\/maker$/);
+    await expect(page.locator('.maker-login')).toHaveCount(0);
+    await expect(page.getByText('No listing fees. Pay when you sell.')).toBeVisible();
+    await expect(page.locator('.intro-plus')).toContainText('$8/month');
+    await expect(page.locator('.intro-plus')).toContainText('AI application assistant');
+    await expect(page.locator('.founder-welcome')).toBeVisible();
+    await form.getByRole('textbox').fill('maker@example.test');
+    await page.getByRole('link', {name: 'Selling fees', exact: true}).click();
+    const dialog = page.getByRole('dialog', {name: 'What you pay'});
+    await expect(dialog).toContainText('$43.25');
+    await dialog.getByRole('button', {name: 'Close'}).click();
+    await expect(dialog).not.toBeVisible();
+    await expect(form.getByRole('textbox')).toHaveValue('maker@example.test');
+    await expect(form.getByRole('button', {name: 'Continue with email'})).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('a large import can be refreshed and selected by product or variant', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('catalog');
+    await page.reload();
+    const picker = page.locator('[data-product-picker]');
+    await expect(picker.locator('.guide-product')).toHaveCount(90);
+    await picker.getByRole('button', {name: 'Select all', exact: true}).click();
+    await expect(page.locator('[data-selection-count]')).toHaveText('90 products · 351 options');
+    await picker.locator('[data-filter-products]').fill('Candle 90');
+    await expect(picker.locator('.guide-product:visible')).toHaveCount(1);
+    await picker.locator('.guide-product:visible summary').click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.getByRole('checkbox').first().uncheck();
+    await expect(page.locator('[data-selection-count]')).toHaveText('90 products · 350 options');
+    expect(errors).toEqual([]);
+});
+
 test('a new maker chooses Shopify, can back out, and must approve the correct store', async ({page, baseURL}) => {
     const {open, errors} = await onboarding(page, baseURL!);
     await open('sell');
@@ -303,6 +341,12 @@ test('the first welcome fills the screen, then the same shop can be previewed or
     const screen = page.viewportSize()!;
     expect(Math.abs(box!.width - screen.width)).toBeLessThan(1);
     expect(Math.abs(box!.height - screen.height)).toBeLessThan(1);
+    await expect(film.locator('[data-gate-sound]')).toHaveText('Sound on');
+    await expect(film.locator('audio')).not.toHaveAttribute('src');
+    await film.getByRole('button', {name:'Enter Markets & Makers'}).click();
+    await expect(film.locator('.ma-title')).toBeVisible();
+    await expect(film.locator('[data-opening-logo]')).toHaveAttribute('src', /cream-motion\.svg/);
+    await expect(film.locator('audio')).toHaveAttribute('src', /between-saturdays/);
     await film.getByRole('button', {name:'Pause', exact:true}).click();
     await expect(film.locator('video').first()).toHaveJSProperty('paused',true);
     await film.locator('[data-arrival-next]').click();
@@ -351,5 +395,29 @@ test('motion-sensitive makers can move between stills without downloading video'
     await expect(film.locator('[data-scene]').first()).toHaveAttribute('aria-hidden','false');
     await page.keyboard.press('Escape');
     await expect(film).toBeHidden();
+    expect(errors).toEqual([]);
+});
+
+test('a deliberate welcome press plays the guitar and keeps its ending through navigation', async ({page,baseURL}) => {
+    const {open,errors} = await onboarding(page, baseURL!);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await open('arrival');
+    const audio = page.locator('[data-arrival-music]');
+    await page.locator('[data-arrival-enter]').click();
+    await expect.poll(() => audio.evaluate((song: HTMLAudioElement) =>
+        song.error ? -song.error.code : song.currentTime)).toBeGreaterThan(0.08);
+    await page.locator('[data-scene-go="6"]').click();
+    await expect(page.locator('[data-arrival-stop]')).toBeVisible({timeout:6500});
+    await open('workspace');
+    const stop = page.locator('[data-arrival-stop]');
+    await expect(stop).toBeVisible();
+    await page.locator('main').first().click({position:{x:2,y:2}});
+    const outro = page.locator('[data-welcome-outro]');
+    await expect.poll(() => outro.evaluate((song: HTMLAudioElement) => !song.paused && song.currentTime > 28)).toBe(true);
+    await stop.click();
+    await expect(outro).toHaveCount(0);
+    await expect(stop).toBeHidden();
+    await open('workspace');
+    await expect(stop).toBeHidden();
     expect(errors).toEqual([]);
 });

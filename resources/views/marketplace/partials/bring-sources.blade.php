@@ -88,7 +88,7 @@
     @endforeach
 </div>
 <div class="bring-connections">
-    @if($stores->isEmpty())<a class="button secondary" href="{{ route('marketplace.public.channel.setup', $maker->id) }}" aria-label="Connect Shopify">@include('marketplace.partials.shopify-label', ['verb' => 'Connect'])</a>@endif
+    @if($stores->isEmpty() && app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->canStartInstall())<a class="button secondary" href="{{ route('marketplace.public.channel.setup', $maker->id) }}" aria-label="Connect Shopify">@include('marketplace.partials.shopify-label', ['verb' => 'Connect'])</a>@endif
     @unless($site)<a class="button secondary" href="/maker/{{ $maker->id }}?tab=connection">{{ $maker->tenant_id ? 'Manage Everbranch' : 'Connect Everbranch' }}</a>@endunless
     @if($maker->status === 'approved')<a class="button secondary" href="{{ route('marketplace.public.selected-catalog', $maker->id) }}">Manage Shopify connection</a>@endif
     @unless($draft)

@@ -4,13 +4,14 @@
 @section('content')
 @php
     $returning = $memberships->isNotEmpty();
-    $canConnectShopify = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->enabled();
+    $canConnectShopify = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->canStartInstall();
     $canConnectSquarespace = app(\App\Services\Marketplace\SquarespaceConnection::class)->ready();
     $quickLink = !empty($shopifyDomain) && !$hasShops && !$preview;
     $first = match (true) {
         !$identity && session('maker_link_sent') => 'sent',
         !$identity && $errors->has('email') => 'email',
         !$identity => 'welcome',
+        $previewMissing => 'website',
         $errors->has('store') => $canConnectShopify ? 'shopify' : 'website',
         $errors->hasAny(['website', 'file', 'permission', 'shop_preview']) => 'website',
         $errors->hasAny(['name', 'city', 'story', 'category']) => 'profile',
@@ -44,7 +45,9 @@
         <section data-guide-step="email" @if($first !== 'email') hidden @endif>
             @include('marketplace.partials.guide-progress', ['number' => 1, 'back' => 'welcome'])
             <h1>Let’s get you started.</h1>
-            @include('marketplace.partials.maker-login', ['entry' => 'signup', 'context' => $marketReturn ?? []])
+            @if(config('marketplace.maker_provider_signup') && !session('maker_email_recovery'))
+                @include('marketplace.partials.maker-login', ['entry' => 'signup', 'context' => $marketReturn ?? []])
+            @endif
             <form action="{{ route('marketplace.public.join.submit', 'maker') }}" method="post">
                 @csrf
                 <input type="hidden" name="entry" value="signup">
@@ -111,7 +114,7 @@
             </section>
         @endif
         <form action="{{ route('marketplace.public.apply') }}" method="post" enctype="multipart/form-data" data-maker-form
-            @if(!$returning && !$preview && empty($shopifyDomain))
+            @if(!$returning && !$preview && !$previewMissing && empty($shopifyDomain))
                 data-profile-draft="{{ hash_hmac('sha256', 'maker-application:'.$identity->id, config('app.key')) }}"
             @endif>
             @csrf
@@ -131,7 +134,10 @@
                             <p id="website-help">Paste a shop, collection or product link. Choose which photos, prices and options to copy.</p>
                         </div>
                         <label for="shop-page" class="guide-source-url">Shop website</label>
-                        <input id="shop-page" name="website" value="{{ old('website') }}" aria-describedby="website-help" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com">
+                        @if($previewMissing)
+                            <p role="alert">This preview is no longer available. Enter your shop link again.</p>
+                        @endif
+                        <input id="shop-page" name="website" value="{{ $fields['website'] ?? '' }}" aria-describedby="website-help" inputmode="url" autocomplete="url" autocapitalize="none" maxlength="1800" placeholder="yourshop.com">
                         <button type="submit" class="guide-primary" formaction="{{ route('marketplace.public.sell.website') }}" formnovalidate name="permission" value="1">Fill from my website</button>
                     </div>
                     @if($canConnectShopify)
@@ -171,7 +177,7 @@
                 @if($canConnectSquarespace)<p class="guide-connection" data-squarespace-next hidden>Squarespace · Connect after you apply.</p>@endif
                 @if($preview)
                     <div data-website-preview>
-                        <input type="hidden" name="shop_preview" value="{{ old('shop_preview') }}">
+                        <input type="hidden" name="shop_preview" value="{{ $previewKey }}">
                         @if($preview['profile']['logo'])<img alt="" src="{{ $preview['profile']['logo'] }}" width="42" height="42" referrerpolicy="no-referrer">@endif
                         <small>{{ $preview['profile']['name'] ?: $preview['label'] }} · {{ $preview['platform'] }}
                             @if(count($preview['items'])) · {{ count($preview['items']) }} product options.@endif
@@ -187,13 +193,13 @@
                     </div>
                 @endif
                 <div class="guide-profile-fields">
-                <label>Business or maker name<input name="name" value="{{ old('name') }}" required maxlength="160" autocomplete="organization"></label>
-                <label>Town or city<input name="city" value="{{ old('city') }}" required maxlength="100" autocomplete="address-level2"></label>
-                <label>What do you make?<textarea name="story" required rows="2" maxlength="5000" placeholder="One sentence is enough.">{{ old('story') }}</textarea></label>
+                <label>{{ !empty($preview['items']) ? 'Shop name' : 'Business or maker name' }}<input name="name" value="{{ $fields['name'] ?? '' }}" required maxlength="160" autocomplete="organization"></label>
+                <label>Town or city<input name="city" value="{{ $fields['city'] ?? '' }}" required maxlength="100" autocomplete="address-level2"></label>
+                <label>What do you make?<textarea name="story" required rows="2" maxlength="5000" placeholder="One sentence is enough.">{{ $fields['story'] ?? '' }}</textarea></label>
                 </div>
-                <details data-import-category @if($quickLink) hidden @endif @if(old('category') || $errors->has('category')) open @endif>
+                <details data-import-category @if($quickLink) hidden @endif @if(!empty($fields['category']) || $errors->has('category')) open @endif>
                     <summary>Default product category (optional)</summary>
-                    <label>Category for imports without one<input name="category" value="{{ old('category') }}" maxlength="80" placeholder="Pottery, jewelry, woodwork…"></label>
+                    <label>Category for imports without one<input name="category" value="{{ $fields['category'] ?? '' }}" maxlength="80" placeholder="Pottery, jewelry, woodwork…"></label>
                 </details>
                 @if($quickLink)
                     <fieldset data-quick-link class="maker-promise">

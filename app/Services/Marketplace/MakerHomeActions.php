@@ -128,13 +128,14 @@ final class MakerHomeActions
             $actions[] = $picker;
         }
         $setupUrl = route('marketplace.public.maker.setup', $maker->id);
+        $canInstall = app(EvergroveChannelInstallation::class)->canStartInstall();
         $connect = route('marketplace.public.channel.setup', $maker->id);
         $add = $base.'?tab=products&new=1#new-product';
         $first = $pending || $native || ! $path ? $maker->listings()->oldest('id')->first(['id', 'title', 'images', 'status']) : null;
         $progress = $pending ? ['Shop profile' => 'Saved'] + match (true) {
             $picker !== null => ['Shopify' => 'Connected'],
             $path === 'community' => ['Review' => 'Pending'],
-            $path === 'shopify' => ['Shopify' => 'Next'],
+            $path === 'shopify' && $canInstall => ['Shopify' => 'Next'],
             default => ['First product' => $first ? ($first->status === 'draft' ? 'Draft' : 'Saved') : 'Next'],
         } + ['Visibility' => 'Private'] : null;
         $prepared = isset($plan['submitted']) || $path === 'community';
@@ -148,7 +149,7 @@ final class MakerHomeActions
                     'plus', 'Finish your first product', $first->title);
             }
         }
-        if (! $prepared && in_array($path, ['shopify', 'both'], true) && $stores->isEmpty()
+        if ($canInstall && ! $prepared && in_array($path, ['shopify', 'both'], true) && $stores->isEmpty()
             && StoreOrderChannels::connections($maker)->isEmpty()) {
             $actions[] = $this->action('shopify', 'Link your Shopify store', 'Connect Shopify', $connect, 'orders', 'Set up your shop');
         }
@@ -157,7 +158,7 @@ final class MakerHomeActions
                 'markets', $pending ? 'Page in review' : 'Your shop');
         }
         if ($pending) {
-            if ($stores->isEmpty() && $path !== 'community') {
+            if ($canInstall && $stores->isEmpty() && $path !== 'community') {
                 $actions[] = $this->action('import', 'Import from Shopify', 'Connect Shopify', $connect, 'orders');
             }
             $actions[] = $this->action('profile', 'Edit your shop profile', 'Edit your page',

@@ -1,15 +1,18 @@
 @extends('marketplace.layout')
-@section('title', ($basketPreview ?? false) ? ($term !== '' ? 'Search' : ($identity ? 'Your community' : 'Social media, made neighborly.')) : 'Find us between Saturdays')
+@section('title', ($basketPreview ?? false) ? ($term !== '' ? 'Search' : ($identity ? 'Your community' : 'Find us between Saturdays')) : 'Find us between Saturdays')
 @section('page-class', 'home-entry-page')
+@if(($basketPreview ?? false) && !$identity && $term === '')
+    @section('film-home', 'yes')
+@endif
 @unless($basketPreview ?? false)
 @section('hide-footer', true)
 @endunless
 @push('head')
     @if($basketPreview ?? false)
-        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=5">
+        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=7">
         @if($term === '')
             <link rel="preload" as="image" href="/images/marketplace/{{ $identity ? 'welcome/makers-meadow' : 'films/travelers-rest' }}.webp" fetchpriority="high">
-            @unless($identity)<script src="/images/marketplace/basket/landing.js?v=4" defer></script>@endunless
+            @unless($identity)<script src="/images/marketplace/basket/landing.js?v=6" defer></script>@endunless
         @endif
     @endif
     <script>

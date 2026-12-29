@@ -40,6 +40,14 @@ beforeEach(function () {
     Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $this->owner->id, 'role' => 'owner', 'active' => true]);
     $this->withSession(['marketplace_identity' => $this->owner->id]);
     $this->url = 'https://marketsandmakers.test/maker/'.$this->maker->id.'/bring';
+    $this->previewLink = function (string $url, array $data) {
+        $response = $this->post($url.'/website', $data)->assertSessionHasNoErrors()->assertRedirect();
+        $location = $response->headers->get('Location');
+        $token = Str::after($location, '?preview=');
+        expect(Str::isUuid($token))->toBeTrue()->and($location)->toBe($url.'?preview='.$token);
+
+        return [$location, $token];
+    };
     $this->draft = fn () => Operation::where('kind', 'mm_bring_draft')->sole();
     $this->upload = fn () => [
         'source' => 'csv', 'permission' => 1, 'file' => UploadedFile::fake()->createWithContent('shop.csv',
@@ -80,9 +88,10 @@ it('fills a private application from a collection while preserving edits and sta
     $apply = 'https://marketsandmakers.test/sell';
     $url = 'fir.example.test/work';
     $this->post($apply.'/website', ['website' => $url])->assertSessionHasErrors('permission');
-    $this->post($apply.'/website', ['website' => $url, 'city' => 'Asheville', 'permission' => 1])->assertRedirect($apply);
-    $token = session()->getOldInput('shop_preview');
-    $this->get($apply)->assertOk()->assertSee('data-maker-guide="profile"', false)->assertSee('Fir Works')->assertSee('Asheville')->assertDontSee('Old Town')
+    [$picker, $token] = ($this->previewLink)($apply, ['website' => $url, 'city' => 'Asheville', 'permission' => 1]);
+    $this->get($apply)->assertDontSee('Fir Works');
+    $this->get($picker)->assertOk()->assertHeader('Referrer-Policy', 'same-origin')->assertSee('Fir Works');
+    $this->get($picker)->assertOk()->assertSee('data-maker-guide="profile"', false)->assertSee('Fir Works')->assertSee('Asheville')->assertDontSee('Old Town')
         ->assertSee('https://fir.example.test/logo.jpg')->assertSeeText('Hand thrown')->assertSee('Pottery')->assertSee('2 product options');
     $other = Identity::create(['email' => 'otherpreview@shop.test', 'active' => true]);
     $intake = app(\App\Services\Marketplace\ShopIntake::class);
@@ -109,7 +118,13 @@ it('allows a private website-only application draft with no products and expires
     $intake = app(\App\Services\Marketplace\ShopIntake::class);
     $token = $intake->preview($this->owner, $source);
     expect($intake->read($this->owner, $token))->toBe($source);
+    $picker = 'https://marketsandmakers.test/sell?preview='.$token;
+    $other = Identity::create(['email' => 'other@market.example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($picker)
+        ->assertOk()->assertSee('This preview is no longer available')->assertDontSee('Blue Studio');
+    $this->withSession(['marketplace_identity' => $this->owner->id])->get($picker)->assertSee('Blue Studio');
     $this->travel(21)->minutes();
+    $this->get($picker)->assertOk()->assertSee('This preview is no longer available')->assertDontSee('Blue Studio');
     expect($intake->read($this->owner, $token))->toBeNull();
 });
 
@@ -292,9 +307,9 @@ it('imports only the reviewed size and scent from a grouped website product', fu
     app()->instance(ShopImportWebsite::class, $website);
     $apply = 'https://marketsandmakers.test/sell';
     $address = 'candles.example.test/collection';
-    $this->post($apply.'/website', ['website' => $address, 'permission' => 1])->assertRedirect($apply);
+    [, $token] = ($this->previewLink)($apply, ['website' => $address, 'permission' => 1]);
     $this->post($apply, [
-        'website' => $address, 'shop_preview' => session()->getOldInput('shop_preview'),
+        'website' => $address, 'shop_preview' => $token,
         'name' => 'Candle shop', 'story' => 'Pouring candles.', 'city' => 'Easley', 'maker_promise' => 1,
     ])->assertSessionHasNoErrors()->assertRedirect();
     $maker = Maker::where('name', 'Candle shop')->sole();
@@ -579,10 +594,8 @@ it('selects only requested Shopify CSV variants during setup even with duplicate
         "jar,,16 oz,Cedar,Cotton,,23,450,1,23,\n".
         "print,Print,A4,Paper,,0017,11,60,8,24,active\n".
         "draft,Draft,8 oz,Fig,Cotton,,11,60,8,25,draft\n";
-    $this->post($url.'/website', ['permission' => 1, 'file' => UploadedFile::fake()->createWithContent('products.csv', $csv)])
-        ->assertSessionHasNoErrors()->assertRedirect($url);
-    $token = session()->getOldInput('shop_preview');
-    $options = $this->get($url)->assertOk()->assertSee('4 product options')->assertSee('Select all options')->viewData('preview')['items'];
+    [$picker, $token] = ($this->previewLink)($url, ['permission' => 1, 'file' => UploadedFile::fake()->createWithContent('products.csv', $csv)]);
+    $options = $this->get($picker)->assertOk()->assertSee('4 product options')->assertSee('Select all options')->viewData('preview')['items'];
     expect(array_unique(array_column($options, 'key')))->toHaveCount(4);
     $data = ['name' => 'Test Shop', 'city' => 'Salem', 'story' => 'Handmade', 'shop_preview' => $token, 'maker_promise' => 1];
     $this->post($url, $data + ['selected' => [str_repeat('0', 64)]])->assertSessionHasErrors('shop_preview');
@@ -1139,10 +1152,8 @@ it('previews the supplied public Shopify catalog instead of just the homepage fe
     };
     app()->instance(ShopImportWebsite::class, $website);
     $apply = 'https://marketsandmakers.test/sell';
-    $this->post($apply.'/website', ['website' => 'pine.example.test/?token=do-not-send#x', 'permission' => 1])
-        ->assertSessionHasNoErrors()->assertRedirect($apply);
-    $token = session()->getOldInput('shop_preview');
-    $preview = $this->get($apply)->assertOk()->assertSee('data-filter-products')->assertSeeText('Pot 61')
+    [$picker, $token] = ($this->previewLink)($apply, ['website' => 'pine.example.test/?token=do-not-send#x', 'permission' => 1]);
+    $preview = $this->get($picker)->assertOk()->assertSee('data-filter-products')->assertSeeText('Pot 61')
         ->assertDontSee('Christmas Garland')->viewData('preview');
     expect($website->reads)->toBe(['https://pine.example.test/products.json?limit=60&page=1', 'https://pine.example.test/products.json?limit=60&page=2'])
         ->and($preview['scope'])->toBe('shop')->and($preview['partial'])->toBeFalse()

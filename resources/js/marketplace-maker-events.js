@@ -31,17 +31,21 @@ function watchCover(image) {
     if (image.loading !== 'lazy' && image.complete && !image.naturalWidth) unavailable();
 }
 
-function showCover(image) {
-    if (!image || image.loading !== 'lazy') return;
+function showCover(image, filtering) {
+    if (!image) return;
+    if (image.hidden) {
+        // Retry a failed local cover once when the maker searches or follows a date.
+        if (!filtering || image.dataset.coverRetried || new URL(image.src).origin !== location.origin) return;
+        image.dataset.coverRetried = 'true';
+    } else if (image.loading !== 'lazy') return;
     if (image.naturalWidth > 0) {
         image.loading = 'eager';
         return;
     }
-    // WebKit may leave a lazy request deferred after grouping hid the original.
-    // The new element starts with an eager request and keeps the same cover and alt text.
+    // WebKit can keep a deferred or interrupted request on the old element.
+    // The clone keeps the fallback visible on retries until the photo loads.
     const eager = image.cloneNode();
     eager.loading = 'eager';
-    eager.hidden = false;
     watchCover(eager);
     image.replaceWith(eager);
 }
@@ -108,11 +112,12 @@ function setupFinder(root) {
             first.querySelector('.me-open').append(list);
         }
         // Filtering and folding can bring a previously hidden, lazy cover to the top.
+        const filtering = own || Boolean(target) || search.value.trim() !== '';
         let promoted = 0;
         for (const card of cards) {
             if (card.hidden) continue;
             const image = card.querySelector('.me-image img');
-            showCover(image);
+            showCover(image, filtering);
             if (++promoted === 2) break;
         }
         empty.hidden = matches !== 0;

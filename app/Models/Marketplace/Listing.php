@@ -38,6 +38,17 @@ class Listing extends Model
             ->whereHas('maker', fn (Builder $maker) => $maker->where('status', 'approved'));
     }
 
+    /** Only group explicitly linked options. Filter by maker, visibility, delivery and budget first. */
+    public function scopeOnePerProduct(Builder $query): Builder
+    {
+        $ids = (clone $query)->withoutEagerLoads()->reorder()
+            ->selectRaw('MIN(marketplace_listings.id)')
+            ->groupBy('marketplace_listings.maker_id')
+            ->groupByRaw('COALESCE(marketplace_listings.variant_family_id, marketplace_listings.id)');
+
+        return $query->whereIn('marketplace_listings.id', $ids);
+    }
+
     /** Apply source freshness before limiting recommendations or showing a product as in stock. */
     public function scopeInStock(Builder $query): Builder
     {

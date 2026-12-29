@@ -19,9 +19,9 @@
             @endforeach
         </nav>
     </header>
-    <p>Compared with {{ $report['previous_from']->format('M j') }}–{{ $report['from']->subDay()->format('M j, Y') }}. Today includes sales recorded through {{ $report['as_of']->format('g:i a T') }}.</p>
+    <p class="stats-context">Compared with {{ $report['previous_from']->format('M j') }}–{{ $report['from']->subDay()->format('M j, Y') }}. Today includes sales recorded through {{ $report['as_of']->format('g:i a T') }}.</p>
     <div class="stats-kpis">
-        @foreach(['net_cents' => 'Net merchandise sales', 'orders' => 'Paid orders', 'refunded_units' => 'Refunded items'] as $key => $label)
+        @foreach(['net_cents' => 'Net merchandise sales', 'orders' => 'Paid orders', 'units' => 'Items sold', 'refunded_units' => 'Refunded items'] as $key => $label)
             <div class="metric"><span>{{ $label }}</span><strong>{{ $key === 'net_cents' ? $money($current[$key]) : number_format($current[$key]) }}</strong><small>Previous {{ $key === 'net_cents' ? $money($previous[$key]) : number_format($previous[$key]) }}</small></div>
         @endforeach
     </div>
@@ -46,7 +46,7 @@
             </table>
         </details>
     </section>
-    <section class="panel">
+    <section class="panel stats-breakdown">
         <h2>Sales and refunds</h2>
         <p>Discounts and recorded merchandise refunds apply to the original order date. Figures cover your marketplace items on reconciled paid orders and exclude tax and shipping.</p>
         <table><thead><tr><th scope="col">Measure</th><th scope="col">This period</th><th scope="col">Previous</th></tr></thead><tbody>
@@ -68,7 +68,7 @@
     <section class="panel">
         <div class="heading-row"><h2>Advertising</h2><a class="button secondary" href="{{ route('marketplace.public.advertising', ['maker' => $maker->id]) }}">Manage advertising</a></div>
         <p>{{ $ads['campaigns'] === 1 ? '1 campaign request' : number_format($ads['campaigns']).' campaign requests' }} through {{ $report['as_of']->format('M j, Y') }}. @if($ads['reported_days'] === 0)Delivery reporting is unavailable for this period.@else Metrics cover the submitted delivery reports for this period.@endif</p>
-        <dl class="stats-list">
+        <dl class="stats-list stats-ads">
             @foreach(['impressions' => 'Impressions', 'clicks' => 'Ad clicks', 'spend_cents' => 'Ad spend', 'attributed_sales_cents' => 'Ad-attributed sales'] as $key => $label)
                 <div><dt>{{ $label }}</dt><dd>{{ $ads[$key] === null ? 'Unavailable' : (str_ends_with($key, '_cents') ? $money($ads[$key]) : number_format($ads[$key])) }}</dd></div>
             @endforeach

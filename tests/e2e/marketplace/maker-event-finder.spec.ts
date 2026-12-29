@@ -104,6 +104,38 @@ test('maker can find a specific date, see offers and return through a date link'
     expect(errors).toEqual([]);
 });
 
+test('filtering restores a market cover after an interrupted first request', async ({page, baseURL}) => {
+    const origin = new URL(baseURL!).origin;
+    const html = readFileSync('storage/framework/testing/marketplace-console/maker-commands-markets.html', 'utf8')
+        .replaceAll('https://marketsandmakers.test', origin).replaceAll('http://localhost', origin);
+    let interrupted = true;
+    let attempts = 0;
+    await page.route('**/*', route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
+        if (url.pathname === '/maker/1') return route.fulfill({contentType: 'text/html', body: html});
+        if (url.pathname.endsWith('/categories/vegetables.jpg')) {
+            attempts++;
+            if (interrupted) return route.abort('connectionreset');
+        }
+        return route.continue();
+    });
+    await page.goto('/maker/1?tab=markets');
+    const card = page.locator('[data-event-card]:visible').filter({hasText: 'Riverbank Growers Market'});
+    const cover = card.locator('img');
+    await card.scrollIntoViewIfNeeded();
+    await expect(cover).toHaveJSProperty('hidden', true);
+    const search = page.locator('[data-event-search]');
+    await search.fill('fixture');
+    await expect(card).toHaveCount(0);
+    interrupted = false;
+    const initial = attempts;
+    await search.fill('riverbank');
+    await expect(cover).toBeVisible();
+    await expect.poll(() => cover.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
+    expect(attempts).toBe(initial + 1);
+});
+
 test('pickup setup restores a complete cutoff for this revision and refreshes the checkout preview', async ({page, baseURL}) => {
     const origin = new URL(baseURL!).origin;
     const fixture = readFileSync('storage/framework/testing/marketplace-console/maker-delivery.html', 'utf8')

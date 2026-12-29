@@ -15,6 +15,7 @@ foreach ([
 $platformLive = (bool) env('MARKETPLACE_STRIPE_PLATFORM_LIVE', false);
 
 return [
+    'maker_provider_signup' => env('MARKETPLACE_MAKER_PROVIDER_SIGNUP', false) === true,
     'applications' => (bool) env('MARKETPLACE_MAKER_APPLICATIONS', false),
     // Public standalone posts start with approved businesses. Replies and circles remain available.
     'customer_posts' => (bool) env('MARKETPLACE_CUSTOMER_POSTS', false),

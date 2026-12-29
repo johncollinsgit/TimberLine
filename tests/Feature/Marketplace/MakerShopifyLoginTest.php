@@ -56,7 +56,22 @@ beforeEach(function () {
     };
 });
 
-it('shows the maker providers in order and keeps unrelated logins unchanged', function () {
+it('offers one email signup while retaining existing member access and invitations', function () {
+    config(['marketplace.maker_provider_signup' => false, 'marketplace.applications' => true]);
+    foreach (['/join/maker?market=42', '/join/maker?via=invite', '/sell'] as $path) {
+        $this->get($this->site.$path)->assertOk()->assertSee('name="email"', false)
+            ->assertDontSee('/account/shopify')->assertDontSee('social-login-google')->assertDontSee('social-login-facebook');
+    }
+    $this->get($this->site.'/join/maker?market=42')->assertSee('name="market" value="42"', false)
+        ->assertSee('No listing fees')->assertSee('Social media without the drama')->assertSee('$8/month')
+        ->assertSee('$43.25')->assertSee('/demo/soap')->assertSee('Continue with email');
+    $this->get($this->site.'/account?role=maker')->assertSee('social-login-google')->assertSee('name="email"', false);
+    Http::assertNothingSent();
+    Mail::assertNothingSent();
+});
+
+it('shows the maker providers in order and keeps unrelated logins unchanged when enabled', function () {
+    config(['marketplace.maker_provider_signup' => true]);
     foreach (['/join/maker', '/join/maker?via=invite', '/account?role=maker', '/sell'] as $path) {
         $this->get($this->site.$path)->assertOk()->assertSeeInOrder(['/account/shopify', 'shopify-logo.svg', 'social-login-facebook', 'social-login-google', 'name="email"'], false)
             ->assertDontSee('More ways to sign in');
@@ -67,6 +82,20 @@ it('shows the maker providers in order and keeps unrelated logins unchanged', fu
     config(['evergrove_channel.client_secret' => null]);
     $this->get($this->site.'/join/maker')->assertDontSee('/account/shopify')->assertSee('Sign up with Facebook');
     $this->post($this->site.'/account/shopify', ['entry' => 'signup'])->assertSessionHasErrors('store');
+});
+
+it('keeps a configured but unavailable Shopify install out of public signup and accepts no stale start', function () {
+    config(['evergrove_channel.public_install' => false, 'marketplace.maker_provider_signup' => true]);
+    expect(app(EvergroveChannelInstallation::class)->enabled())->toBeTrue();
+    foreach (['/join/maker', '/join/maker?via=invite', '/account?role=maker', '/sell'] as $path) {
+        $this->get($this->site.$path)->assertOk()->assertDontSee('/account/shopify')
+            ->assertSee('social-login-google')->assertSee('name="email"', false);
+    }
+    $this->from($this->site.'/join/maker')->post($this->site.'/account/shopify', ['entry' => 'signup'])
+        ->assertRedirect($this->site.'/join/maker')->assertSessionHasErrors('store')
+        ->assertSessionMissing('mm_shopify_signin');
+    Http::assertNothingSent();
+    Mail::assertNothingSent();
 });
 
 it('binds only after mailbox proof, then returns the same owner to the correct private catalog', function () {

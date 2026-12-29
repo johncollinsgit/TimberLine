@@ -463,6 +463,21 @@ test('export maker dashboard and private application browser fixtures', function
     file_put_contents($directory.'/maker-private-draft.html', $this->get($drafts.'/'.$draft->id)->assertOk()->assertSee('data-answers', false)->getContent());
 });
 
+test('export the Markets and Makers guest film with early access for browser checks', function (): void {
+    if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');
+    }
+    $this->withVite();
+    marketAdminFixture();
+    $this->travelTo(now()->parse('2026-12-23 15:00:00 UTC'));
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $directory = storage_path('framework/testing/marketplace-console');
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    $home = $this->get('https://marketsandmakers.test/')->assertOk()
+        ->assertSee('mm-film-home')->assertSee('data-opening-trigger')->assertSee('mb-film-dot');
+    file_put_contents($directory.'/film-home.html', $home->getContent());
+});
+
 test('export marketplace management browser fixtures', function (): void {
     if (! getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->markTestSkipped('Synthetic rendered fixtures are opt-in for isolated browser checks.');
@@ -474,6 +489,8 @@ test('export marketplace management browser fixtures', function (): void {
     if (! is_dir($directory)) {
         mkdir($directory, 0755, true);
     }
+    // Exercise the optional provider handoff here. The onboarding fixtures cover email-first signup.
+    config(['marketplace.maker_provider_signup' => true]);
     $f = marketAdminFixture();
     $f['listing']->update(['images' => ['/images/marketplace/studio.jpg']]);
     foreach ([1, 2, 3] as $week) {
@@ -1074,6 +1091,56 @@ test('export marketplace studio and connection browser fixtures', function () {
     $record('recap', '/organizer/markets/'.$event->id.'/story');
 });
 
+test('export current maker product workspace browser fixture', function () {
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES') !== '1') {
+        $this->markTestSkipped('Synthetic browser fixtures are opt-in.');
+    }
+    $this->withVite();
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets', 'marketplace.checkout_provider' => 'everbranch']);
+    $directory = storage_path('framework/testing/marketplace-console');
+    \Illuminate\Support\Facades\File::ensureDirectoryExists($directory);
+    $f = marketAdminFixture();
+    $f['maker']->update(['name' => 'Sage Studio']);
+    $pickup = \App\Models\Marketplace\PickupLocation::create(['name' => 'Saturday Market', 'address' => '100 Example Street, Easley, SC',
+        'instructions' => 'Meet at the tent.', 'shopify_location_gid' => 'eb:pickup:saturday', 'active' => true]);
+    $f['listing']->update(['title' => 'Speckled stoneware cup', 'category' => 'Ceramics', 'description' => 'Hand thrown in the Upstate. A smooth oatmeal glaze with a speckled rim.',
+        'images' => ['/images/marketplace/categories/ceramics.jpg', '/images/marketplace/studio.jpg'], 'variant_label' => 'Oatmeal · 12 oz',
+        'lead_time' => '2 business days', 'published_revision' => 1, 'pickup_location_ids' => [$pickup->id]]);
+    $page = $this->withSession(['marketplace_identity' => $f['identity']->id])
+        ->get('https://marketsandmakers.test/maker/'.$f['maker']->id.'?tab=products')->assertOk()->assertSee('data-tent-logo')->assertDontSee('markets-makers-wordmark.png');
+    file_put_contents($directory.'/maker-product-editor.html', $page->getContent());
+
+    $this->withSession(['marketplace_authenticated_at' => now()->timestamp]);
+    $network = 'https://marketsandmakers.test/community/network';
+    file_put_contents($directory.'/maker-first-profile.html', $this->get($network)->assertOk()->getContent());
+    DB::table('marketplace_social_people')->insert(['identity_id' => $f['identity']->id, 'public_name' => 'Alex Taylor',
+        'discoverable' => true, 'public_intro' => 'I throw small batches of stoneware in the Upstate.', 'cover_subject' => 'ridge',
+        'showcase' => json_encode(['affiliations' => ['maker:'.$f['maker']->id], 'town' => 'Easley, SC', 'share_following' => true])]);
+    config(['marketplace.customer_posts' => true]);
+    $f['identity']->update(['name' => 'Alex Taylor']);
+    $account = 'https://marketsandmakers.test/account';
+    file_put_contents($directory.'/maker-empty-alerts.html', $this->get($account.'/notifications')->assertOk()->getContent());
+    app(\App\Services\Marketplace\MarketplaceNotifications::class)->makerPageApproved($f['maker']);
+    file_put_contents($directory.'/maker-account.html', $this->get($account)->assertOk()->getContent());
+    file_put_contents($directory.'/maker-alerts.html', $this->get($account.'/notifications')->assertOk()->assertSee('Sage Studio is live.')->getContent());
+    file_put_contents($directory.'/maker-profile-studio.html', $this->get($network)->assertOk()->getContent());
+    $desk = 'https://marketsandmakers.test/maker/'.$f['maker']->id;
+    $this->get($desk)->assertOk()->assertSeeText('Request video access')->assertDontSee('/studio/new');
+    $today = now(config('marketplace.timezone'))->toImmutable();
+    $range = '?from='.$today->subDays(29)->toDateString().'&to='.$today->toDateString();
+    file_put_contents($directory.'/maker-create-activity.json', $this->getJson($desk.'/activity'.$range)->assertOk()->getContent());
+    file_put_contents($directory.'/maker-current-tools.html', $this->get($desk.'?tab=more')->assertOk()->assertSee('mh-tool-grid')->getContent());
+    file_put_contents($directory.'/maker-current-stats.html', $this->get($desk.'/stats')->assertOk()->getContent());
+    DB::table('marketplace_video_invitations')->insert(['maker_id' => $f['maker']->id]);
+    file_put_contents($directory.'/maker-create-media.html', $this->get($desk)->assertOk()
+        ->assertSee('/studio/new?format=short')->assertSee('/studio/new?format=long')->getContent());
+    foreach (['short', 'long'] as $format) {
+        file_put_contents($directory.'/maker-editor-'.$format.'.html', $this->get($desk.'/studio/new?format='.$format)->assertOk()->getContent());
+    }
+    file_put_contents($directory.'/maker-watch-upload.html', $this->get('https://marketsandmakers.test/watch')
+        ->assertOk()->assertSee('mm-watch-studio')->getContent());
+});
+
 test('export maker Shopify onboarding browser fixtures', function () {
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES') !== '1') {
         $this->markTestSkipped('Synthetic browser fixtures are opt-in.');
@@ -1092,6 +1159,13 @@ test('export maker Shopify onboarding browser fixtures', function () {
         'services.google.redirect' => 'https://app.theeverbranch.test/auth/google/callback',
         'marketplace.studio_meta.id' => 'fixture', 'marketplace.studio_meta.secret' => 'fixture']);
     $record('login', '/account?role=maker');
+    config(['marketplace.applications' => true, 'marketplace_applications.ai_model' => 'fixture',
+        'marketplace_applications.ai_key' => 'fixture', 'marketplace.maker_provider_signup' => false]);
+    $founder = Maker::create(['slug' => 'john-collins-moloul', 'name' => 'John Collins', 'city' => 'Greenville', 'story' => 'Local maker', 'status' => 'approved']);
+    \Illuminate\Support\Facades\Storage::fake('marketplace_video')->put('welcome.mp4', 'movie');
+    MakerVideo::create(['id' => \App\Services\Marketplace\MakerWelcome::VIDEO, 'status' => 'approved', 'maker_id' => $founder->id,
+        'format' => 'short', 'title' => 'Welcome to Markets & Makers', 'duration' => 46.6, 'publish_at' => now(),
+        'revision' => \App\Services\Marketplace\MakerWelcome::REVISION, 'source_type' => 'video/mp4', 'source_path' => 'original.mp4', 'render_path' => 'welcome.mp4']);
     $record('join', '/join/maker');
     $record('welcome', '/sell');
     $owner = Identity::create(['email' => 'new@market.example.test', 'active' => true]);
@@ -1110,12 +1184,20 @@ test('export maker Shopify onboarding browser fixtures', function () {
     $url = 'https://river.example.test';
     $token = app(\App\Services\Marketplace\ShopIntake::class)->preview($owner, [
         'type' => 'website', 'url' => $url, 'label' => 'river.example.test', 'platform' => 'Shopify',
-        'profile' => ['name' => 'River Clay', 'logo' => null], 'items' => $items,
+        'profile' => ['name' => 'River Clay', 'logo' => null, 'city' => 'Easley', 'story' => 'Handmade home goods.'], 'items' => $items,
     ]);
-    $this->withSession(['_old_input' => ['shop_preview' => $token, 'website' => $url, 'name' => 'River Clay',
-        'city' => 'Easley', 'story' => 'Handmade home goods.']]);
-    $record('website', '/sell');
-    $this->session(['_old_input' => []]);
+    $record('website', '/sell?preview='.$token);
+    $large = [];
+    foreach (range(1, 90) as $number) {
+        foreach (range(1, $number <= 81 ? 4 : 3) as $size) {
+            $large[] = $files->item('Candle '.$number, $size.' oz', '12.00', 'Candles', 'Soy wax', '', '');
+        }
+    }
+    $token = app(\App\Services\Marketplace\ShopIntake::class)->preview($owner, [
+        'type' => 'website', 'url' => $url, 'label' => 'river.example.test', 'platform' => 'Shopify',
+        'profile' => ['name' => 'River Candle', 'logo' => null], 'items' => $large,
+    ]);
+    $record('catalog', '/sell?preview='.$token);
     $signing = Str::random(56);
     cache()->put('mm-shopify-handoff:'.hash('sha256', $signing), ['domain' => 'river-clay.myshopify.com', 'staff' => 'fixture'], 60);
     $this->get($host.'/shopify/connect/'.$signing)->assertRedirect($host.'/sell');
@@ -1264,4 +1346,79 @@ test('a private shop gets working preview links until booth tools and sharing be
     $shop['maker']->update(['status' => 'approved']);
     $this->get($base.'/audience')->assertOk()->assertSee($public);
     $this->get($base.'?tab=booth-fees')->assertOk()->assertSee($qr)->assertSee($base.'/closeout');
+});
+
+test('the product editor estimates one order without changing custom terms', function () {
+    $f = marketAdminFixture();
+    $rates = app(MarketplaceRates::class);
+    $option = $f['listing'];
+    expect($rates->productEstimate($f['maker'], $option)['fees'])
+        ->toMatchArray(['marketplace_cents' => 500, 'processing_cents' => 175, 'maker_cents' => 4325]);
+    $option->price_cents = 1200;
+    expect($rates->productEstimate($f['maker'], $option)['fees'])
+        ->toMatchArray(['marketplace_cents' => 120, 'processing_cents' => 61, 'maker_cents' => 1019]);
+    \App\Models\Marketplace\RateAgreement::create(['scope_key' => 'listing:'.$option->id, 'kind' => 'fixed',
+        'value' => 125, 'version' => 1, 'terms' => 'Fixture terms']);
+    expect($rates->productEstimate($f['maker'], $option)['fees'])
+        ->toMatchArray(['marketplace_cents' => 125, 'processing_cents' => 0, 'maker_cents' => 1075]);
+});
+
+test('makers add separately priced variants atomically without exposing new items or copying inventory', function () {
+    $f = marketAdminFixture();
+    $maker = $f['maker'];
+    $original = $f['listing'];
+    $original->update(['variant_label' => 'Oat', 'stock_quantity' => 12]);
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $site = 'https://marketsandmakers.test';
+    $post = $site.'/maker/'.$maker->id.'/listings';
+    $data = $original->only(['title', 'description', 'variant_label', 'category']) + [
+        'listing_id' => $original->id, 'price' => '50.00', 'shipping' => 1,
+        'additional_variants' => [['label' => 'Sand', 'price' => '45.50'], ['label' => 'Moss', 'price' => '52.00']],
+    ];
+    $this->post($post, $data)->assertRedirect()->assertSessionHasNoErrors();
+    $options = $maker->listings()->orderBy('id')->get();
+    expect($options)->toHaveCount(3)
+        ->and($options->pluck('variant_family_id')->unique()->all())->toBe([$original->id])
+        ->and($options->pluck('price_cents')->all())->toBe([5000, 4550, 5200])
+        ->and($options->pluck('stock_quantity')->map(fn ($n) => (int) $n)->all())->toBe([12, 0, 0])
+        ->and($options->pluck('status')->all())->toBe(['approved', 'pending', 'pending']);
+    $this->get($site.'/products/'.$original->slug)->assertOk()->assertDontSee($options[1]->slug);
+    $this->post($post, $data)->assertSessionHasErrorsIn('listing', 'variant_label');
+    expect($maker->listings()->count())->toBe(3);
+    $options[1]->update(['status' => 'approved']);
+    $this->get($site.'/products/'.$original->slug)->assertOk()->assertSee('Sand · $45.50')->assertDontSee($options[2]->slug);
+    expect(Listing::publiclyVisible()->onePerProduct()->count())->toBe(1);
+    $this->get($site.'/maker/'.$maker->id.'?tab=products')->assertOk()->assertSee('data-add-variant')->assertSee('Moss');
+    $this->post($post, ['additional_variants' => [['label' => ' OAT ', 'price' => '12.00']]] + $data)
+        ->assertSessionHasErrorsIn('listing', 'variant_label');
+    $this->post($post, ['additional_variants' => [['label' => 'New', 'price' => '-1']]] + $data)
+        ->assertSessionHasErrorsIn('listing', 'additional_variants.0.price');
+    $original->update(['shopify_variant_gid' => 'gid://shopify/ProductVariant/42']);
+    $this->post($post, ['additional_variants' => [['label' => 'New', 'price' => '12']]] + $data)
+        ->assertSessionHasErrorsIn('listing', 'additional_variants');
+    expect($maker->listings()->count())->toBe(3);
+});
+
+test('new listing retries keep a single family and private draft variant photos have independent lifetimes', function () {
+    $f = marketAdminFixture();
+    $maker = $f['maker'];
+    $this->withSession(['marketplace_identity' => $f['identity']->id]);
+    $url = 'https://marketsandmakers.test/maker/'.$maker->id.'/listings';
+    $data = ['title' => 'Studio tumbler', 'category' => 'Pottery', 'description' => 'Thrown by hand', 'price' => '18.00',
+        'variant_label' => 'Small', 'shipping' => 1, 'additional_variants' => [['label' => 'Large', 'price' => '22']]];
+    $create = $data + ['submission_id' => (string) Str::uuid(), 'image_urls' => 'https://example.test/photo.jpg'];
+    $this->post($url, $create)->assertStatus(303);
+    $this->post($url, $create)->assertStatus(303);
+    expect($maker->listings()->where('title', 'Studio tumbler')->count())->toBe(2);
+    $create['additional_variants'][0]['price'] = '23';
+    $this->post($url, $create)->assertSessionHasErrorsIn('listing', 'submission_id');
+    \Illuminate\Support\Facades\Storage::fake('local');
+    $draft = ['draft_request' => (string) Str::uuid(), 'listing_action' => 'draft',
+        'photos' => [\Illuminate\Http\UploadedFile::fake()->image('tumbler.png')]] + $data;
+    $this->post($url, $draft)->assertRedirect()->assertSessionHasNoErrors();
+    $drafts = $maker->listings()->where('status', 'draft')->get();
+    expect($drafts)->toHaveCount(2)->and($drafts[0]->images)->not->toBe($drafts[1]->images);
+    foreach ($drafts as $item) {
+        \Illuminate\Support\Facades\Storage::disk('local')->assertExists($item->images[0]);
+    }
 });

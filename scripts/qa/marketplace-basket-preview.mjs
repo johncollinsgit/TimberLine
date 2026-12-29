@@ -94,24 +94,32 @@ async function check(engine) {
                     }
                 }
                 if (screen === 'home') {
-                    const next = page.locator('.mb-next-slide');
+                    const dots = page.locator('.mb-film-dot');
+                    const next = dots.nth(1);
+                    const ctas = page.locator('.mb-feature-actions a');
+                    assert.equal(await ctas.count(), 2);
+                    const buttons = await ctas.evaluateAll(links => links.map(a => a.getBoundingClientRect().top));
+                    assert.equal(buttons[0], buttons[1], message + ' wrapped homepage links');
+                    assert.equal(await page.locator('.mb-feature-copy p').count(), 0);
+                    assert.equal(await page.locator('.mb-crafts nav a').count(), 4);
+                    assert.ok(await dots.evaluateAll(items => items.every(b => b.offsetHeight >= 44 && b.offsetWidth >= 32)), message + ' small film controls');
                     const search = page.locator('.mb-search-row input[name=find]');
                     await search.fill('clay');
                     await search.press('ArrowLeft');
                     assert.equal(await search.evaluate(field => field.selectionStart), 3, message + ' search lost its caret');
-                    assert.ok(await page.locator('[data-slide=discover]').isVisible(), message + ' search changed the banner');
+                    assert.ok(await page.locator('[data-slide=travelers-rest]').isVisible(), message + ' search changed the banner');
                     const ribbon = page.locator('.mb-search-row');
                     const before = await ribbon.boundingBox();
                     await next.tap();
-                    await page.locator('[data-slide=saturdays]').waitFor();
+                    await page.locator('[data-slide=greenville]').waitFor();
                     assert.equal(await search.inputValue(), 'clay', message + ' search reset on slide change');
                     assert.deepEqual(await ribbon.boundingBox(), before, message + ' search moved on slide change');
                     await next.press('ArrowLeft');
-                    await page.locator('[data-slide=discover]').waitFor();
+                    await page.locator('[data-slide=travelers-rest]').waitFor();
                     await search.clear();
                     const films = page.locator('.mb-film');
                     assert.equal(await films.count(), 5, message + ' local market films');
-                    for (const [index, id] of ['markets', 'clips', 'community', 'discover'].entries()) {
+                    for (const [index, id] of ['anderson', 'saluda', 'banner-elk', 'travelers-rest'].entries()) {
                         await page.locator('.mb-film-dot').nth((index + 2) % 5).tap();
                         await page.locator('[data-slide=' + id + ']').waitFor();
                         const place = await page.locator('.mb-slide:visible .mb-film-place').boundingBox();
@@ -121,10 +129,10 @@ async function check(engine) {
                         assert.deepEqual(await ribbon.boundingBox(), before, message + ' search shifted');
                     }
                     assert.ok(await films.evaluateAll(items => items.every(f => !f.src && f.paused && f.poster)), message + ' reduced motion downloaded video');
-                    await page.locator('.mb-prev-slide').tap();
-                    await page.locator('[data-slide=community]').waitFor();
-                    await next.tap();
-                    await page.locator('[data-slide=discover]').waitFor();
+                    await dots.first().press('ArrowLeft');
+                    await page.locator('[data-slide=banner-elk]').waitFor();
+                    await dots.last().press('ArrowRight');
+                    await page.locator('[data-slide=travelers-rest]').waitFor();
                 }
                 if (screen === 'maker') {
                     const rows = page.locator('.mb-maker-dates a');
@@ -279,6 +287,32 @@ async function check(engine) {
             await page.locator('[data-map-view]').tap();
             await pins.first().waitFor();
         }
+        // Simulate a browser denying the first muted autoplay. The first deliberate
+        // tap should attempt playback immediately, without a pause/play cycle.
+        html = readFileSync(resolve(fixtures, 'home.html'), 'utf8');
+        await page.setViewportSize({width: 320, height: 690});
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.addInitScript(() => {
+            window.playAttempts = [];
+            HTMLMediaElement.prototype.play = function () {
+                window.playAttempts.push(this.src);
+                if (window.playAttempts.length === 1) {
+                    return Promise.reject(new DOMException('Gesture required', 'NotAllowedError'));
+                }
+                return Promise.resolve();
+            };
+        });
+        await page.goto('https://marketsandmakers.test/review/retry');
+        const retry = page.getByRole('button', {name:'Play video', exact:true});
+        await retry.waitFor();
+        assert.equal(await page.locator('.mb-feature .home-personal').count(), 0);
+        assert.ok(await page.locator('.mb-film-controls').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await retry.tap();
+        await page.getByRole('button', {name:'Pause slideshow'}).waitFor();
+        const played = await page.evaluate(() => window.playAttempts);
+        assert.equal(played.length, 2);
+        assert.match(played[0], /travelers-rest-portrait\.mp4$/);
+        assert.equal(played[1], played[0]);
         assert.deepEqual(errors, []);
         console.log(engine.name() + ' passed across ' + widths.length + ' widths');
     } finally {

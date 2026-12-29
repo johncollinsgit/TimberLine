@@ -1,48 +1,47 @@
 @php
     $films = [
-        ['discover', 'travelers-rest', 'Travelers Rest, SC', 'Local shops', 'Shop local.', 'All week.', 'Order from Markets & Makers. Pick up locally or choose shipping when available.', 'shop', 'Shop handmade'],
-        ['saturdays', 'greenville', 'Greenville, SC', 'Your feed', 'Find us between', 'Saturdays.', 'Follow makers to see their latest work and ask questions.', 'makers', 'Meet the makers'],
-        ['markets', 'anderson', 'Anderson, SC', 'Market calendar', 'Plan your next', 'market day.', 'See who’s selling nearby, save the date and get a reminder.', 'markets', 'Find a market'],
-        ['clips', 'saluda', 'Saluda, NC', 'Clips', 'Take a walk', 'through town.', 'Watch a market day unfold in short videos from the people there.', 'watch.clips', 'Watch Clips'],
-        ['community', 'banner-elk', 'Banner Elk, NC', 'Community', 'Social media,', 'made neighborly.', 'Start a Circle, share photos and vote in polls.', 'stories', 'Explore Community'],
+        ['travelers-rest', 'Travelers Rest, SC'],
+        ['greenville', 'Greenville, SC'],
+        ['anderson', 'Anderson, SC'],
+        ['saluda', 'Saluda, NC'],
+        ['banner-elk', 'Banner Elk, NC'],
     ];
 @endphp
-<section class="mb-feature" aria-label="Shop and discover" aria-roledescription="carousel" data-basket-feature>
+<section class="mb-feature" aria-label="Local markets" aria-roledescription="carousel" data-basket-feature>
     @include('marketplace.partials.basket-landing-search')
-    @foreach($films as [$id, $film, $place, $topic, $title, $accent, $caption, $route, $action])
-        <video class="mb-film mb-film-{{ $film }}" aria-hidden="true" muted playsinline preload="none"
+    @foreach($films as [$film, $place])
+        <video class="mb-film" aria-hidden="true" muted playsinline loop preload="none"
             poster="/images/marketplace/films/{{ $film }}.webp" data-film="/images/marketplace/films/{{ $film }}"></video>
         <div class="mb-slide" role="group" aria-roledescription="slide" aria-label="{{ $loop->iteration }} of {{ $loop->count }}, {{ $place }}"
-             data-slide="{{ $id }}" @if(!$loop->first) hidden @endif>
+             data-slide="{{ $film }}" @if(!$loop->first) hidden @endif>
             <span class="mb-film-place">
                 @include('marketplace.partials.maker-glyph', ['glyph' => 'pin'])
                 {{ $place }}
             </span>
-            <div class="mb-feature-copy">
-                <h1>{{ $title }}<br><em>{{ $accent }}</em></h1>
-                <p>{{ $caption }}</p>
-                <div class="mb-feature-actions">
-                    <a href="{{ route('marketplace.public.'.$route) }}">{{ $action }}</a>
-                </div>
-            </div>
         </div>
     @endforeach
-    <div class="mb-film-controls" hidden>
+    <div class="mb-feature-copy">
+        <h1>Find us between<br><em>Saturdays.</em></h1>
+        <div class="mb-feature-actions">
+            <a href="{{ route('marketplace.public.shop') }}" data-home-path="shop">Shop handmade</a>
+            <a href="{{ route('marketplace.public.markets') }}" data-home-path="markets">Find a market</a>
+        </div>
+    </div>
+    <div class="mb-film-controls" role="group" aria-label="Market films" hidden>
         <button type="button" class="mb-film-play" aria-label="Pause slideshow">
+            <svg class="mb-film-ring" aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6">
+                <circle cx="16" cy="16" r="14" opacity=".38"/>
+                <circle class="mb-film-progress" cx="16" cy="16" r="14" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/>
+            </svg>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                 <path class="mb-pause" d="M5 4h5v16H5zm9 0h5v16h-5z"/>
                 <path class="mb-play" d="M6 3v18l15-9z"/>
             </svg>
+            <span aria-hidden="true" hidden>Play video</span>
         </button>
-        <button type="button" class="mb-prev-slide" aria-label="Previous slide">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>
-        </button>
-        @foreach($films as [$id, $film, $place, $topic])
-            <button type="button" class="mb-film-dot" aria-label="Show {{ $topic }} in {{ $place }}" aria-current="{{ $loop->first ? 'true' : 'false' }}"></button>
+        @foreach($films as [$film, $place])
+            <button type="button" class="mb-film-dot" aria-label="Show {{ $place }}" aria-current="{{ $loop->first ? 'true' : 'false' }}"></button>
         @endforeach
-        <button type="button" class="mb-next-slide" aria-label="Next slide">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
-        </button>
     </div>
     <span class="sr-only" role="status"></span>
 </section>

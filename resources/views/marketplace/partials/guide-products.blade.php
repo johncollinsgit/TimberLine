@@ -1,6 +1,6 @@
 @php
     $groups = collect($preview['items'])->groupBy('product');
-    $checked = array_fill_keys(array_filter((array) old('selected', []), 'is_string'), true);
+    $checked = array_fill_keys(array_filter((array) ($fields['selected'] ?? []), 'is_string'), true);
 @endphp
 <div data-product-picker>
     <div class="guide-product-tools">

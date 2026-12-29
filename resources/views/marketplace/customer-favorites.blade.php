@@ -1,15 +1,19 @@
 @extends('marketplace.layout')
 @section('title', 'Your favorites')
+@push('head')
+    <link rel="stylesheet" href="/images/marketplace/finds.css">
+@endpush
 @section('content')
-<div class="page-shell customer-account favorite-page saved-finds">
+<div class="page-shell customer-account favorite-page saved-finds mm-finds">
     <div class="finds-heading">
         <h1>Your favorites</h1>
-        <a class="button secondary" href="{{ route('marketplace.public.account') }}">Account</a>
+        <a class="button secondary" href="{{ route('marketplace.public.account') }}">@include('marketplace.partials.icon',['name'=>'user']) Account</a>
     </div>
     <nav aria-label="Favorites" class="finds-tabs">
         @foreach(['saved' => ['Saved', $savedCount], 'liked' => ['Liked', $liked->total()], 'makers' => ['Top 8', $makers->count()]] as $tab => [$label, $count])
             <a href="{{ route('marketplace.public.account.favorites', ['view' => $tab]) }}" @if($view === $tab) aria-current="page" @endif>
-                {{ $label }} <span>{{ $count }}</span>
+                @include('marketplace.partials.find-icon', ['findIcon'=>$tab])
+                {{ $label }} @if($count)<span>{{ $count }}</span>@endif
             </a>
         @endforeach
     </nav>
@@ -17,19 +21,29 @@
         @include('marketplace.partials.top-eight-picker')
     @elseif($view === 'makers')
         <section aria-labelledby="favorite-makers">
-            <div class="finds-heading">
+            <div class="finds-heading finds-maker-banner">
                 <h2 id="favorite-makers">Your Top 8 makers</h2>
                 @if($canAdd)
                     <a class="button" href="{{ route('marketplace.public.account.favorites', ['view' => 'makers', 'add' => 1]) }}">Add makers</a>
                 @endif
             </div>
             @if($basketPreview ?? false)
-                <div class="finds-heading">
+                <div class="finds-heading finds-visibility">
                     <span>{{ $profileTopEight ? 'Shown on your public profile' : 'Hidden from your profile' }}</span>
                     <a class="button secondary" href="{{ route('marketplace.public.social.hub') }}#preferences">Profile settings</a>
                 </div>
             @elseif($makers->isEmpty())
                 <p>Your list starts private.</p>
+            @endif
+            @if($makers->isNotEmpty())
+                @include('marketplace.partials.top-eight', ['editable' => true])
+            @elseif($canAdd)
+                <form method="get" action="{{ route('marketplace.public.account.favorites') }}" class="top-eight-search finds-maker-search">
+                    <input type="hidden" name="view" value="makers">
+                    <input type="hidden" name="add" value="1">
+                    <input type="search" name="maker_q" placeholder="Maker name or city" aria-label="Maker name or city" maxlength="100">
+                    <button class="button">Search</button>
+                </form>
             @endif
             @if($shareKey)
                 <div class="top-eight-sharing">
@@ -64,9 +78,6 @@
                     </form>
                 </div>
             @endif
-            @if($makers->isNotEmpty())
-                @include('marketplace.partials.top-eight', ['editable' => true])
-            @endif
         </section>
     @else
         @php
@@ -74,14 +85,37 @@
             $listings = $kind === 'saved' ? $saved : $liked;
         @endphp
         <section aria-labelledby="{{ $kind }}-products">
-            <div class="finds-heading">
-                <h2 id="{{ $kind }}-products">{{ ucfirst($kind) }} products</h2>
-                <span>Private</span>
-            </div>
-            @if($listings->isEmpty() && ($kind !== 'saved' || $savedCount === 0))
-                <p>{{ $kind === 'saved' ? 'Save a product to find it here.' : 'Products you like will appear here.' }}</p>
-                <a class="button" href="{{ route('marketplace.public.shop') }}">Browse the shop</a>
-            @elseif($listings->isNotEmpty() || ($kind === 'saved' && ($savedReferrals->isNotEmpty() || $selections->isNotEmpty() || $taggedProducts->isNotEmpty())))
+            @if(($kind === 'saved' ? $savedCount : $liked->total()) === 0)
+                <div class="finds-welcome">
+                    <h2 id="{{ $kind }}-products">{{ $kind === 'saved' ? 'Save your first find' : 'Like your first find' }}</h2>
+                    <p>{{ $kind === 'saved' ? 'Tap Save on a product.' : 'Tap Like on a product.' }}<br>Only you can see it.</p>
+                    <a class="button" href="{{ route('marketplace.public.shop') }}">Browse the shop</a>
+                </div>
+                @if($suggestions->isNotEmpty())
+                    <h2 class="finds-subheading">From the makers</h2>
+                    <div class="product-grid favorite-products finds-suggestions">
+                        @foreach($suggestions as $listing)
+                            <div>
+                                @include('marketplace.partials.card', ['cardTitle' => $listing->title])
+                                <form method="post" action="{{ route('marketplace.public.product.preference', ['slug'=>$listing->slug, 'kind'=>$kind]) }}">
+                                    @csrf
+                                    <input type="hidden" name="from" value="favorites">
+                                    <input type="hidden" name="selected" value="1">
+                                    <button class="button secondary">@include('marketplace.partials.find-icon',['findIcon'=>$kind])
+                                        {{ $kind === 'saved' ? 'Save' : 'Like' }}<span class="sr-only"> {{ $listing->title }}</span>
+                                    </button>
+                                </form>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            @else
+                <div class="finds-heading finds-privacy">
+                    <h2 id="{{ $kind }}-products">{{ ucfirst($kind) }} products</h2>
+                    <span>@include('marketplace.partials.find-icon',['findIcon'=>'lock']) Only you</span>
+                </div>
+            @endif
+            @if($listings->isNotEmpty() || ($kind === 'saved' && ($savedReferrals->isNotEmpty() || $selections->isNotEmpty() || $taggedProducts->isNotEmpty())))
                 <div class="product-grid favorite-products">
                     @foreach($listings as $listing)
                         @php
@@ -168,6 +202,18 @@
             @endif
         </section>
     @endif
+    @unless($adding)
+        <nav class="finds-discover" aria-label="Explore more">
+            @if($view === 'makers' || ($view === 'saved' ? $savedCount : $liked->total()))
+                <a href="{{ route('marketplace.public.shop') }}"><img src="/images/marketplace/categories/ceramics.jpg" alt="">Shop handmade</a>
+            @endif
+            <a href="{{ route('marketplace.public.makers') }}"><img src="/images/marketplace/welcome/maker.webp" alt="">Meet makers</a>
+            <a href="{{ route('marketplace.public.markets') }}"><img src="/images/marketplace/welcome/market.webp" alt="">Find markets</a>
+            @if($view !== 'makers' && !($view === 'saved' ? $savedCount : $liked->total()))
+                <a href="{{ route('marketplace.public.watch.clips') }}"><img src="/images/marketplace/categories/candles.jpg" alt="">Watch Clips</a>
+            @endif
+        </nav>
+    @endunless
 </div>
 @endsection
 @if($view !== 'makers' && !request()->has('view'))

@@ -1,3 +1,31 @@
+import '../css/marketplace-product-editor.css';
+
+// Use the same integer cents and basis-point rounding as MarketplaceRates.
+// These numbers are display-only and never submitted with a listing.
+function pricePreview(form) {
+    const quote = form.querySelector('[data-price-quote]');
+    if (!quote) return;
+    const input = form.elements.namedItem('price');
+    const {commission, fixed, card, order} = quote.dataset;
+    const money = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD'});
+    const render = () => {
+        const price = Math.round(input.valueAsNumber * 100);
+        const valid = input.validity.valid && Number.isSafeInteger(price) && price > 0;
+        const percent = bps => Math.floor((price * Number(bps) + 5000) / 10000);
+        const platform = percent(commission) + Number(fixed);
+        const processing = percent(card) + Number(order);
+        const net = price - platform - processing;
+        const fee = cents => valid ? (cents ? '−' : '') + money.format(cents / 100) : '—';
+        quote.querySelector('[data-platform-fee]').textContent = fee(platform);
+        quote.querySelector('[data-card-fee]').textContent = fee(processing);
+        quote.querySelector('[data-maker-net]').textContent = valid && net >= 0 ? money.format(net / 100) : '—';
+        quote.querySelector('[data-price-warning]').hidden = !valid || net >= 0;
+    };
+    input.addEventListener('input', render);
+    window.addEventListener('pageshow', render);
+    render();
+}
+
 // The multipart field stays authoritative. Camera shots are added to the
 // same FileList as library photos, and preview URLs never leave the device.
 function attachPhotos(form) {
@@ -53,6 +81,18 @@ function attachPhotos(form) {
         });
     }
 
+    const cover = form.querySelector('[data-main-photo]');
+    let saved = cover.getAttribute('src');
+    const strip = form.querySelector('.pe-gallery-strip');
+    strip?.addEventListener('click', event => {
+        const button = event.target.closest('[data-show-photo]');
+        if (!button) return;
+        for (const item of strip.querySelectorAll('button')) item.setAttribute('aria-pressed', String(item === button));
+        saved = button.querySelector('img').src;
+        cover.src = saved;
+        cover.parentElement.hidden = false;
+    });
+    cover.addEventListener('error', () => { cover.parentElement.hidden = true; });
     const selected = Array.from(input.files);
     let merge = false;
     try {
@@ -87,6 +127,11 @@ function attachPhotos(form) {
             }
             tray.append(photo);
         });
+        const src = tray.querySelector('img')?.src || saved;
+        if (src) cover.src = src;
+        else cover.removeAttribute('src');
+        cover.parentElement.hidden = !src;
+        if (strip) strip.hidden = !!selected.length;
     }
     function syncInput() {
         const transfer = new DataTransfer();
@@ -273,7 +318,57 @@ function saveNewProduct(form) {
     });
 }
 
+function attachVariants(form) {
+    const editor = form.querySelector('[data-variant-editor]');
+    if (!editor) return;
+    const add = editor.querySelector('[data-add-variant]');
+    const template = editor.querySelector('template');
+    const rows = editor.querySelector('[data-variant-rows]');
+    const first = form.elements.namedItem('variant_label');
+    const hint = editor.querySelector('[data-variant-help]');
+    function update() {
+        hint.hidden = rows.childElementCount === 0;
+        first.required = !hint.hidden || Boolean(editor.querySelector('a'));
+        const labels = [first];
+        [...rows.children].forEach((row, index) => {
+            const [label, price] = row.querySelectorAll('input');
+            label.name = 'additional_variants[' + index + '][label]';
+            price.name = 'additional_variants[' + index + '][price]';
+            row.querySelector('button').setAttribute('aria-label', 'Remove variant ' + (index + 2));
+            labels.push(label);
+        });
+        const seen = new Set();
+        for (const input of labels) {
+            const value = input.value.trim().replace(/\s+/g, ' ').toLowerCase();
+            input.setCustomValidity(value && seen.has(value) ? 'Choose a different variant name.' : '');
+            seen.add(value);
+        }
+        add.hidden = rows.childElementCount >= 20;
+    }
+    function append(values) {
+        const row = template.content.firstElementChild.cloneNode(true);
+        const [label, price] = row.querySelectorAll('input');
+        label.value = values?.label || '';
+        price.value = values?.price ?? form.elements.namedItem('price').value;
+        row.querySelector('button').addEventListener('click', () => {
+            row.remove();
+            update();
+            add.focus();
+        });
+        rows.append(row);
+        update();
+        if (!values) (first.value.trim() ? label : first).focus();
+    }
+    first.addEventListener('input', update);
+    rows.addEventListener('input', update);
+    add.addEventListener('click', () => append());
+    for (const value of JSON.parse(template.dataset.restore)) append(value);
+    update();
+}
+
 document.querySelectorAll('[data-listing-entry]').forEach(form => {
+    attachVariants(form);
+    pricePreview(form);
     attachPhotos(form);
     saveNewProduct(form);
 });

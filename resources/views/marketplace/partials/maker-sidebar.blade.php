@@ -17,6 +17,7 @@
         'Storefront' => [
             'profile' => ['pen', 'Business profile', $profileUrl],
             'photos' => ['star', 'Shop photos', $profileUrl.'#gallery'],
+            'videos' => $isLiveShop && !request()->attributes->has('studio_maker') ? ['video', 'Clips & videos', route('marketplace.public.maker.videos', $maker->id)] : null,
             'posts' => $isLiveShop ? ['share', 'New post', route('marketplace.public.maker.update', $maker->id)] : null,
             'launch' => ['pickups', 'Shop setup', route('marketplace.public.maker.setup', $maker->id)],
             'more' => ['more', 'All tools', $base.'?tab=more'],
@@ -39,7 +40,8 @@
         </nav>
     @endforeach
     <div class="maker-side-person">
-        <a href="{{ route('marketplace.public.social.me') }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Personal profile</a>
+        <a href="{{ route('marketplace.public.stories') }}" data-home-community>@include('marketplace.partials.maker-glyph', ['glyph'=>'community']) Community</a>
+        <a href="{{ route('marketplace.public.social.hub').'#preferences' }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Personal profile</a>
         <button type="button" data-welcome-replay hidden>@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Replay welcome</button>
     </div>
 </aside>

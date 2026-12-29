@@ -24,9 +24,13 @@
             <a class="mb-maker-btn outline mb-maker-visit" href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'visitor' => 1]) }}" aria-label="View shop">
                 @include('marketplace.partials.maker-glyph', ['glyph'=>'eye']) <span>View shop</span>
             </a>
-            <a class="mb-maker-btn outline" href="{{ route('marketplace.public.maker.update', $maker->id) }}">
-                @include('marketplace.partials.maker-glyph', ['glyph'=>'pen']) New post
-            </a>
+            @if($shopOwner && session('marketplace_identity'))
+                @include('marketplace.partials.maker-create')
+            @else
+                <a class="mb-maker-btn outline" href="{{ route('marketplace.public.maker.update', $maker->id) }}">
+                    @include('marketplace.partials.maker-glyph', ['glyph'=>'pen']) New post
+                </a>
+            @endif
         </div>
     @elseif($draft)
         <span class="mb-maker-private">In review</span>
@@ -155,7 +159,7 @@
                 <a href="?tab=booth-fees">Maker desk</a>
                 <a href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Maker Plus</a>
             @endif
-            <a href="{{ route('marketplace.public.maker.videos', $maker->id) }}">Studio</a>
+            <a href="{{ route('marketplace.public.maker.videos', $maker->id) }}">Clips &amp; videos</a>
             <a href="{{ route('marketplace.public.advertising', ['maker'=>$maker->id]) }}">Advertising</a>
             @if(!collect($home['secondary'])->contains('kind', 'booth'))
                 <a href="{{ route('marketplace.public.booth', $maker->id) }}">Booth QR</a>

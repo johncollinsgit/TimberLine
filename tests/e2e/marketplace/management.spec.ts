@@ -31,6 +31,14 @@ async function fixture(page: Page, role = 'preview', tab = 'overview', simulated
         }
         if (url.pathname === '/advertising' && url.searchParams.get('maker')==='1') name='maker-advertising';
         if (url.pathname === '/qa/shopper') name='shopper';
+        if (url.pathname === '/qa/maker-account') name='maker-account';
+        if (/^\/maker\/\d+\/activity$/.test(url.pathname)) {
+            return route.fulfill({contentType:'application/json',path:'storage/framework/testing/marketplace-console/maker-create-activity.json'});
+        }
+        if (url.pathname === '/qa/current-stats') name='maker-current-stats';
+        if (url.pathname === '/qa/watch-upload') name='maker-watch-upload';
+        if (/^\/maker\/\d+\/studio\/new$/.test(url.pathname)) name=url.searchParams.get('format')==='long'?'maker-editor-long':'maker-editor-short';
+        if (url.pathname === '/account/notifications') name='maker-alerts';
         if (!name) return route.continue();
         const html=fs.readFileSync('storage/framework/testing/marketplace-console/'+name+'.html','utf8')
             .replaceAll('https://app.theeverbranch.test',url.origin)
@@ -574,4 +582,184 @@ test('a maker can preview rewards without enrolling or changing payouts', async 
     }
     expect(writes).toEqual([]);
     expect(errors).toEqual([]);
+});
+
+test('makers can inspect photos, add priced variants and choose delivery per product', async ({page}) => {
+    const {errors, writes} = await fixture(page, 'maker');
+    await page.goto('/maker/1?tab=product-editor');
+    await expect(page.locator('body')).toHaveAttribute('data-mm-ready', 'true');
+    await expect(page.locator('dialog.record-dialog[open]')).toHaveCount(0);
+    await page.locator('[data-mm-detail^="product-"] > summary').first().click();
+    const dialog = page.locator('dialog.record-dialog[open]');
+    await expect(dialog.locator('[data-main-photo]')).toBeVisible();
+    await dialog.getByRole('button', {name:'Show photo 2'}).click();
+    await expect(dialog.locator('[data-main-photo]')).toHaveAttribute('src', /studio\.jpg/);
+    await dialog.locator('[name="price"]').fill('12');
+    await expect(dialog.locator('[data-platform-fee]')).toHaveText('−$1.20');
+    await expect(dialog.locator('[data-card-fee]')).toHaveText('−$0.61');
+    await expect(dialog.locator('[data-maker-net]')).toHaveText('$10.19');
+    await dialog.locator('[name="price"]').fill('0.10');
+    await expect(dialog.locator('[data-price-warning]')).toBeVisible();
+    await dialog.locator('[name="price"]').fill('12');
+    const add = dialog.getByRole('button', {name:'Add variant'});
+    await add.click();
+    await expect(dialog.locator('[name="additional_variants[0][price]"]')).toHaveValue('12');
+    await dialog.locator('[name="additional_variants[0][label]"]').fill('Moss · 16 oz');
+    await dialog.locator('[name="additional_variants[0][price]"]').fill('15');
+    await add.click();
+    await dialog.getByRole('button', {name:'Remove variant 2'}).click();
+    await expect(dialog.locator('[name="additional_variants[0][label]"]')).toHaveValue('');
+    const shipping = dialog.getByRole('checkbox', {name:'US shipping'});
+    const pickup = dialog.getByRole('checkbox', {name:'Pickup at Saturday Market'});
+    await shipping.uncheck();
+    await expect(pickup).toBeChecked();
+    await pickup.uncheck();
+    expect(await shipping.evaluate(el => (el as HTMLInputElement).validity.valid)).toBeFalsy();
+    await shipping.check();
+    await expect(pickup).not.toBeChecked();
+    await expect(dialog.locator('[data-listing-save]')).toBeVisible();
+    expect(await dialog.locator('.record-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect({errors,writes}).toEqual({errors:[],writes:[]});
+});
+
+test('personal profile previews unsaved visibility, cover and business choices across tabs', async ({page}) => {
+    const {errors,writes} = await fixture(page, 'maker');
+    await page.goto('/maker/1?tab=profile-studio#preferences');
+    const profile = page.locator('#preferences');
+    const preview = profile.locator('.profile-sample');
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText('Alex Taylor');
+    await expect(preview.locator('[data-profile-role]')).toContainText('Sage Studio');
+    await profile.locator('[name="affiliations[]"]').uncheck();
+    await expect(preview.locator('[data-profile-role]')).toBeHidden();
+    await profile.locator('[name=share_top_eight]').check();
+    await expect(preview.locator('[data-profile-section="share_top_eight"]')).toBeVisible();
+    await profile.locator('[name=discoverable]').uncheck();
+    await expect(preview.locator('[data-profile-status]')).toHaveText('Only you');
+    await profile.getByRole('button',{name:'Edit details'}).click();
+    await profile.locator('[name=public_name]').fill('Alex Clay');
+    await expect(preview.locator('[data-profile-name]')).toHaveText('Alex Clay');
+    await profile.locator('label:has([value=ceramics])').click();
+    await expect(preview.locator('[data-profile-cover]')).toHaveAttribute('src', /ceramics/);
+    const tabs = page.getByRole('navigation', {name:'Community pages'});
+    await tabs.getByText('Friends').click();
+    await expect(page.getByRole('button',{name:'Invite friends'})).toBeVisible();
+    await expect(page.getByRole('searchbox',{name:'Search people by name or town'})).toBeVisible();
+    await tabs.getByText('Circles').click();
+    await page.getByRole('button',{name:'Create a circle',exact:true}).click();
+    await expect(page.locator('.circle-create input[name=name]').first()).toBeVisible();
+    await tabs.getByText('Settings').click();
+    await expect(profile.locator('[name=notify_friend]')).toBeVisible();
+    await page.getByRole('link',{name:'Profile preview',exact:true}).click();
+    await expect(preview.locator('[data-profile-name]')).toHaveText('Alex Clay');
+    await expect(profile.locator('[name="affiliations[]"]')).not.toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+    expect({errors,writes}).toEqual({errors:[],writes:[]});
+});
+test('a maker can return to the right workspace and check notifications without leaving Account', async ({page}) => {
+    const {errors,writes} = await fixture(page, 'maker');
+    await page.goto('/qa/maker-account');
+    const shortcut = page.locator('.mm-workspace-jump:visible, .mm-phone-workspace:visible');
+    await expect(shortcut).toHaveCount(1);
+    await expect(shortcut).toHaveAttribute('href', /\/maker\/\d+$/);
+    await expect(page.locator('.ac-launch')).toHaveAttribute('href', (await shortcut.getAttribute('href'))!);
+    const links = page.locator('.ac-quick a');
+    await expect(links).toHaveText(['Orders', 'Products', 'Markets', 'Inbox']);
+    const initial = page.viewportSize()!;
+    for (const width of [320, 360, 390, 768, 1440]) {
+        await page.setViewportSize({width,height:initial.height});
+        await page.evaluate(() => document.fonts.ready);
+        const rows = await links.evaluateAll(items => items.map(item => {
+            const link = item.getBoundingClientRect();
+            const icon = item.querySelector('svg')!.getBoundingClientRect();
+            const text = item.querySelector('span')!.getBoundingClientRect();
+            return [link.width, icon.top, text.top, Math.abs(icon.x + icon.width/2 - text.x - text.width/2), link.width - text.width];
+        }));
+        for (const [size, icon, label, offset, room] of rows) {
+            expect(Math.abs(size - rows[0][0])).toBeLessThan(1);
+            expect(Math.abs(icon - rows[0][1])).toBeLessThan(1);
+            expect(Math.abs(label - rows[0][2])).toBeLessThan(1);
+            expect(offset).toBeLessThan(1);
+            expect(room).toBeGreaterThanOrEqual(0);
+        }
+    }
+    await page.setViewportSize(initial);
+    await expect(page.getByRole('link', {name:'My purchases'})).toHaveAttribute('href', /\/account\/orders$/);
+    const bell = page.locator('.notice-bell');
+    await bell.click();
+    const popup = page.getByRole('dialog', {name:'Notifications'});
+    await expect(popup).toBeVisible();
+    await expect(popup).toContainText('Sage Studio is live.');
+    await expect(popup.getByRole('button', {name:'Mark as read'})).toBeVisible();
+    await expect(popup.getByRole('link', {name:'Alert settings'})).toHaveAttribute('href', /notifications\/preferences$/);
+    await expect(page).toHaveURL(/\/qa\/maker-account$/);
+    await page.keyboard.press('Escape');
+    await expect(popup).toBeHidden();
+    await expect(bell).toBeFocused();
+    await page.locator('.ac-group a[href="#following"]').click();
+    await expect(page.locator('#following')).toHaveAttribute('open', '');
+    await page.locator('.ac-settings-jump').click();
+    await expect(page.locator('#settings')).toBeInViewport();
+    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+    await shortcut.click();
+    await expect(page).toHaveURL(/\/maker\/\d+$/);
+    expect(writes).toEqual([]);
+    expect(errors).toEqual([]);
+});
+test('maker navigation stays consistent and stats use paired phone cards', async ({page}) => {
+    await fixture(page,'maker');
+    await page.goto('/qa/current-stats');
+    await expect(page.locator('.mh-head [data-home-community]')).toHaveCount(0);
+    await expect(page.locator('.stats-kpis .metric span')).toHaveText(['Net merchandise sales','Paid orders','Items sold','Refunded items']);
+    for (const width of [320, 390, 768, 1024, 1440]) {
+        await page.setViewportSize({width,height:800});
+        await page.evaluate(() => document.fonts.ready);
+        const cells = await page.locator('.stats-kpis .metric').evaluateAll(cards => cards.map(card => {
+            const {x,y,width} = card.getBoundingClientRect();
+            return {x,y,width};
+        }));
+        const n=width<930?2:4;
+        expect(cells.filter(c => c.y===cells[0].y)).toHaveLength(n);
+        if(n===2) expect(cells[2].x).toBe(cells[0].x);
+        expect(cells.every(c=>Math.abs(c.width-cells[0].width)<1)).toBe(true);
+        await noOverflow(page);
+    }
+    await page.locator('.stats-period a').first().click();
+    await expect(page.locator('.stats-values tbody tr')).toHaveCount(7);
+    await page.goto('/maker/1?tab=more');
+    await expect(page.locator('.mh-more').getByRole('link',{name:'Community',exact:true})).toBeVisible();
+    await page.setViewportSize({width:320,height:680});
+    const tools = page.locator('.mh-tool-grid');
+    await expect(tools.locator('a')).toHaveCount(6);
+    const search = page.locator('[data-tool-search]');
+    for (const [term, label] of [['upload video','Clips & videos'],['bank','Finances'],['sales','Maker stats']]) {
+        await search.fill(term);
+        await expect(tools.locator('a:visible')).toHaveText([label]);
+    }
+    await search.clear();
+    await expect(tools.locator('a:visible')).toHaveCount(6);
+    await noOverflow(page);
+});
+
+test('maker Create opens the selected clip or video uploader with its format set', async ({page}) => {
+    const {errors,writes}=await fixture(page,'maker');
+    for (const format of ['short','long']) {
+        await page.goto('/maker/1?tab=create-media');
+        const create = page.locator('[data-open-create]');
+        await create.click();
+        const dialog = page.getByRole('dialog',{name:'Create for Sage Studio'});
+        await expect(dialog.getByRole('link',{name:/New post/})).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await create.click();
+        const upload = dialog.getByRole('link',{name: format==='short'?/Upload clip/:/Upload video/});
+        await expect(upload).toHaveAttribute('href',new RegExp('/maker/1/studio/new\\?format='+format+'$'));
+        await upload.click();
+        await expect(page.locator('select[name="format"]')).toHaveValue(format);
+        await noOverflow(page);
+    }
+    await page.goto('/qa/watch-upload');
+    await expect(page.getByRole('link',{name:'Upload',exact:true})).toHaveAttribute('href',/\/maker\/1\/studio$/);
+    await noOverflow(page);
+    expect({errors,writes}).toEqual({errors:[],writes:[]});
 });

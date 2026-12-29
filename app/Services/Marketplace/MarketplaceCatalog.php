@@ -45,6 +45,9 @@ class MarketplaceCatalog
             'shipping' => $data['shipping'], 'pickup_location_ids' => $pickupIds, 'lead_time' => $data['lead_time'] ?? null,
             'images' => $data['images'],
         ];
+        if (! empty($data['additional_variants'])) {
+            $content['additional_variants'] = $data['additional_variants'];
+        }
         $content['photos'] = array_map(static function ($photo) {
             $digest = hash_file('sha256', $photo->getRealPath());
             if ($digest === false) {
@@ -83,6 +86,82 @@ class MarketplaceCatalog
     }
 
     public function save(Maker $maker, array $data, ?Listing $listing = null, bool $draft = false): Listing
+    {
+        if (empty($data['additional_variants']) && ! $listing?->variant_family_id) {
+            return $this->saveOne($maker, $data, $listing, $draft);
+        }
+
+        $copies = $createdFiles = [];
+        try {
+            return DB::transaction(function () use ($maker, $data, $listing, $draft, &$copies, &$createdFiles) {
+                Maker::whereKey($maker->id)->lockForUpdate()->firstOrFail();
+                if ($listing) {
+                    $listing = $maker->listings()->lockForUpdate()->findOrFail($listing->id);
+                }
+                $options = $data['additional_variants'] ?? [];
+                if ($options && $listing && ($listing->source_variant_id || $listing->connection_id || $listing->shopify_variant_gid
+                    || $listing->shopify_product_gid || $listing->squarespaceVariant()->exists() || ShopifyLocationStock::boundIds(collect([$listing])))) {
+                    throw ValidationException::withMessages(['additional_variants' => 'Manage variants in your connected catalog.']);
+                }
+                $labels = collect($options)->pluck('label')->prepend($data['variant_label'] ?? '');
+                if ($listing?->variant_family_id) {
+                    $labels = $labels->concat($maker->listings()->where('variant_family_id', $listing->variant_family_id)
+                        ->whereKeyNot($listing->id)->pluck('variant_label'));
+                }
+                $labels = $labels->map(fn ($label) => Str::lower(Str::squish($label)));
+                if ($labels->containsStrict('') || $labels->duplicatesStrict()->isNotEmpty()) {
+                    throw ValidationException::withMessages(['variant_label' => 'Give each variant a different name, including the first one.']);
+                }
+                if ($options && ! $draft && empty($data['shipping']) && empty($data['pickup_location_ids'])) {
+                    throw ValidationException::withMessages(['shipping' => 'Choose pickup or shipping before adding variants.']);
+                }
+                if ($listing && $options) {
+                    foreach ($data['pickup_location_ids'] ?? [] as $pickupId) {
+                        if (! app(MarketplaceMarkets::class)->pickupAvailable($maker, (int) $pickupId, 0)) {
+                            throw ValidationException::withMessages(['pickup_location_ids' => 'Choose a pickup location that accepts new variants.']);
+                        }
+                    }
+                }
+                $first = $this->saveOne($maker, $data, $listing, $draft, $createdFiles);
+                if (! $options) {
+                    return $first;
+                }
+                $first->variant_family_id ??= $first->id;
+                $first->save();
+                foreach ($options as $option) {
+                    // Stock, provider IDs, approvals and fulfillment overrides belong to one SKU only.
+                    $images = $first->images;
+                    foreach ($images as &$image) {
+                        if ($draft && str_starts_with($image, $first->draftPhotoDirectory().'/')) {
+                            $copy = $first->draftPhotoDirectory().'/'.Str::uuid().'.'.pathinfo($image, PATHINFO_EXTENSION);
+                            if (! Storage::disk('local')->copy($image, $copy)) {
+                                throw ValidationException::withMessages(['photos' => 'Could not copy the photos for this variant.']);
+                            }
+                            $copies[] = $image = $copy;
+                        }
+                    }
+                    unset($image);
+                    $sibling = $this->saveOne($maker, [
+                        ...$data, 'variant_label' => $option['label'], 'price_cents' => $option['price_cents'],
+                        'photos' => [], 'images' => $images,
+                    ], null, $draft);
+                    $sibling->update(['variant_family_id' => $first->variant_family_id]);
+                }
+
+                return $first;
+            });
+        } catch (\Throwable $error) {
+            if ($createdFiles) {
+                Storage::disk($draft ? 'local' : 'public')->delete($createdFiles);
+            }
+            if ($copies) {
+                Storage::disk('local')->delete($copies);
+            }
+            throw $error;
+        }
+    }
+
+    private function saveOne(Maker $maker, array $data, ?Listing $listing, bool $draft, ?array &$createdFiles = null): Listing
     {
         if ($listing) {
             abort_unless((int) $listing->maker_id === (int) $maker->id, 404);
@@ -162,6 +241,8 @@ class MarketplaceCatalog
             }
             throw $error;
         }
+        // The enclosing family transaction can still fail on a later variant.
+        $createdFiles = $uploaded;
         if ($retired = array_diff($privatePhotos, $listing->images ?? [])) {
             DB::afterCommit(fn () => Storage::disk('local')->delete($retired));
         }

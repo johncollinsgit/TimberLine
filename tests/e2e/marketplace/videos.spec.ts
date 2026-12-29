@@ -484,7 +484,10 @@ test('the theater leads with the film and keeps browsing and preferences out of 
     const viewport = page.viewportSize()!;
     const bounds = (await cover.boundingBox())!;
     const channels = page.getByRole('navigation', {name:'Video channels'});
-    await expect(channels.getByRole('link')).toHaveText(['Watch', 'Clips', 'Live']);
+    await expect(channels.getByRole('link')).toHaveText(['Watch', 'Clips', 'Live', 'Upload']);
+    const upload = channels.getByRole('link', {name:'Upload'});
+    await expect(upload).toHaveAttribute('href', /\/maker\/\d+\/studio$/);
+    await expect(upload).toBeInViewport({ratio:1});
     await expect(channels.getByRole('link', {name:'Watch'})).toHaveAttribute('aria-current', 'page');
     const bar = (await page.locator('.cinema-bar').boundingBox())!;
     if (isMobile) {

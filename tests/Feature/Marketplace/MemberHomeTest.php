@@ -238,3 +238,24 @@ it('lets a new maker choose setup until their shop exists, while shoppers go str
     $this->get($this->picker.'?first=1')->assertRedirect($this->site.'/stories');
     $this->post($this->picker, ['role' => 'setup'])->assertForbidden();
 });
+
+test('browsing exposes only authorized maker destinations and never silently picks between shops', function () {
+    $this->withSession($this->session);
+    $this->get($this->site.'/account/favorites')->assertOk()
+        ->assertSee('href="'.route('marketplace.public.maker.switch').'" class="mm-workspace-jump"', false);
+    ($this->choose)('maker', $this->second->id);
+    $selected = $this->site.'/maker/'.$this->second->id;
+    foreach (['/stories', '/shop', '/account', '/account/favorites'] as $url) {
+        $this->get($this->site.$url)->assertOk()
+            ->assertSee('href="'.$selected.'" class="mm-workspace-jump"', false)
+            ->assertSee('href="'.$selected.'" class="mm-phone-workspace"', false);
+    }
+    $this->get($this->site.'/account')->assertSee($selected.'?tab=products')->assertSee('Switch shops')
+        ->assertSee('Organizer workspace')->assertDontSee($this->site.'/maker/'.$this->other->id.'?tab=products');
+    $this->member->memberships()->where('maker_id', $this->second->id)->update(['active' => false]);
+    $this->get($this->site.'/account')->assertOk()->assertDontSee($selected.'?tab=orders')
+        ->assertSee($this->site.'/maker/'.$this->first->id.'?tab=orders');
+    $this->member->memberships()->where('role', 'owner')->update(['active' => false]);
+    $this->get($this->site.'/account')->assertOk()->assertDontSee('mm-workspace-jump')
+        ->assertDontSee('mm-phone-workspace')->assertSee('Set up a maker shop');
+});

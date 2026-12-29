@@ -30,6 +30,9 @@
     if ($memberHome?->organizes) {
         array_unshift($business, ['Organizer app', '/organizer/app', ['organizer/app']]);
     }
+    if (($memberHome ?? null)?->shops->isNotEmpty()) {
+        $business = array_values(array_filter($business, fn ($link) => $link[1] !== '/sell'));
+    }
     $accountLinks = [['My Orders', '/account/orders', ['account/orders']]];
     if (!$menuGuest) {
         $accountLinks[] = ['Inbox'.(($noticeCounts->chats ?? 0) ? ' · '.$noticeCounts->chats.' unread' : ''), '/account/messages', ['account/messages', 'account/messages/*', 'account/makers/*/messages']];
@@ -48,6 +51,12 @@
         </summary>
         <div class="market-phone-menu-links">
             @unless($menuGuest)
+                @if($memberHome->shops->isNotEmpty())
+                    @php($workspace = $workspaceLink ?? app(\App\Services\Marketplace\MakerWorkspaces::class)->home($memberHome->shops, $memberHome->shop))
+                    <a class="menu-destination mm-menu-workspace" href="{{ $workspace }}">
+                        @include('marketplace.partials.maker-glyph', ['glyph' => 'markets']) Maker workspace
+                    </a>
+                @endif
                 <div class="market-profile-links">
                     <a href="{{ route('marketplace.public.social.me') }}">My profile</a>
                     @if(config('marketplace.customer_posts'))
@@ -97,4 +106,9 @@
             </details>
         </div>
     </details>
+    @if(!$desktopMenu && !($theater ?? false) && !empty($workspaceLink))
+        <a href="{{ $workspaceLink }}" class="mm-phone-workspace" aria-label="Maker workspace" title="Maker workspace">
+            @include('marketplace.partials.maker-glyph', ['glyph' => 'markets']) Maker
+        </a>
+    @endif
 </nav>

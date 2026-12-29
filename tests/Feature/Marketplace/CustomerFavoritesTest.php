@@ -477,7 +477,7 @@ test('Following survives shopper sign-in without automatically following anyone'
 })->with(['password', 'signup', 'email']);
 
 test('saved finds, likes and ranked makers have separate return paths and revocable sharing', function () {
-    config(['marketplace.basket_design_preview' => true]);
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
     $capture = getenv('FAVORITES_FIXTURES');
     if ($capture) {
         $this->withVite();
@@ -612,7 +612,7 @@ test('unavailable saves stay removable without exposing unpublished product data
 });
 
 test('opens Top 8 from the community and adds exact approved makers without leaving the list', function () {
-    config(['marketplace.basket_design_preview' => true]);
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
     $capture = getenv('FAVORITES_FIXTURES');
     $record = function (string $name, $page) use ($capture) {
         if ($capture) {
@@ -688,4 +688,48 @@ test('opens Top 8 from the community and adds exact approved makers without leav
     $nextPage = $firstPage.'&makers_page=2';
     $this->get($firstPage)->assertOk()->assertSee($nextPage)->assertSeeText('Studio 10');
     $this->get($nextPage)->assertOk()->assertSeeText('Studio 9')->assertDontSeeText('Studio 10');
+});
+
+test('empty favorites offer public stocked finds without adding them until a shopper chooses', function () {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $capture = getenv('FAVORITES_FIXTURES');
+    if ($capture) {
+        $this->withVite();
+    }
+    $this->withSession(['marketplace_identity' => $this->shopper->id]);
+    $base = $this->market.'/account/favorites';
+    $samples = [
+        'jewelry' => ['Bright Studio', 'Hammered earrings', 3600],
+        'flowers' => ['Petal Row', 'Market bouquet', 1600],
+        'handwoven' => ['Willow Lane', 'Woven basket', 2400],
+        'ceramics' => ['Sage Studio', 'Speckled stoneware', 2800],
+    ];
+    foreach ($samples as $slug => [$name, $title, $price]) {
+        $photo = '/images/marketplace/categories/'.$slug.'.jpg';
+        $maker = Maker::create(['name' => $name, 'slug' => $slug, 'city' => 'Easley', 'story' => 'Handmade', 'status' => 'approved', 'image_url' => $photo]);
+        $maker->listings()->create(['title' => $title, 'slug' => $slug, 'category' => 'Home', 'description' => $title, 'shipping' => true,
+            'price_cents' => $price, 'stock_quantity' => 3, 'status' => 'approved', 'images' => [$photo]]);
+    }
+    foreach (['draft', 'sold', 'suspended'] as $i => $reason) {
+        $other = favoriteMaker(9 + $i);
+        if ($reason === 'suspended') {
+            $other->update(['status' => 'suspended']);
+        }
+        $other->listings()->create(['title' => 'Hidden '.$reason, 'slug' => 'hidden-'.$reason, 'category' => 'Home', 'description' => 'Unavailable', 'shipping' => true,
+            'price_cents' => 500, 'stock_quantity' => $reason === 'sold' ? 0 : 2, 'status' => $reason === 'draft' ? 'draft' : 'approved', 'images' => [$photo]]);
+    }
+    $page = $this->get($base)->assertOk()->assertSee('Speckled stoneware')->assertDontSee('Hidden sold')->assertDontSee('Hidden suspended')
+        ->assertDontSee('Hidden draft')->assertViewHas('savedCount', 0)->assertViewHas('suggestions', fn ($items) => $items->count() === 4);
+    $this->assertDatabaseCount('marketplace_product_preferences', 0);
+    if ($capture) {
+        $dir = storage_path('framework/testing/basket-review');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists($dir);
+        file_put_contents($dir.'/favorites-discover.html', $page->getContent());
+        file_put_contents($dir.'/favorites-first-eight.html', $this->get($base.'?view=makers')->assertOk()->getContent());
+    }
+    $this->post($this->market.'/products/ceramics/preferences/saved', ['from' => 'favorites', 'selected' => 1])->assertRedirect($base.'?view=saved');
+    $this->get($base)->assertOk()->assertViewHas('savedCount', 1)->assertSee('Speckled stoneware')->assertDontSee('Market bouquet');
+    $this->get($base.'?view=liked')->assertOk()->assertSee('Like your first find');
+    $this->post($this->market.'/products/flowers/preferences/liked', ['from' => 'favorites', 'selected' => 1])->assertRedirect($base.'?view=liked');
+    $this->get($base.'?view=liked')->assertOk()->assertSee('Market bouquet')->assertDontSee('Speckled stoneware');
 });

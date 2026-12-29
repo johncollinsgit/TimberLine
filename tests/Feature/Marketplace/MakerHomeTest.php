@@ -353,6 +353,7 @@ describe('maker dashboard priorities', function () {
     });
 
     it('takes a new shop to the first product, then the saved draft photo without showing live metrics', function () {
+        config(['evergrove_channel.client_secret' => 'setup-fixture']);
         $this->shop->update(['status' => 'pending']);
         $home = $this->get($this->url)->assertOk()->assertSee('Add your first product')->assertSee('Import from Shopify')
             ->assertSee('Private')->assertDontSee('Net sales')->assertDontSee('Last 7 days')->viewData('home');
@@ -369,6 +370,7 @@ describe('maker dashboard priorities', function () {
     });
 
     it('resumes private Shopify selection only for its current owner, and clears it when disconnected', function () {
+        config(['evergrove_channel.client_secret' => 'setup-fixture']);
         $this->shop->update(['status' => 'pending']);
         $launch = app(SellerLaunch::class);
         $launch->save($this->shop, $launch->revision([]), $this->owner->id, 'path', fn () => ['path' => 'shopify']);

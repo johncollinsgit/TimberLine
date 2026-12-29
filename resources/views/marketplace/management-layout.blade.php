@@ -11,6 +11,11 @@
     @unless($basketPreview ?? false)
         <link rel="icon" type="image/png" href="/images/marketplace/markets-makers-mark.png?v=tent">
     @endunless
+    @if(($consoleRole ?? '') === 'maker' && session('marketplace_identity'))
+        @include('marketplace.partials.welcome-scope')
+        <link rel="stylesheet" href="/images/marketplace/account-center.css">
+        <script src="/images/marketplace/account-center.js" defer></script>
+    @endif
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-management.js'])
     @stack('head')
     @if($basketPreview ?? false)

@@ -494,15 +494,6 @@ html[data-basket-preview] .mh-main .md-review .mb-maker-next h2 {
         body.mm-console:has(.md-banner, .md-review)
         .mh-head
         .mh-member-bar
-        a.mh-switch
-        span
-        strong {
-        display: none;
-    }
-    html[data-basket-preview]
-        body.mm-console:has(.md-banner, .md-review)
-        .mh-head
-        .mh-member-bar
         a.mh-switch {
         display: flex;
         align-items: center;

@@ -121,6 +121,10 @@ class SocialController extends Controller
         $covers = $this->covers($photography);
         $choices = ShopperShowcase::enabled() ? ShopperShowcase::choices($prefs) : [];
         $list = $viewer && ShopperShowcase::enabled() ? CustomerTopEight::find($viewer->id) : null;
+        $profilePicks = $list ? app(CustomerFavorites::class)->makers($list) : collect();
+        if ($profilePicks->isNotEmpty()) {
+            $profilePicks = $profilePicks->whereNotIn('id', $this->social->blockedShops($viewer)->pluck('maker_id'));
+        }
         $showTopEight = (! $prefs && ! $list) || CustomerFavorites::profileChoice($prefs, $list);
         $affiliations = $viewer && ShopperShowcase::enabled() ? ShopperShowcase::affiliations($viewer->id) : collect();
         $pinnedProduct = ShopperShowcase::enabled() ? ShopperShowcase::product($prefs) : null;
@@ -129,7 +133,7 @@ class SocialController extends Controller
             ->when(! empty($choices['posts']), fn ($q) => $q->orderByRaw('CASE WHEN id IN ('.implode(',', array_fill(0, count($choices['posts']), '?')).') THEN 0 ELSE 1 END', $choices['posts']))
             ->latest('published_at')->limit(30)->get(['id', 'body', 'published_at']) : collect();
 
-        return response()->view('marketplace.social.hub', compact('joinable', 'verified', 'circlePeople', 'privateBlocks', 'showTopEight', 'affiliations', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'myCircles', 'yourCircles', 'yourSeats', 'requestCounts', 'people', 'edges', 'names', 'prefs', 'search'))
+        return response()->view('marketplace.social.hub', compact('profilePicks', 'joinable', 'verified', 'circlePeople', 'privateBlocks', 'showTopEight', 'affiliations', 'choices', 'pinnedProduct', 'incoming', 'covers', 'highlights', 'cover', 'founderPhotos', 'discovery', 'founders', 'viewer', 'actors', 'actor', 'circles', 'myCircles', 'yourCircles', 'yourSeats', 'requestCounts', 'people', 'edges', 'names', 'prefs', 'search'))
             ->header('Cache-Control', 'private, no-store');
     }
 

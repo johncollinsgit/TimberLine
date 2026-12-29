@@ -267,12 +267,27 @@ if (guide) {
         }
         application.addEventListener('input', event => event.target.setCustomValidity?.(''));
         application.addEventListener('input', rememberProfile);
+        let importing;
+        window.addEventListener('pageshow', () => {
+            if (!importing) return;
+            importing.removeAttribute('aria-busy');
+            importing.textContent = importing.dataset.idleText;
+            importing = null;
+        });
         application.addEventListener('submit', event => {
             if (transitioning) return event.preventDefault();
             if (step === 'website') {
                 const url = application.elements.namedItem('website');
                 if (!url.value.trim() && !file.files.length) url.setCustomValidity('Add a shop link or enter details by hand.');
-                if (!url.reportValidity() || event.submitter?.name !== 'permission') event.preventDefault();
+                if (importing || !url.reportValidity() || event.submitter?.name !== 'permission') {
+                    event.preventDefault();
+                    return;
+                }
+                // Keep the permission submitter enabled so its value is sent with the form.
+                importing = event.submitter;
+                importing.dataset.idleText = importing.textContent;
+                importing.setAttribute('aria-busy', 'true');
+                importing.textContent = 'Finding products…';
                 return;
             }
             if (step === 'profile' && quick && !quick.hidden) {

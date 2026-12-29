@@ -359,3 +359,10 @@ a.market-going, .market-going button { display: inline-flex; align-items: center
 .customer-account .account-profile form { gap: .6rem; }
 [data-maker-guide] .guide-options summary { display: flex; align-items: center; gap: .45rem; font-weight: 650; }
 [data-maker-guide] .guide-options summary img { flex: none; }
+
+.mm-stop-outro:not([hidden]) {
+    position: fixed; bottom: calc(80px + env(safe-area-inset-bottom)); right: 14px; z-index: 20;
+    border: 1px solid #fffdf2; border-radius: 24px; background: #173f33; color: white; min-height: 44px;
+    padding: 10px 16px; font: 600 14px var(--sans, sans-serif); cursor: pointer;
+}
+@media(min-width:1000px) { .mm-stop-outro:not([hidden]) { bottom:18px; } }

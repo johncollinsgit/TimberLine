@@ -1,4 +1,4 @@
-.mm-console #new-product { scroll-margin-top:12px; padding:14px; margin:14px auto; max-width:980px }
+.mm-console #new-product { scroll-margin-top:12px; padding:14px; margin:14px auto; max-width:1200px }
 .mm-console #new-product > summary { min-height:44px; padding:0; font-size:19px; font-weight:650 }
 .mm-console #new-product > .section-box { border:0; padding:8px 0 0; margin:0 }
 .mm-console .listing-entry.form-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px 12px; padding:0; margin:0 }
@@ -57,15 +57,9 @@
 .mm-console .listing-preview-action .button {min-height:44px}
 .mm-console .bring .bring-connections a.button { text-align:center }
 @media(min-width:900px) {
-    .mm-console .ms-products:has(>[data-empty-shop]) { max-width:980px; margin-inline:auto }
-    .mm-console #new-product .listing-entry { grid-template-columns:minmax(240px,35%) repeat(2,minmax(0,1fr)); gap:14px 20px }
-    .mm-console #new-product .listing-entry > .full { grid-column:2/-1 }
-    .mm-console #new-product .listing-entry > .notice { grid-column:1/-1 }
-    .mm-console #new-product .listing-entry > .listing-media { grid-column:1; grid-row:1 / span 3; align-self:stretch; padding:16px }
+    .mm-console .ms-products:has(>[data-empty-shop]) { max-width:1200px; margin-inline:auto }
     .mm-console #new-product .listing-entry:has(> .notice) > .listing-media { grid-row:2 / span 3 }
-    .mm-console #new-product .listing-entry > .listing-options { grid-column:1; grid-row:4 / span 2; border-bottom:0 }
     .mm-console #new-product .listing-entry:has(> .notice) > .listing-options { grid-row:5 / span 2 }
-    .mm-console #new-product .listing-entry textarea[name=description] { height:106px }
-    .mm-console #new-product .listing-media:not(:has(img)) .listing-choose { flex-direction:column; border-style:dashed; padding:34px 12px }
+    .mm-console #new-product .listing-media:has(.pe-photo[hidden]) .listing-choose { flex-direction:column; border-style:dashed; padding:34px 12px }
     .mm-console #new-product .listing-thumbs > div { width:calc((100% - 14px)/3) }
 }

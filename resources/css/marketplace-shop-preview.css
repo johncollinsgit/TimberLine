@@ -16,7 +16,7 @@
 .market-public-site .maker-guide [data-website-preview] p { margin: 0; color: #7a431e; font-size: .92rem; max-width: 62ch; }
 .guide-profile-fields { min-width: 0; }
 .market-public-site .maker-guide [data-guide-step="profile"]:has([data-product-picker]) .guide-profile-fields {
-    display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:0 12px;
+    display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:0 12px; align-items:end;
 }
 .guide-profile-fields label:last-child { grid-column: 1/-1; }
 .market-public-site .maker-guide [data-product-picker] { margin: 12px 0 0; padding-top: 17px; border-top: 1px solid #dadacc; }
@@ -107,5 +107,5 @@ html:has(.guide-product dialog:modal) { overflow:hidden; }
 .maker-guide .guide-grid-end[hidden] { display:none; }
 @media(max-width:899px){
     .maker-guide .guide-grid-end { display:none; }
-    .market-public-site .maker-guide .guide-next-action .guide-primary.guide-later { flex:1; }
+    .market-public-site .maker-guide [data-guide-step="profile"]:has([data-product-picker]) .guide-next-action .guide-later { flex:1; }
 }

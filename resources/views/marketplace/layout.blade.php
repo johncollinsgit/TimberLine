@@ -7,6 +7,9 @@
         && app(\App\Services\Marketplace\OpeningAnnouncement::class)->visible();
     $marketRoot = $publicMarket ? '' : rtrim(route('marketplace.public.home'), '/');
     $homeHref = $memberHome?->homeLink ?? $marketRoot.'/';
+    $workspaceLink = $memberHome?->shops->isNotEmpty()
+        ? app(\App\Services\Marketplace\MakerWorkspaces::class)->home($memberHome->shops, $memberHome->shop)
+        : null;
     $guestAccount = request()->routeIs('marketplace.public.account', 'marketplace.public.join*', 'marketplace.public.facebook.email', 'marketplace.public.password.setup') && !isset($identity);
 @endphp
 <!doctype html>
@@ -33,17 +36,24 @@
             @include('marketplace.partials.share-preview', ['audience' => request()->routeIs('marketplace.public.sell') ? 'maker' : ($role ?? null), 'share' => request()->routeIs('marketplace.public.home') ? ['url' => route('marketplace.public.home')] : []])
         @endif
     @endif
+    @if($publicMarket && session('marketplace_identity'))
+        @include('marketplace.partials.welcome-scope')
+    @endif
     @vite(['resources/css/marketplace.css', 'resources/js/marketplace-mobile-menu.js'])
     @stack('head')
     @if($basketPreview ?? false)
         @include('marketplace.partials.basket-head')
     @endif
+    @if($memberHome || ($noticeCounts ?? null))
+        <link rel="stylesheet" href="/images/marketplace/account-center.css">
+        <script src="/images/marketplace/account-center.js" defer></script>
+    @endif
     @if($showOpening || request()->routeIs('marketplace.public.opening'))
         <link rel="stylesheet" href="/images/marketplace/opening.css">
-        <script src="/images/marketplace/opening.js" defer></script>
+        <script src="/images/marketplace/opening.js?v=2" defer></script>
     @endif
 </head>
-<body class="@yield('page-class') @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
+<body class="@yield('page-class'){{ View::hasSection('film-home') ? ' mm-film-home' : '' }} @yield('body-mode'){{ $guestAccount ? 'market-guest-account' : '' }} {{ request()->routeIs('marketplace.operator.*', 'marketplace.workspace.*', 'marketplace.public.maker.*') ? 'workspace-screen' : '' }}">
 <a class="skip-link" href="#main">Skip to content</a>
 @if(config('marketplace.demo') && app()->environment('local'))<div class="demo-notice">Local preview · Example makers, products, and markets · Checkout is off</div>@endif
 @sectionMissing('body-mode')
@@ -78,7 +88,7 @@
     @include('marketplace.partials.mobile-navigation')
     <a class="wordmark" href="{{ $homeHref }}" aria-label="{{ $marketBrand::spoken().' home' }}" data-member-home>
         @if($basketPreview ?? false)
-            @include('marketplace.partials.basket-wordmark', ['compactLogo' => $socialHome])
+            @include('marketplace.partials.basket-wordmark', ['compactLogo' => $socialHome, 'onDark' => View::hasSection('film-home')])
         @else
         <picture>
             <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/images/marketplace/tent-opening.webp">
@@ -101,6 +111,12 @@
     </nav>
     @endif
     <div class="header-actions">
+        @if($workspaceLink)
+            <a href="{{ $workspaceLink }}" class="mm-workspace-jump" aria-label="Maker workspace" title="Maker workspace">
+                @include('marketplace.partials.maker-glyph', ['glyph' => 'markets'])
+                <span>Maker workspace</span>
+            </a>
+        @endif
         @if($homeSearch)
             <a href="{{ $marketRoot }}/account/favorites?view=saved" class="home-bookmark" aria-label="Saved finds" title="Saved finds">
                 <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="M5 3h14v18l-7-4-7 4z"/></svg>

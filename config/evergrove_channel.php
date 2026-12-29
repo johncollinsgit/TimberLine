@@ -8,6 +8,9 @@ return [
     'handle' => $partnerApp ? 'markets-makers-1' : 'markets-makers',
     'specification' => 'markets-and-makers-us',
     'client_secret' => env($partnerApp ? 'EVERGROVE_MARKET_CHANNEL_PARTNER_SECRET' : 'EVERGROVE_MARKET_CHANNEL_CLIENT_SECRET'),
+    // Installed stores and the isolated app-review environment have independent access.
+    'public_install' => in_array(env('APP_ENV'), ['testing', 'local'], true)
+        || ($partnerApp && env('MARKETPLACE_SHOPIFY_PUBLIC_INSTALL', false) === true),
     'paid_enabled' => env('MARKETPLACE_SHOPIFY_PAID_ENABLED', false),
     'review_shop_gid' => env('MARKETPLACE_SHOPIFY_REVIEW_SHOP_GID'),
     'partner_id' => env('MARKETPLACE_SHOPIFY_PARTNER_ID'),

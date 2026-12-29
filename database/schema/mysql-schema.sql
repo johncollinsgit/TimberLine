@@ -4534,7 +4534,7 @@ CREATE TABLE `maker_market_notes` (
   `market_id` bigint unsigned NOT NULL,
   `maker_id` bigint unsigned NOT NULL,
   `identity_id` bigint unsigned NOT NULL,
-  `edition` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `edition` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `choices` json NOT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -4558,22 +4558,22 @@ DROP TABLE IF EXISTS `maker_plus_subscriptions`;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `maker_plus_subscriptions` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `uuid` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `uuid` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `maker_id` bigint unsigned NOT NULL,
   `identity_id` bigint unsigned NOT NULL,
-  `account_id` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `account_id` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `livemode` tinyint(1) NOT NULL,
-  `platform_fingerprint` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `api_version` varchar(40) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `price_id` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `product_id` varchar(120) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `platform_fingerprint` char(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `api_version` varchar(40) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `price_id` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `product_id` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `checkout_request` json NOT NULL,
-  `session_id` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `subscription_id` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `customer_id` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `invoice_id` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `charge_id` varchar(120) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'checkout',
+  `session_id` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `subscription_id` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `customer_id` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `invoice_id` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `charge_id` varchar(120) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `status` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'checkout',
   `cancel_at_period_end` tinyint(1) NOT NULL DEFAULT '0',
   `paid_through` datetime DEFAULT NULL,
   `revision` int unsigned NOT NULL DEFAULT '0',
@@ -4659,9 +4659,9 @@ DROP TABLE IF EXISTS `market_drafts`;
 CREATE TABLE `market_drafts` (
   `maker_id` bigint unsigned NOT NULL,
   `identity_id` bigint unsigned NOT NULL,
-  `id` char(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `id` char(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `version` int unsigned NOT NULL DEFAULT '1',
-  `details` longtext COLLATE utf8mb4_unicode_ci NOT NULL,
+  `details` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `submitted_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -6974,7 +6974,7 @@ CREATE TABLE `marketplace_circles` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `founder_identity_id` bigint unsigned DEFAULT NULL,
-  `visibility` varchar(12) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'public',
+  `visibility` varchar(12) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'public',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -7260,6 +7260,7 @@ CREATE TABLE `marketplace_listings` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `shipping_fee_cents` int unsigned DEFAULT NULL,
+  `variant_family_id` bigint unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `mm_listing_slug` (`slug`),
   KEY `mm_listing_maker` (`maker_id`,`status`)
@@ -7971,7 +7972,7 @@ DROP TABLE IF EXISTS `marketplace_shop_views`;
 CREATE TABLE `marketplace_shop_views` (
   `maker_id` bigint unsigned NOT NULL,
   `day` date NOT NULL,
-  `source` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `source` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `views` bigint unsigned NOT NULL DEFAULT '0',
   PRIMARY KEY (`maker_id`,`day`,`source`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -8037,13 +8038,13 @@ DROP TABLE IF EXISTS `marketplace_squarespace_stores`;
 CREATE TABLE `marketplace_squarespace_stores` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `maker_id` bigint unsigned NOT NULL,
-  `website_id` varchar(128) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `status` varchar(24) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `website_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(24) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `revision` int unsigned NOT NULL DEFAULT '1',
-  `access_token` text COLLATE utf8mb4_unicode_ci,
+  `access_token` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `access_token_expires_at` datetime DEFAULT NULL,
-  `refresh_token` text COLLATE utf8mb4_unicode_ci,
+  `refresh_token` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `refresh_token_expires_at` datetime DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -8059,9 +8060,9 @@ CREATE TABLE `marketplace_squarespace_variants` (
   `id` bigint unsigned NOT NULL AUTO_INCREMENT,
   `store_id` bigint unsigned NOT NULL,
   `listing_id` bigint unsigned NOT NULL,
-  `product_id` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `variant_id` varchar(160) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `sku` varchar(160) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `product_id` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `variant_id` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `sku` varchar(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `confirmed_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -16463,3 +16464,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (417,'2026_12_26_18
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (418,'2026_12_26_181100_create_marketplace_squarespace_variants',104);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (419,'2026_12_28_120000_create_marketplace_shop_views',105);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (420,'2026_12_28_130000_create_market_drafts',105);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (421,'2026_12_29_120000_group_marketplace_listing_variants',106);
