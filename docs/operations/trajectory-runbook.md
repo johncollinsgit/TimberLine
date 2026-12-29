@@ -805,3 +805,13 @@ the evidence and offers undo while both original versions can be verified.
 ### Starting a forecast from QuickBooks
 
 In business cash forecast setup, open **Import a QuickBooks profit and loss report** on the Receipts step. Preview the cash or accrual report and select recurring expense lines. Compare the forecast month with its source month. Missing months and unreconciled expense detail have no spending proposal. Existing nonzero inputs take priority. Use bank history for deposits where available, and review cash purchases and scheduled debt payments separately. Choose **Use reviewed amounts in draft**, review and save the forecast, then apply the budget when ready. Each preview requests one report from the linked company.
+
+## Household savings runway
+
+Open **Plan → Savings runway** with the whole household selected. Cash starts at the current observed balance after committed funds. The plan uses upcoming cash costs and shows when cash reaches one month of living expenses and when it reaches zero. Dates are monthly estimates. Review any unavailable months, stale balances or missing debt terms before using a result.
+
+The household owner can link a business already available in Trajectory, set the share of gross sales and choose the payment month offset. Confirm that the QuickBooks Income total matches the agreement before enabling it as the gross sales source. Use the history import to load complete months from the linked report and the report’s accounting basis. It is a read of QuickBooks. Existing dated snapshots supply more recent sales. Incomplete current months use actual sales through the latest source day plus an estimate for the remaining days. Past periods without evidence remain open.
+
+Compare expected pay with reviewed or matched household deposits. A business debit and a personal deposit are one payment. A planned contribution moves in the opposite direction and only affects the forecast when the owner adds it. A prior loan exclusion applies to the forecast; the ledger and debt schedule keep the recorded transaction.
+
+Metals appear as a separate estimate after cash. The calculation uses recorded quantities, dated pricing and resale adjustments. Keep any protected silver ounces out of the first sale scenario. An unpriced holding or stale quote can leave the amount unknown. A recorded sale counts through its posted deposit, independently of any what-if.

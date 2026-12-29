@@ -61,6 +61,35 @@ class ReconciliationService
         return $recorded === null || $recorded === $version;
     }
 
+    /** Call with an authorized household and an authorized linked business. */
+    public function matchedOwnerReceipts(Space $household, Space $business, array $ids): array
+    {
+        $flows = ['owner_wages', 'owner_distribution'];
+        $incoming = Transaction::query()->where('space_id', $household->id)->whereIn('id', $ids)
+            ->whereIn('flow', $flows)->where('amount_cents', '>', 0)->where('reviewed', true)
+            ->where('pending', false)->where('removed', false)->get()->keyBy('id');
+        if ($incoming->isEmpty()) {
+            return [];
+        }
+
+        $links = $this->receipts($incoming->keys());
+        $otherIds = $links->map(fn (Event $event) => $event->after['paired_transaction_id'] ?? null)->filter();
+        $outgoing = Transaction::query()->where('space_id', $business->id)->whereIn('id', $otherIds)
+            ->whereIn('flow', $flows)->where('pending', false)->where('removed', false)->get()->keyBy('id');
+        $reverse = $this->receipts($outgoing->keys());
+
+        return $incoming->filter(function (Transaction $receipt) use ($links, $outgoing, $reverse) {
+            $matched = $links->get($receipt->id);
+            $sent = $outgoing->get($matched?->after['paired_transaction_id'] ?? null);
+            $paired = $sent ? $reverse->get($sent->id) : null;
+
+            return $matched && $sent && $paired && $paired->space_id === $sent->space_id
+                && $matched->space_id === $receipt->space_id && $paired->after['paired_transaction_id'] === $receipt->id
+                && $sent->reviewed && $sent->flow === $receipt->flow && -$sent->amount_cents === $receipt->amount_cents
+                && $this->currentVersion($matched, $receipt->version) && $this->currentVersion($paired, $sent->version);
+        })->keys()->all();
+    }
+
     private function posted(Collection $spaces)
     {
         return Transaction::whereIn('space_id', $spaces->keys())->where('pending', false)->where('removed', false)

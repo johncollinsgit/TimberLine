@@ -164,7 +164,8 @@ class DashboardService
                 $dailyByAccount[$id][$bucket] = is_array($sum) ? array_map(fn ($v) => Money::ratio($v, 1, $denominator), $sum) : Money::ratio($sum, 1, $denominator);
             }
         }
-        $seasonalSources = $seasonal ? app(HistoryService::class)->seasonal($entries, $accounts, $schedules, $today) : [];
+        $seasonalSources = ($seasonal || ($planningOnly && $space->kind === 'household' && ! $scopeAccount))
+            ? app(HistoryService::class)->seasonal($entries, $accounts, $schedules, $today) : [];
         foreach ($seasonalSources as $id => $months) {
             $dailyByAccount[$id] ??= ['income' => 0, 'expense' => 0, 'categories' => []];
             $dailyByAccount[$id]['seasonal'] = $months;
@@ -297,7 +298,8 @@ class DashboardService
                 'prior_year' => isset($amounts[$priorYear]) ? ['month' => $priorYear, ...$amounts[$priorYear]] : null,
                 'notes' => array_values(array_unique($blockers))];
         }
-        $baseline = $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), [], $today, 60, $medical['reserves']);
+        $runwayThrough = $planningOnly && $space->kind === 'household' && ! $scopeAccount ? $today->addYear()->endOfYear() : null;
+        $baseline = $projection->forecast($cash, $dailyByAccount, $forecastSchedules, $forecastDebts, $plans('goal'), [], $today, 60, $medical['reserves'], dailyThrough: $runwayThrough);
         $scenario = $scenarioId ? $records->where('kind', 'scenario')->firstWhere('id', $scenarioId) : null;
         if ($scenarioId) {
             abort_unless($scenario, 404);
@@ -331,15 +333,20 @@ class DashboardService
             abort_unless($viewer, 403);
             $context = app(VisualContextService::class)->build($viewer, $space, $accountId);
             $planning = app(PlanningService::class)->build($space, $entries, $records, $accounts, $start, $end, $baseline);
+            $household = $space->kind === 'household' && ! $scopeAccount
+                ? app(HouseholdTrajectoryService::class)->build($space, $accounts, $entries, $records, $planning, $medical, $today)
+                : null;
 
             return [...$context,
                 'projection' => 'plan_context',
                 'available' => [...$context['available'], 'planning'],
                 'range' => ['key' => $range, 'start' => $start->toDateString(), 'end' => $end->toDateString()],
                 'planning' => $planning,
-                ...($space->kind === 'household' && ! $scopeAccount ? [
+                ...($household ? [
                     'debt_payoff' => app(DebtPayoffPlanService::class)->current($space),
-                    'household_trajectory' => app(HouseholdTrajectoryService::class)->build($space, $accounts, $entries, $records, $planning, $medical, $today),
+                    'household_trajectory' => $household,
+                    'household_runway' => app(HouseholdRunwayService::class)->build($space, $viewer, $accounts, $records, $entries, $household,
+                        [...$baseline, 'complete_debt_balances' => $forecastDebts !== [] && ! $planning['debt_strategy']['missing'] && count($forecastDebts) === count($debts)], $today),
                 ] : []),
                 'workspace_settings' => array_intersect_key($space->settings ?? [], array_flip(['income_categories', 'flexible_monthly_cents', 'debt_extra_cents', 'debt_target_months'])),
             ];

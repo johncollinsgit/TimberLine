@@ -85,7 +85,9 @@ class PlanningService
         $goals = (int) $records->where('kind', 'goal')->sum(fn ($r) => ($r->data['saved_cents'] < $r->data['target_cents']) ? $r->data['monthly_cents'] : 0);
         $last = $entries->where('date', '>=', $start->subYearNoOverflow()->toDateString())->where('date', '<=', $end->subYearNoOverflow()->toDateString());
         $lastSpending = app(EconomicActivityService::class)->expenses($last);
-        $lastBorrowing = $entries->where('date', '>=', $today->subYear()->startOfYear()->toDateString())->where('date', '<=', $today->subYear()->endOfYear()->toDateString())->where('flow', 'loan_draw')->where('amount_cents', '>', 0);
+        $lastBorrowing = $entries->where('date', '>=', $today->subYear()->startOfYear()->toDateString())->where('date', '<=', $today->subYear()->endOfYear()->toDateString())
+            ->where('flow', 'loan_draw')->where('reviewed', true)->where('amount_cents', '>', 0)
+            ->whereNotIn('id', $space->settings['household_runway']['excluded_loan_ids'] ?? []);
         $strategy = app(DebtStrategyService::class)->compare($debts, $space->settings['debt_extra_cents'] ?? 0, $space->settings['debt_target_months'] ?? 36, $missing);
         $required = $fixed + $flex + $goals + ($space->settings['debt_extra_cents'] ?? 0);
         $months = [];
