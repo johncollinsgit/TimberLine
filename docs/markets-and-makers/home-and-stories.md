@@ -4,6 +4,14 @@ See [Return visits](return-visits.md) and [M&M Advertising](advertising-review.m
 
 Clips keep playback and the product drawer in place for private product saves and maker follows. Asking a question creates a public comment. The maker and shopper can open the published thread from their in-app alerts and turn those notices off. A withdrawn thread, blocked participant or superseded video revision must stop appearing. Following stays chronological. Paid placements stay outside Following.
 
+### Fresh from the makers
+
+On Home, show up to 12 distinct products with photos and available inventory. Shop and search also include editorial links that have no stock feed. Shopify cards require a current public snapshot and open the lowest available pictured option. A product with multiple eligible prices shows “From”.
+
+Give each eligible shop a turn before repeating shops. Rotate within groups, favoring followed shops, newly approved shops and products added in the last 30 days. Older stock can fill remaining places. Modern Forestry can fill all 12 while it is alone. Its launch placement in the first six ends when 12 eligible shops are available. A paid Home placement counts toward the 12 and its shop does not repeat. Saving a product restores the original rotation.
+
+Products, markets and Clip previews share four columns on desktop, three on tablets and two on phones. Fit the entire video poster inside its tile so captions stay visible.
+
 ### Watch and Clips
 
 The Watch header groups Watch, Clips and Live beside search and Library. On phones, the channels have a separate row while browsing. The player keeps its compact single row. A Home Clip remembers the originating card and position across product visits or a sign-in in the same tab.
