@@ -9,9 +9,9 @@ use Illuminate\Validation\ValidationException;
 
 class MarketplaceAdvertising
 {
-    public const LOCAL_DESTINATIONS = ['maker_feed' => 'Public Maker Feed', 'home' => 'Markets & Makers home page'];
+    public const LOCAL_DESTINATIONS = ['maker_feed' => 'Public Maker Feed', 'home' => 'Markets & Makers home page', 'shop' => 'Featured maker in Shop'];
 
-    public const PLACEMENTS = ['maker_feed' => 'Maker Feed spotlight', 'home' => 'Home page spotlight', 'shop' => 'Shop category feature', 'market' => 'Market week', 'mondays' => 'Market Mondays', 'region' => 'Monthly regional sponsorship'];
+    public const PLACEMENTS = ['maker_feed' => 'Maker Feed spotlight', 'home' => 'Home page spotlight', 'shop' => 'Featured maker in Shop', 'market' => 'Market week', 'mondays' => 'Market Mondays', 'region' => 'Monthly regional sponsorship'];
 
     public static function prices(?array $policy = null): array
     {

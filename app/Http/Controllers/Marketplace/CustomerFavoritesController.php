@@ -96,12 +96,16 @@ class CustomerFavoritesController extends Controller
     {
         $identity = $this->access->identity($request);
         abort_unless($identity, 403);
-        $request->validate(['selected' => 'required|boolean', 'from' => 'sometimes|in:favorites,home', 'find' => 'nullable|string|max:100',
+        $request->validate(['selected' => 'required|boolean', 'from' => 'sometimes|in:favorites,home,shop', 'market' => 'nullable|string|max:200', 'find' => 'nullable|string|max:100',
             'home_turn' => 'sometimes|integer|between:0,999999999']);
         $listing = Listing::publiclyVisible()->where('slug', $slug)->firstOrFail();
         $this->favorites->setPreference($identity, $listing, $kind, $request->boolean('selected'));
         if ($request->expectsJson()) {
             return response()->json(['selected' => $request->boolean('selected')])->header('Cache-Control', 'private, no-store');
+        }
+
+        if ($request->input('from') === 'shop') {
+            return redirect()->route('marketplace.public.shop', ['market' => $request->input('market')])->withFragment('shop-listing-'.$listing->id);
         }
 
         if ($request->input('from') === 'home') {
@@ -131,7 +135,7 @@ class CustomerFavoritesController extends Controller
             'selected' => 'required|boolean', 'from' => 'required|in:shop,product,favorites,profile,home', 'find' => 'nullable|string|max:100',
             'home_turn' => 'sometimes|integer|between:0,999999999',
             'profile_slug' => 'required_if:from,profile|alpha_dash|max:160', 'profile_section' => 'required_if:from,profile|in:overview,products',
-            'category_slug' => 'nullable|alpha_dash|max:100', 'filters' => 'sometimes|array:q,city,delivery,budget,category,page',
+            'category_slug' => 'nullable|alpha_dash|max:100', 'filters' => 'sometimes|array:q,city,delivery,budget,category,page,market', 'filters.market' => 'nullable|string|max:200',
             'filters.q' => 'nullable|string|max:100', 'filters.city' => 'nullable|string|max:100', 'filters.category' => 'nullable|string|max:80',
             'filters.delivery' => 'nullable|in:shipping,pickup', 'filters.budget' => 'nullable|in:25,50,100', 'filters.page' => 'nullable|integer|min:1',
         ]);

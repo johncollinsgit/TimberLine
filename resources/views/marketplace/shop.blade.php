@@ -3,6 +3,11 @@
 @if($basketPreview ?? false)
     @push('head')
         <link rel="stylesheet" href="/images/marketplace/basket/shop.css">
+        @if($day ?? null)
+            <link rel="stylesheet" href="/images/marketplace/market-day/pin.css">
+            <link rel="stylesheet" href="/images/marketplace/market-day/shop.css">
+            <script defer src="/images/marketplace/market-day/shop.js"></script>
+        @endif
     @endpush
 @endif
 @section('content')
@@ -15,7 +20,10 @@
     $desktopCategoryCount = 6;
     $hasGoods = $listings->isNotEmpty() || ($listings->currentPage() === 1 && $storeGoods->isNotEmpty());
 @endphp
-<div @class(['market-shop', 'shop-browse' => $isBrowsing, 'mb-shop' => $basketShop])>
+<div @class(['market-shop', 'shop-browse' => $isBrowsing, 'mb-shop' => $basketShop, 'market-day' => isset($day)])>
+    @if(isset($day))
+        @include('marketplace.partials.market-day', $day)
+    @else
     <header class="market-shop-intro">
         @if($category)<a class="back-link" href="{{ route('marketplace.public.shop', $otherFilters) }}">All goods</a>@endif
         <h1>{{ $category['name'] ?? 'Shop handmade goods' }}</h1>
@@ -61,7 +69,8 @@
         </div>
     </nav>
 
-    <section class="shop-shelves" aria-label="Products">
+    @endif
+    <section class="shop-shelves" aria-label="Products" id="all-products">
         <div class="shop-shelf-tools">
             <h2>{{ filled($filters['q'] ?? null) ? 'Search results' : 'Products' }}</h2>
             @if($isBrowsing)<a class="shop-price-shortcut" href="{{ route('marketplace.public.shop', ['budget' => 25]) }}">$25 or less</a>@endif
@@ -91,7 +100,7 @@
         @if($hasGoods)
             <div class="market-product-grid">
                 @foreach($listings as $listing)
-                    @include('marketplace.partials.card')
+                    @include('marketplace.partials.card', ['quickShip' => isset($day) && in_array($listing->id, $day['quickShip'], true)])
                 @endforeach
                 @if($listings->currentPage() === 1)
                     @foreach($storeGoods as $item)
@@ -120,5 +129,11 @@
         @if($listings->hasPages())<div class="pagination">{{ $listings->links('marketplace.partials.pagination') }}</div>@endif
         @include('marketplace.partials.store-products')
     </section>
+    @isset($day)
+        <div class="day-foot">
+            <button data-day-open="day-welcome" class="day-secondary">Replay welcome</button>
+            <button data-day-open="day-gifts" class="day-secondary">Gift finder</button>
+        </div>
+    @endisset
 </div>
 @endsection

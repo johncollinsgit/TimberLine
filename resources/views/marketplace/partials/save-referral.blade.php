@@ -16,7 +16,7 @@
             @endif
             @if(($referralSource ?? 'shop') === 'shop')
                 @if(request()->route('categorySlug'))<input type="hidden" name="category_slug" value="{{ request()->route('categorySlug') }}">@endif
-                @foreach(request()->only(['q', 'city', 'delivery', 'budget', 'category', 'page']) as $key => $value)
+                @foreach(request()->only(['q', 'city', 'delivery', 'budget', 'category', 'page', 'market']) as $key => $value)
                     @if(is_scalar($value) && filled($value))<input type="hidden" name="filters[{{ $key }}]" value="{{ $value }}">@endif
                 @endforeach
             @endif

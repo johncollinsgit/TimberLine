@@ -12,7 +12,10 @@
         <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=8">
         @if($term === '')
             <link rel="preload" as="image" href="/images/marketplace/{{ $identity ? 'welcome/makers-meadow' : 'films/travelers-rest' }}.webp" fetchpriority="high">
-            @unless($identity)<script src="/images/marketplace/basket/landing.js?v=6" defer></script>@endunless
+            @unless($identity)
+                <link rel="stylesheet" href="/images/marketplace/market-day/pin.css">
+                <script src="/images/marketplace/basket/landing.js?v=6" defer></script>
+            @endunless
         @endif
     @endif
     <script>
