@@ -36,8 +36,9 @@
                 @php($variant = $product['selected'])
                 <article class="shop-maker-card">
                     @include('marketplace.partials.shop-product-tile', [
-                        'tile' => ['url' => route('marketplace.public.shop', $search + ['store_page' => $product['page'] ?? null]).'#'.$product['anchor'], 'title' => $variant->title,
-                            'photo' => $variant->snapshot['photo'] ?? null, 'price' => $variant->snapshot['price_cents'] ?? null],
+                        'tile' => ['url' => $search ? route('marketplace.public.shop', $search).'#'.$product['anchor'] : route('marketplace.public.selected-catalog.visit', $variant->id), 'title' => $variant->title,
+                            'photo' => $variant->snapshot['photo'] ?? null, 'price' => $variant->snapshot['price_cents'] ?? null,
+                            'from' => $product['from'] ?? false],
                         'slug' => $variant->maker->slug, 'name' => $variant->maker->name, 'avatar' => $variant->maker->avatarUrl(),
                     ])
                 </article>
@@ -68,7 +69,13 @@
     @component('marketplace.partials.home-shelf', ['key' => 'videos', 'label' => $search ? 'Videos' : 'Watch the makers', 'url' => route('marketplace.public.watch', $search)])
         @foreach($videos as $clip)
             <a class="home-video" href="{{ route('marketplace.public.watch.show', $clip->id) }}" @if($basketPreview ?? false) data-watch-card id="home-clip-{{ $clip->id }}" @endif>
-                <img src="{{ route('marketplace.public.watch.poster', $clip->id) }}" width="480" height="270" loading="lazy" alt="">
+                @php($poster = route('marketplace.public.watch.poster', $clip->id))
+                <span class="home-video-poster">
+                    @if($basketPreview ?? false)
+                        <img class="home-video-backdrop" src="{{ $poster }}" loading="lazy" alt="" aria-hidden="true">
+                    @endif
+                    <img src="{{ $poster }}" width="480" height="270" loading="lazy" alt="">
+                </span>
                 <strong>{{ $clip->title }}</strong>
                 <span>{{ $clip->maker->name }}</span>
             </a>

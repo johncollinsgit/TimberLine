@@ -492,7 +492,7 @@ test('export marketplace management browser fixtures', function (): void {
     // Exercise the optional provider handoff here. The onboarding fixtures cover email-first signup.
     config(['marketplace.maker_provider_signup' => true]);
     $f = marketAdminFixture();
-    $f['listing']->update(['images' => ['/images/marketplace/studio.jpg']]);
+    $f['listing']->update(['images' => ['/images/marketplace/studio.jpg'], 'stock_quantity' => 2]);
     foreach ([1, 2, 3] as $week) {
         $event = Market::create(['name' => 'Fixture market '.$week, 'slug' => 'fixture-market-'.$week, 'status' => 'published',
             'address' => '123 Fictional Street', 'starts_at' => now()->addWeeks($week), 'ends_at' => now()->addWeeks($week)->addHour(), 'created_by' => $f['owner']->id]);

@@ -414,18 +414,17 @@ it('searches across public shelves and keeps a shopper on the matched product wh
     $this->get($this->base.'/?find=cup')->assertSee('No matches')->assertDontSee('Clay cup');
 });
 
-it('rotates reviewed products on the homepage and preserves the exact saved referral on search', function () {
+it('keeps untracked referrals off Fresh and preserves the exact saved referral on search', function () {
     $item = config('marketplace_editorial_shop.products.0');
     $this->maker->update(['slug' => $item['maker_slug']]);
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $this->withVite();
     }
-    $home = $this->withSession(['marketplace_home_turn' => 9])->get($this->base)->assertOk()->assertSee('Christmas Garland')->assertDontSee('Gingersnap')
+    $this->get($this->base)->assertOk()->assertDontSee('Christmas Garland')->assertDontSee('Gingersnap');
+    $home = $this->get($this->base.'/?find=Example%20Clay')->assertOk()
+        ->assertSeeInOrder(['Christmas Garland', 'Gingersnap', 'Room Spray'])
         ->assertDontSeeText('Holiday Tree Candle')->assertDontSeeText('White Christmas')
         ->assertSee('Sign in to save '.$item['title'])->assertDontSee($item['product_url']);
-    expect($home->viewData('products'))->toHaveCount(1);
-    $this->get($this->base)->assertOk()->assertSee('Gingersnap')->assertDontSee('Christmas Garland');
-    $this->get($this->base.'/?find=Example%20Clay')->assertOk()->assertSeeInOrder(['Christmas Garland', 'Gingersnap', 'Room Spray']);
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         File::ensureDirectoryExists(storage_path('framework/testing/marketplace-console'));
         File::put(storage_path('framework/testing/marketplace-console/home-catalog.html'), $home->getContent());
@@ -602,6 +601,45 @@ it('renders the six customer and business journeys for the browser without sendi
     Http::assertNothingSent();
 });
 
+it('gives newly approved shops a turn and rotates fresh products ahead of older stock', function () {
+    $this->freezeTime();
+    $shop = $this->maker;
+    $shop->update(['approved_at' => now()->subDays(50)]);
+    $new = Maker::create(['slug' => 'new-shop', 'name' => 'New shop', 'city' => 'Easley', 'story' => 'Made here',
+        'status' => 'approved', 'approved_at' => now()->subDay()]);
+    $base = ['maker_id' => $shop->id, 'category' => 'Ceramics', 'description' => 'Clay', 'price_cents' => 1800,
+        'stock_quantity' => 2, 'images' => ['/images/marketplace/studio.jpg'], 'shipping' => true, 'status' => 'approved', 'revision' => 1];
+    Listing::create(['slug' => 'recent', 'title' => 'Recent', 'created_at' => now()->subDays(30)] + $base);
+    Listing::create(['slug' => 'older', 'title' => 'Older', 'created_at' => now()->subDays(31)] + $base);
+    Listing::create(['slug' => 'new-shop-stock', 'title' => 'New shop stock', 'maker_id' => $new->id, 'created_at' => now()->subDays(40)] + $base);
+    Listing::create(['slug' => 'sold', 'title' => 'Sold', 'stock_quantity' => 0] + $base);
+    Listing::create(['slug' => 'no-photo', 'title' => 'No photo', 'images' => []] + $base);
+    Listing::create(['slug' => 'not-public', 'title' => 'Not public', 'status' => 'draft'] + $base);
+    $shelf = fn () => $this->get($this->base)->assertOk()->viewData('products')->pluck('item.slug')->all();
+    expect($shelf())->toBe(['new-shop-stock', 'recent', 'older']);
+    $new->update(['approved_at' => now()->subDays(31)]);
+    expect($shelf())->toBe(['recent', 'new-shop-stock', 'older']);
+});
+
+it('retires the launch position at twelve shops and keeps every first turn distinct', function () {
+    $featured = config('marketplace_editorial_shop.featured_maker');
+    foreach (range(1, 12) as $i) {
+        $shop = Maker::create(['slug' => $i === 1 ? $featured : 'potter-'.$i, 'name' => 'Potter '.$i, 'city' => 'Easley',
+            'status' => 'approved', 'story' => 'Local', 'approved_at' => now()->subDays(60)]);
+        Listing::create(['maker_id' => $shop->id, 'slug' => 'mug-'.$i, 'title' => 'Mug '.$i, 'category' => 'Ceramics',
+            'description' => 'Clay', 'images' => ['/images/marketplace/studio.jpg'], 'price_cents' => 1800,
+            'stock_quantity' => 2, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
+    }
+    $this->withSession(['marketplace_home_turn' => 0]);
+    $positions = [];
+    foreach (range(1, 12) as $turn) {
+        $makers = $this->get($this->base)->assertOk()->viewData('products')->pluck('maker');
+        expect($makers->unique())->toHaveCount(12);
+        $positions[] = $makers->search($featured);
+    }
+    expect(array_unique($positions))->toHaveCount(12);
+});
+
 it('rotates one featured maker across the row, remembers saves, and ranks followed makers first', function () {
     $featured = config('marketplace_editorial_shop.featured_maker');
     $forest = Maker::create(['slug' => $featured, 'name' => 'Modern Forestry', 'city' => 'Easley', 'story' => 'Candles', 'status' => 'approved']);
@@ -634,14 +672,9 @@ it('rotates one featured maker across the row, remembers saves, and ranks follow
     $home->assertSee('name="home_turn" value="2"', false);
     $cards = $home->viewData('products');
     expect($cards->first()['maker'])->toBe($this->maker->slug);
-    $item = $cards->firstWhere('maker', $featured)['item'];
-    $this->get($this->base)->assertOk()->assertDontSee('id="shop-good-'.$item['preference_id'].'"', false);
-    $this->post($this->base.'/shop/goods/'.$featured.'/'.$item['slug'].'/save', ['from' => 'home', 'selected' => 1, 'home_turn' => '2'])
-        ->assertRedirect(route('marketplace.public.home').'#shop-good-'.$item['preference_id']);
-    $after = $this->get($this->base)->assertOk()->assertSee('Saved · Remove');
-    expect($after->viewData('products')->pluck('maker')->all())->toBe($cards->pluck('maker')->all())
-        ->and($after->viewData('products')->firstWhere('maker', $featured)['item']['slug'])->toBe($item['slug']);
-    $this->post($this->base.'/products/shopper-favorite/preferences/saved', ['from' => 'home', 'selected' => 1])->assertRedirect();
+    expect($cards)->toHaveCount(12)
+        ->and($cards->pluck('item.id')->unique())->toHaveCount(12);
+    $this->post($this->base.'/products/shopper-favorite/preferences/saved', ['from' => 'home', 'selected' => 1, 'home_turn' => '2'])->assertRedirect();
     expect($this->get($this->base)->assertOk()->viewData('products')->pluck('maker')->all())->toBe($cards->pluck('maker')->all());
     $forest->update(['status' => 'pending']);
     $this->get($this->base)->assertOk()->assertDontSee('featured-native')->assertDontSee('Christmas Garland');
@@ -650,13 +683,16 @@ it('rotates one featured maker across the row, remembers saves, and ranks follow
 it('keeps the featured maker moving when it is the sole follow or the first six spots have other follows', function () {
     $featured = config('marketplace_editorial_shop.featured_maker');
     $this->maker->update(['slug' => $featured]);
+    Listing::create(['maker_id' => $this->maker->id, 'slug' => 'beeswax', 'title' => 'Beeswax', 'category' => 'Candles',
+        'description' => 'Local', 'images' => ['/images/marketplace/studio.jpg'], 'price_cents' => 1500,
+        'stock_quantity' => 1, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
     $follows = app(\App\Services\Marketplace\MakerFollows::class);
     $follows->follow($this->customer, $this->maker);
     foreach (range(1, 7) as $n) {
         $maker = Maker::create(['slug' => 'local-'.$n, 'name' => 'Local '.$n, 'city' => 'Greenville', 'story' => 'Local', 'status' => 'approved']);
         $follows->follow($this->owner, $maker);
         Listing::create(['maker_id' => $maker->id, 'slug' => 'clay-'.$n, 'title' => 'Cup '.$n, 'category' => 'Ceramics',
-            'description' => 'Clay', 'images' => [], 'price_cents' => 1800, 'stock_quantity' => 2, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
+            'description' => 'Clay', 'images' => ['/images/marketplace/studio.jpg'], 'price_cents' => 1800, 'stock_quantity' => 2, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
     }
     foreach ([[$this->customer, [1, 0]], [$this->owner, [5, 4]]] as [$identity, $expected]) {
         $this->withSession(['marketplace_identity' => $identity->id, 'marketplace_home_turn' => 0]);
@@ -669,9 +705,9 @@ it('keeps the featured maker moving when it is the sole follow or the first six 
 });
 
 it('restores the listing from the original tab when saving a rotating product', function () {
-    foreach (range(1, 3) as $n) {
+    foreach (range(1, 13) as $n) {
         Listing::create(['maker_id' => $this->maker->id, 'slug' => 'clay-'.$n, 'title' => 'Cup '.$n, 'category' => 'Ceramics',
-            'description' => 'Clay', 'images' => [], 'price_cents' => 1800, 'stock_quantity' => 2, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
+            'description' => 'Clay', 'images' => ['/images/marketplace/studio.jpg'], 'price_cents' => 1800, 'stock_quantity' => 2, 'shipping' => true, 'status' => 'approved', 'revision' => 1]);
     }
     $this->maker->update(['slug' => config('marketplace_editorial_shop.featured_maker')]);
     $page = $this->withSession(['marketplace_identity' => $this->customer->id, 'marketplace_home_turn' => 0])

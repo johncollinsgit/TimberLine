@@ -149,6 +149,31 @@ beforeEach(function (): void {
     };
 });
 
+test('Fresh from the makers can fill twelve places from one store without stale, sold or unpictured options', function () {
+    $this->maker->update(['slug' => config('marketplace_editorial_shop.featured_maker')]);
+    $add = $this->addCard;
+    foreach (range(1, 12) as $id) {
+        $add((string) (200 + $id), $id, 'Small', 1200, true, 'Cup '.$id);
+        $add((string) (200 + $id), $id + 100, 'Large', 1800, true, 'Cup '.$id);
+    }
+    $add('300', 300, 'Small', 800, false, 'Sold');
+    $add('301', 301, 'Small', 800, true, 'Old sync')->update(['checked_at' => now()->subHours(2)]);
+    $blank = $add('302', 302, 'Small', 800, true, 'No image');
+    $blank->update(['snapshot' => [...$blank->snapshot, 'photo' => null]]);
+    $add('303', 303, 'Small', 800, true, 'Hidden')->update(['visible' => false]);
+    $home = $this->get($this->host)->assertOk()->assertSee('From $12.00');
+    $cards = $home->viewData('products');
+    expect($cards)->toHaveCount(12)
+        ->and($cards->pluck('item.selected.product_id')->unique())->toHaveCount(12)
+        ->and($cards->pluck('item.selected.title')->sort()->values()->all())->toBe(collect(range(1, 12))->map(fn ($i) => 'Cup '.$i)->sort()->values()->all());
+    foreach ($cards as $card) {
+        $variant = $card['item']['selected'];
+        $home->assertSee('/shop/store/'.$variant->id.'"', false)->assertSee($variant->snapshot['photo']);
+        expect($variant->snapshot['price_cents'])->toBe(1200);
+    }
+    Http::assertNothingSent();
+});
+
 test('market shop cards link and photograph the lowest available price without offering event pickup', function () {
     $market = Market::create(['name' => 'Winter market', 'slug' => 'winter', 'status' => 'published', 'kind' => 'market',
         'address' => 'Market Street', 'timezone' => 'America/New_York', 'starts_at' => now()->addDay(), 'ends_at' => now()->addDays(2), 'created_by' => 1]);
@@ -194,7 +219,7 @@ test('shop and maker cards group source products with options available only on 
     }
     $available = $add('311', 42, 'Long', 3200, true, 'Z shirt 11');
     $anchor = 'store-product-'.$last->id;
-    $this->get($this->host)->assertOk()->assertSee('/shop?store_page=2#'.$anchor, false)
+    $this->withSession(['marketplace_home_turn' => 12])->get($this->host)->assertOk()->assertSee('/shop/store/'.$available->id.'"', false)
         ->assertSee($available->snapshot['photo'])->assertSee('$32.00')->assertDontSee($last->snapshot['photo']);
     $this->get($this->host.'/shop?store_page=2')->assertOk()->assertSee('id="'.$anchor.'"', false)
         ->assertSee($available->snapshot['photo'])->assertSee('$32.00')->assertSee('/shop/store/'.$available->id, false);
