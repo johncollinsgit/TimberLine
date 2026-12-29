@@ -24,6 +24,13 @@ in place until the Accounts refresh finishes. The customer onboarding browser
 test holds the response to exercise that interval and uses a portable temporary
 SQLite path. Live phone and provider confirmation remain open.
 
+After the card evidence check passed, the release browser caught a resize
+loop. `app.css` and `visual-finance.css` isolate chart layout from canvas
+dimensions. The visual finance browser test switches between phone and
+desktop widths before tapping a real chart bar. The money flow suite
+retains its zero-error assertion and reports the browser, width and path
+for any exception. The protected rerun and on-device check remain open.
+
 The three starting goals are savings runway, upcoming bills and debt payoff.
 Runway separates the one-month warning from the first month cash reaches zero.
 It compares updated gross-sales estimates with reviewed household receipts

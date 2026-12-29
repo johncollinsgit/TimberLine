@@ -37,7 +37,9 @@ try{
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const csrf=(await(await context.request.get(origin+'/login')).text()).match(/<meta name="csrf-token" content="([^"]+)"/)?.[1];assert.ok(csrf);
   assert.ok((await context.request.post(origin+'/login',{form:{email:'flow@fixture.invalid',password:'Fictional-flow-only-2028!',_token:csrf},headers:{Accept:'application/json'}})).ok());
-  const page=await context.newPage(),errors=[],analysisReads=[],dashboardReads=[],budgetReads=[];page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(12000);
+  const page=await context.newPage(),errors=[],analysisReads=[],dashboardReads=[],budgetReads=[];
+  page.on('pageerror',error=>errors.push({browser:name,width:page.viewportSize()?.width,path:new URL(page.url()).pathname,message:error.message}));
+  page.setDefaultTimeout(12000);
   await page.clock.setFixedTime(reportingTime);
   page.on('request',request=>{if(request.method()!=='GET')return;const path=new URL(request.url()).pathname;if(path.endsWith('/analysis'))analysisReads.push(request.url());if(path.endsWith('/dashboard'))dashboardReads.push(request.url());if(path.endsWith('/budget-envelopes'))budgetReads.push(request.url());});
   // Exercise the actual app's minute callback without sleeping or depending on

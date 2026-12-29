@@ -35,7 +35,7 @@
 .vf-pie-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
 .vf-pie-panel{min-width:0}
 .vf-pie-panel+.vf-pie-panel{border-left:1px solid #e8edef;padding-left:30px}
-.vf-chart{position:relative;height:310px;min-width:0}
+.vf-chart{position:relative;width:100%;height:310px;min-width:0}
 .vf-chart.vf-donut{height:265px;max-width:440px;margin:12px auto}
 .vf-chart.vf-trend{height:310px}
 .vf-finance .tr-chart-legend{margin:8px 0 12px;gap:3px 14px}
