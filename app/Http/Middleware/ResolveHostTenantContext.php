@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\Tenancy\PreAuthTenantContextResolver;
+use App\Support\Auth\TrajectoryApp;
 use App\Support\Tenancy\HostTenantContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -17,9 +18,11 @@ class ResolveHostTenantContext
 
     public function handle(Request $request, Closure $next): Response
     {
-        $context = app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost($request->getHost())
-            ? HostTenantContext::none(host: $request->getHost(), strategy: 'marketplace_host')
-            : $this->resolver->resolveForRequest($request);
+        $context = match (true) {
+            TrajectoryApp::onHost($request) => HostTenantContext::none(host: $request->getHost(), strategy: 'trajectory_host'),
+            app(\App\Services\Marketplace\MarketplaceAccess::class)->publicHost($request->getHost()) => HostTenantContext::none(host: $request->getHost(), strategy: 'marketplace_host'),
+            default => $this->resolver->resolveForRequest($request),
+        };
 
         $request->attributes->set('host_tenant_context', $context);
         $request->attributes->set('host_tenant', $context->tenant);

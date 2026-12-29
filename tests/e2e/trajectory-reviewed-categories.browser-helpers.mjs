@@ -143,7 +143,8 @@ export async function checkReviewedCategoryChanges({context, origin, fixture, pa
   const unassigned = page.locator('[data-action="vf-category"][data-key="uncategorized"]');
   if (!await unassigned.isVisible()) await page.locator('.vf-more-slices').filter({has:unassigned}).locator('summary').click();
   await unassigned.click();
-  await page.locator('[data-action="vf-ledger-category"]').click();
+  await expect(page.locator('#tr-page-title')).toHaveText('Transactions');
+  await expect(page.locator('[data-action="vf-ledger-category"]')).toHaveCount(0);
   const transaction = ledger.locator('tr[data-entry-key="' + purchase.entry_key + '"]');
   await expect(transaction).toBeVisible();
   const mountedLedger = await ledger.elementHandle();

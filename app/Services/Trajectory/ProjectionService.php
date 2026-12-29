@@ -89,7 +89,7 @@ class ProjectionService
     }
 
     /** Signed recurring amounts; negative is outflow. Credit spending changes debt, not cash. */
-    public function forecast(?int $cash, array $dailyByAccount, array $schedules, array $debts, array $goals, array $scenario, CarbonImmutable $today, int $months = 60, array $medicalReserves = [], ?CarbonImmutable $throughMonth = null): array
+    public function forecast(?int $cash, array $dailyByAccount, array $schedules, array $debts, array $goals, array $scenario, CarbonImmutable $today, int $months = 60, array $medicalReserves = [], ?CarbonImmutable $throughMonth = null, ?CarbonImmutable $dailyThrough = null): array
     {
         $openingCash = $cash;
         $from = $today->addDay()->startOfDay();
@@ -273,7 +273,7 @@ class ProjectionService
 
                 continue;
             }
-            if ($date->lte($today->addYear())) {
+            if ($date->lte($dailyThrough ?? $today->addYear())) {
                 $daily[] = $row;
             }
             if ($date->isLastOfMonth() || $date->eq($until)) {

@@ -256,13 +256,13 @@ class HouseholdTrajectoryService
                 && $data['plan_sale_quote_on'] <= $today->toDateString()) {
                 $net = BigDecimal::of($data['quantity'])->multipliedBy($data['plan_net_per_item_cents'])->toScale(0, RoundingMode::HALF_UP)->toInt();
                 $assets[] = ['id' => $lot->id, 'kind' => 'metal', 'name' => $lot->name, 'value_cents' => $net,
-                    'observed_on' => $data['plan_sale_quote_on'], 'status' => 'owner_estimate', 'source' => 'Owner resale estimate'];
+                    'observed_on' => $data['plan_sale_quote_on'], 'quote_at' => $data['plan_sale_quote_on'], 'status' => 'owner_estimate', 'source' => 'Owner resale estimate'];
 
                 continue;
             }
             $value = $valid ? $service->value($lot->data, $quote['price_cents'])['resale_value_cents'] : null;
             $assets[] = ['id' => $lot->id, 'kind' => 'metal', 'name' => $lot->name, 'value_cents' => $value === null ? null : max(0, $value),
-                'observed_on' => $time?->toDateString(), 'status' => ! $valid ? 'unavailable' : ($current ? 'current' : 'stale'),
+                'observed_on' => $time?->toDateString(), 'quote_at' => $time?->toIso8601String(), 'status' => ! $valid ? 'unavailable' : ($current ? 'current' : 'stale'),
                 'source' => $quote['source'] ?? null];
         }
 

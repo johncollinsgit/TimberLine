@@ -55,17 +55,19 @@ class ProfitLossRefreshService
         });
     }
 
-    public function forecast(User $user, Space $space, string $start, string $basis): array
+    public function forecast(User $user, Space $space, string $start, string $basis, bool $includeConnection = false): array
     {
         $end = CarbonImmutable::parse($start.'-01', $space->timezone)->min(CarbonImmutable::now($space->timezone)->startOfMonth());
         $from = $end->subYear()->toDateString();
         $through = $end->subDay()->toDateString();
 
-        return $this->withReport($user, $space, $from, $through, $basis, null, function ($authorize, $client) use ($space, $from, $through, $basis) {
+        return $this->withReport($user, $space, $from, $through, $basis, null, function ($authorize, $client, $connection) use ($space, $from, $through, $basis, $includeConnection) {
             $payload = $client->report('ProfitAndLoss', ['start_date' => $from, 'end_date' => $through, 'accounting_method' => ucfirst($basis), 'summarize_column_by' => 'Month']);
             $authorize();
 
-            return app(CashForecastProfitLoss::class)->preview($payload, $from, $through, $basis, $space->currency);
+            $report = app(CashForecastProfitLoss::class)->preview($payload, $from, $through, $basis, $space->currency);
+
+            return $includeConnection ? [...$report, 'connection' => $connection->id] : $report;
         });
     }
 

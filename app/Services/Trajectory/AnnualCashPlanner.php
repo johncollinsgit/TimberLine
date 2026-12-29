@@ -21,11 +21,25 @@ class AnnualCashPlanner
             ->where('pending', false)->where('removed', false)->whereBetween('posted_on', [$first->subYear()->toDateString(), $today->toDateString()])
             ->selectRaw('account_id, substr(posted_on,1,7) as period, flow, category, reviewed, sum(amount_cents) as amount')
             ->groupByRaw('account_id, substr(posted_on,1,7), flow, category, reviewed')->get();
+        $forecastExclusions = $space->settings['household_runway']['excluded_loan_ids'] ?? [];
+        $loanDeductions = $forecastExclusions ? DB::table('trajectory_transactions')->where('space_id', $space->id)
+            ->whereIn('account_id', $eligible->modelKeys())->whereIn('id', $forecastExclusions)
+            ->where('flow', 'loan_draw')->where('reviewed', true)->where('pending', false)->where('removed', false)
+            ->where('amount_cents', '>', 0)->whereBetween('posted_on', [$first->subYear()->toDateString(), $today->toDateString()])
+            ->get(['account_id', 'posted_on', 'amount_cents']) : collect();
         $values = [];
         $unreviewed = [];
         $sourceMonths = [];
         foreach ($history as $entry) {
             $sourceMonths[$entry->account_id][$entry->period] = true;
+        }
+        $deductions = [];
+        foreach ($loanDeductions as $entry) {
+            $period = substr($entry->posted_on, 0, 7);
+            $id = $excluded[$entry->account_id] ?? $entry->account_id;
+            if (! isset($excluded[$entry->account_id], $sourceMonths[$id][$period])) {
+                $deductions[$id][$period] = ($deductions[$id][$period] ?? 0) + (int) $entry->amount_cents;
+            }
         }
         foreach ($history as $entry) {
             $id = $excluded[$entry->account_id] ?? $entry->account_id;
@@ -84,7 +98,8 @@ class AnnualCashPlanner
                     $valid[$field] = true;
                     $base = $values[$id][$key][$source] ?? ($complete || in_array($key, ['transfer', 'movement'], true) || $key === 'cost/other' ? 0 : null);
                     $actual = $i === 0 ? ($values[$id][$key][$month] ?? 0) : 0;
-                    $expected = $edits[$month][$field] ?? $base;
+                    $default = $key === 'movement' ? $base - ($deductions[$id][$source] ?? 0) : $base;
+                    $expected = $edits[$month][$field] ?? $default;
                     // Net refunds can produce negative historical costs. Carry the signed evidence into the projection.
                     $remaining = $expected === null ? null : ($expected >= 0 ? max(0, $expected - $actual) : min(0, $expected - $actual));
                     $rows[$key][$month] = ['history' => $base, 'actual' => $actual, 'expected' => $expected, 'edited' => isset($edits[$month][$field])];

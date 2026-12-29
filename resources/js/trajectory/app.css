@@ -199,5 +199,5 @@
 .tr-dialog #tr-fields:has(.tr-bank-mapping){grid-auto-rows:max-content;align-content:start}
 
 /* The plot determines its own size, independently of the canvas backing store. */
-.trajectory-site .tr-chart { contain: size; }
-.trajectory-site .tr-chart > canvas { position: absolute; inset: 0; display: block; }
+.trajectory-site :is(.tr-chart, .vf-chart) { contain: size; }
+.trajectory-site :is(.tr-chart, .vf-chart) > canvas { position: absolute; inset: 0; display: block; }

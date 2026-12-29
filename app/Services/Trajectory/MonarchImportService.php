@@ -105,6 +105,9 @@ class MonarchImportService
         if (str_starts_with($label, 'tithe')) {
             return 'giving';
         }
+        if (str_ends_with($label, ' allowance')) {
+            return 'shopping';
+        }
 
         return match ($label) {
             'mortgage', 'household', 'deck payment' => 'housing',
@@ -114,7 +117,7 @@ class MonarchImportService
             'life insurance', 'business insurance', 'verity insurance' => 'insurance',
             'education', 'homeschool' => 'education', 'date night' => 'dining',
             'subscriptions' => 'subscriptions', 'fun money', 'soccer', 'prime video' => 'entertainment',
-            'clothing', 'electronics', 'john allowance', 'sarah allowance' => 'shopping',
+            'clothing', 'electronics' => 'shopping',
             'interest' => 'interest', 'financial fees', 'financial & legal services' => 'fees',
             'paychecks', 'other income', 'business income' => 'income',
             'gifts' => 'giving',

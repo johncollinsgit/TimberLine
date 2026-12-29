@@ -24,7 +24,7 @@ export async function checkLedgerActions({context,origin,engine}) {
       assert.ok(sortBox.height>=(phone?44:42),JSON.stringify({width,sortBox}));
       const geometry=await page.locator('.tr-transaction-tools').evaluate(tools=>{
         const input=tools.querySelector('input');
-        const buttons=[...tools.querySelectorAll('button')].map(button=>button.getBoundingClientRect().bottom);
+        const buttons=[...tools.querySelectorAll('button,summary,select')].filter(button=>button.getClientRects().length).map(button=>button.getBoundingClientRect().bottom);
         const style=getComputedStyle(input), hint=getComputedStyle(input,'::placeholder');
         const context=document.createElement('canvas').getContext('2d');
         context.font=hint.fontWeight+' '+hint.fontSize+' '+hint.fontFamily;
@@ -40,6 +40,8 @@ export async function checkLedgerActions({context,origin,engine}) {
         assert.ok(geometry.alignment<=2,JSON.stringify(geometry));
       }
     }
+    await expect(rows.first().getByRole('checkbox')).toHaveCount(0);
+    await content.getByRole('button',{name:'Select',exact:true}).click();
     const all=content.getByLabel('Select visible');
     await rows.first().getByRole('checkbox').check();await expect(all).toHaveJSProperty('indeterminate',true);
     await all.check();await expect(content.locator('[data-ledger-count]')).toHaveText('2 selected');
@@ -57,6 +59,7 @@ export async function checkLedgerActions({context,origin,engine}) {
       const action=await row.locator('.tr-review-actions button').first().boundingBox();
       assert.ok(action.height>=44,JSON.stringify(action));
     }
+    if(!await row.getByRole('checkbox').count()) await content.getByRole('button',{name:'Select',exact:true}).click();
     await row.getByRole('checkbox').check();
     await row.locator('[data-action="transaction-list-detail"]').click();
     await expect(details).toBeVisible();
@@ -73,6 +76,8 @@ export async function checkLedgerActions({context,origin,engine}) {
     await expect(undo).toBeVisible();
     await undo.click();await expect(rows).toHaveCount(2);
     await rows.first().locator('[data-action="transaction-list-detail"]').click();
+    await expect(details.getByRole('button',{name:'Delete transaction',exact:true})).toBeHidden();
+    await details.locator('.tr-detail-more > summary').click();
     await details.getByRole('button',{name:'Delete transaction',exact:true}).click();
     await modal.getByRole('button',{name:'Delete transaction',exact:true}).click();
     await expect(undo).toBeVisible();await expect(rows).toHaveCount(1);

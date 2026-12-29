@@ -61,6 +61,46 @@ class ReconciliationService
         return $recorded === null || $recorded === $version;
     }
 
+    /** Call with an authorized household and an authorized linked business. */
+    public function matchedOwnerReceipts(Space $household, Space $business, array $ids): array
+    {
+        return array_keys($this->matchedAcrossSpaces($household, [$business->id], $ids, ['owner_wages', 'owner_distribution'], true));
+    }
+
+    /** Call with authorized businesses linked to the household. */
+    public function matchedHouseholdContributions(Space $household, array $businesses, array $ids): array
+    {
+        return $this->matchedAcrossSpaces($household, $businesses, $ids, ['transfer'], false);
+    }
+
+    private function matchedAcrossSpaces(Space $household, array $businesses, array $ids, array $flows, bool $isReceipt): array
+    {
+        $householdRows = Transaction::query()->where('space_id', $household->id)->whereIn('id', $ids)
+            ->whereIn('flow', $flows)->where('amount_cents', $isReceipt ? '>' : '<', 0)->where('reviewed', true)
+            ->where('pending', false)->where('removed', false)->get()->keyBy('id');
+        if ($householdRows->isEmpty()) {
+            return [];
+        }
+
+        $links = $this->receipts($householdRows->keys());
+        $otherIds = $links->map(fn (Event $event) => $event->after['paired_transaction_id'] ?? null)->filter();
+        $other = Transaction::query()->whereIn('space_id', $businesses)->whereIn('id', $otherIds)
+            ->whereIn('flow', $flows)->where('pending', false)->where('removed', false)->get()->keyBy('id');
+        $reverse = $this->receipts($other->keys());
+
+        return $householdRows->mapWithKeys(function (Transaction $row) use ($links, $other, $reverse) {
+            $matched = $links->get($row->id);
+            $counterpart = $other->get($matched?->after['paired_transaction_id'] ?? null);
+            $paired = $counterpart ? $reverse->get($counterpart->id) : null;
+            $valid = $matched && $counterpart && $paired && $paired->space_id === $counterpart->space_id
+                && $matched->space_id === $row->space_id && ($paired->after['paired_transaction_id'] ?? null) === $row->id
+                && $counterpart->reviewed && $counterpart->flow === $row->flow && -$counterpart->amount_cents === $row->amount_cents
+                && $this->currentVersion($matched, $row->version) && $this->currentVersion($paired, $counterpart->version);
+
+            return $valid ? [$row->id => $counterpart->space_id] : [];
+        })->all();
+    }
+
     private function posted(Collection $spaces)
     {
         return Transaction::whereIn('space_id', $spaces->keys())->where('pending', false)->where('removed', false)

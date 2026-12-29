@@ -2,6 +2,11 @@
 
 return [
     'enabled' => (bool) env('TRAJECTORY_ENABLED', false),
+    'standalone' => [
+        'host' => env('TRAJECTORY_APP_HOST'),
+        'signup_enabled' => (bool) env('TRAJECTORY_SIGNUP_ENABLED', false),
+        'plaid_redirect_uri' => env('TRAJECTORY_APP_PLAID_REDIRECT_URI'),
+    ],
     'sms_enabled' => (bool) env('TRAJECTORY_SMS_ENABLED', false),
     // Existing Bud provider, tenant approval, financial access and cost caps still apply.
     'ai_enabled' => (bool) env('TRAJECTORY_AI_ENABLED', true),

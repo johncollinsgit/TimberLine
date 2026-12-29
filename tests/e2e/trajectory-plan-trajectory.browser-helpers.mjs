@@ -54,9 +54,10 @@ async function checkDebtPlanning(page, origin, books, database) {
     const inventoryReady = responseFor(page, 'debt-scenarios', 'POST');
     if (route === 'navigation') {
       await page.goto(origin + '/trajectory?tab=planning');
-      await expect(page.locator('[data-pt-monthly]')).toBeVisible();
+      const wizard = page.getByRole('region',{name:'Planning goals'});
+      await expect(wizard).toBeVisible();
       await expect(panel).toHaveCount(0);
-      await primaryTab(page, 'debt');
+      await wizard.getByRole('button',{name:/Debt payoff/}).click();
     } else {
       await page.goto(origin + '/trajectory?tab=' + route);
     }
@@ -72,7 +73,7 @@ async function checkDebtPlanning(page, origin, books, database) {
   }
   const {saved, report, monthly} = await openDebt('navigation');
   await page.goBack();
-  await expect(page.locator('[data-pt-monthly]')).toBeVisible();
+  await expect(page.getByRole('region',{name:'Planning goals'})).toBeVisible();
   await expect(panel).toHaveCount(0);
   assert.equal(new URL(page.url()).search, '?tab=planning');
   await page.goForward();
@@ -217,6 +218,33 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
   const report = planContext.household_trajectory;
   const plan = page.locator('.pt-trajectory');
   await expect(plan).toBeVisible();
+  const wizard = plan.getByRole('region',{name:'Planning goals'});
+  await expect(wizard.getByRole('button',{name:/Savings runway/})).toBeVisible();
+  await expect(wizard.getByRole('button',{name:/Upcoming bills/})).toBeVisible();
+  await expect(wizard.getByRole('button',{name:/Debt payoff/})).toBeVisible();
+  await wizard.getByRole('button',{name:/Savings runway/}).click();
+  await expect(wizard.getByRole('region',{name:'Savings runway'})).toBeVisible();
+  const slider = wizard.getByRole('slider',{name:'Closing cash by month'});
+  const estimates = wizard.locator('.pt-runway-timeline li');
+  if (await estimates.count() > 1) {
+    await slider.press('End');
+    await expect(slider).toHaveAttribute('aria-valuetext',await estimates.last().getAttribute('title'));
+    await expect(wizard.locator('.pt-runway-hero p')).toHaveText(await estimates.last().getAttribute('title'));
+  }
+  const preview = wizard.locator('[data-action="pt-runway-preview"]');
+  if (await preview.count()) {
+    const target = Number(await preview.getAttribute('data-cents'));
+    const extra = wizard.locator('[name="pt-runway-extra"]');
+    await preview.click();
+    await expect(extra).toHaveValue(String(target/100));
+    await expect(preview).toHaveText('Reset');
+    await preview.click();
+    await expect(extra).toHaveValue('');
+  }
+  await wizard.getByRole('button',{name:'Change goal'}).click();
+  assert.ok(!requests.some(request => ['PATCH','PUT','DELETE'].includes(request.method)), 'A preview leaves the saved plan unchanged');
+  const planDetails = () => plan.locator('[data-pt-plan-details]').evaluate(node => { node.open = true; });
+  await planDetails();
   assert.equal(requests.filter(request => request.path.endsWith('/plan-context')).length, 1);
   assert.ok(report);
   const targetCents = report.monthly.historical_sustainable_cents ?? report.monthly.sustainable_cents;
@@ -342,8 +370,10 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
   assert.equal(payload.kind, 'receipt_payment_plan');
   assert.equal(payload.data.installments, 100);
   assert.deepEqual(Object.keys(payload.data).sort(), ['installments','receipt_month','source_key']);
+  await planDetails();
   await expect(receipts.locator('[data-pt-save-status]')).toHaveText('Saved');
   await page.reload();
+  await planDetails();
   await expect(receipts.locator('input[name="installments"]')).toHaveValue('100');
   await expect(receipts.locator('[data-pt-allocation]')).toHaveText('34 payments of $2.92 and 66 payments of $2.91.');
   await expect(plan.locator('[data-pt-target]')).toHaveText(target);
@@ -408,6 +438,7 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
   await expect(legacy.locator('#tr-content')).toHaveAttribute('aria-busy','false');
   const phonePlan = legacy.locator('.vf-mobile-nav [data-tab="planning"]');
   await (await phonePlan.isVisible() ? phonePlan : legacy.locator('.tr-primary-navigation [data-tab="planning"]')).click();
+  await legacy.locator('[data-pt-plan-details]').evaluate(node => { node.open = true; });
   await expect(legacy.locator('.pt-trajectory [data-pt-target]')).toHaveText(target);
   await expect(legacy.locator('.pt-receipts input[name="installments"]')).toHaveValue('100');
   await checkDebtPlanning(legacy, origin, books, database);

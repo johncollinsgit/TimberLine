@@ -19,6 +19,7 @@ use App\Services\Trajectory\Money;
 use App\Services\Trajectory\PlaidService;
 use App\Services\Trajectory\RecordService;
 use App\Services\Trajectory\VisualContextService;
+use App\Support\Auth\TrajectoryApp;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -33,7 +34,12 @@ class TrajectoryController extends Controller
     {
         abort_unless(config('trajectory.enabled'), 404);
 
-        return response()->view('trajectory.index', ['spaces' => $access->spaces($request->user())])->header('Cache-Control', 'private, no-store');
+        $spaces = $access->spaces($request->user());
+        if (TrajectoryApp::onHost($request) && $spaces->isEmpty()) {
+            return redirect()->to(route('trajectory.start', absolute: false));
+        }
+
+        return response()->view('trajectory.index', ['spaces' => $spaces])->header('Cache-Control', 'private, no-store');
     }
 
     public function sessionToken(Request $request)
@@ -48,7 +54,12 @@ class TrajectoryController extends Controller
     public function dashboard(Request $request, Space $space, FinanceAccess $access, DashboardService $dashboard)
     {
         $access->authorize($request->user(), $space);
-        $data = $request->validate(['range' => ['nullable', Rule::in(['day', 'week', 'month', 'quarter', 'year', 'all', 'custom'])], 'scenario_id' => ['nullable', 'integer'], 'account_id' => 'sometimes|nullable|integer|min:1', 'from' => 'required_if:range,custom|nullable|date_format:Y-m-d|before_or_equal:today|after_or_equal:1900-01-01', 'through' => 'required_if:range,custom|nullable|date_format:Y-m-d|after_or_equal:from|before_or_equal:today', 'seasonal' => 'sometimes|boolean', 'accounting_basis' => ['sometimes', Rule::in(['cash', 'accrual'])], 'projection' => ['sometimes', Rule::in(['transactions'])]]);
+        $data = $request->validate(['range' => ['nullable', Rule::in(['day', 'week', 'month', 'quarter', 'year', 'all', 'custom'])], 'scenario_id' => ['nullable', 'integer'], 'account_id' => 'sometimes|nullable|integer|min:1', 'from' => 'required_if:range,custom|nullable|date_format:Y-m-d|before_or_equal:today|after_or_equal:1900-01-01', 'through' => 'required_if:range,custom|nullable|date_format:Y-m-d|after_or_equal:from|before_or_equal:today', 'seasonal' => 'sometimes|boolean', 'accounting_basis' => ['sometimes', Rule::in(['cash', 'accrual'])], 'projection' => ['sometimes', Rule::in(['transactions', 'accounts'])]]);
+
+        if (($data['projection'] ?? null) === 'accounts') {
+            return response()->json($dashboard->accounts($request->user(), $space, isset($data['account_id']) ? (int) $data['account_id'] : null))
+                ->header('Cache-Control', 'private, no-store');
+        }
 
         if (($data['projection'] ?? null) === 'transactions') {
             $range = $data['range'] ?? 'month';

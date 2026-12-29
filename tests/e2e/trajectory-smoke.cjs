@@ -68,13 +68,14 @@ assert.equal(new URL(url).hostname, '127.0.0.1', 'This mutating browser test is 
   await page.getByRole('button', { name: 'Add medical need', exact: true }).click();
   const needName = `Sharing need ${Date.now()}`;
   await page.getByLabel('Name', { exact: true }).fill(needName);
-  assert.equal(await page.getByLabel('Sharing ministry', { exact: true }).inputValue(), 'Samaritan Ministries');
+  await page.getByLabel('Sharing ministry', { exact: true }).fill('Fictional sharing ministry');
   assert.equal(await page.getByLabel('Reserve received shares for this need’s unpaid bills', { exact: true }).isChecked(), true);
   await page.locator('#tr-save').click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   const needPanel = page.locator('section').filter({ has: page.getByRole('heading', { name: needName, exact: true }) });
   await needPanel.getByRole('button', { name: 'Add provider bill', exact: true }).click();
-  await page.getByLabel('Name', { exact: true }).fill('Fictional Prisma invoice');
+  await page.getByLabel('Name', { exact: true }).fill('Fictional provider invoice');
+  await page.getByLabel('Provider', { exact: true }).fill('Fictional Health');
   await page.getByLabel('Invoice reference (unique per provider)', { exact: true }).fill(`QA-${Date.now()}`);
   await page.getByLabel('Bill date', { exact: true }).fill(new Date().toISOString().slice(0,10));
   await page.getByLabel('Original bill', { exact: true }).fill('1500');
@@ -85,7 +86,7 @@ assert.equal(new URL(url).hostname, '127.0.0.1', 'This mutating browser test is 
   await page.getByLabel('Interest-free plan reviewed; no separate debt record duplicates this bill', { exact: true }).check();
   await page.locator('#tr-save').click();
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
-  await needPanel.getByText('Fictional Prisma invoice · Prisma Health', { exact: true }).waitFor();
+  await needPanel.getByText('Fictional provider invoice · Fictional Health', { exact: true }).waitFor();
   await needPanel.getByRole('button', { name: 'Record expected / received share', exact: true }).click();
   await page.getByLabel('Name', { exact: true }).fill('Fictional expected share');
   await page.getByLabel('Share amount', { exact: true }).fill('1000');

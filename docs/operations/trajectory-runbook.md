@@ -5,6 +5,29 @@ It has private household spaces, business spaces governed by existing owner/admi
 financial access, and explicitly linked views. Public checkout is hard-disabled;
 no price, subscription, bank link, or message is created by deployment.
 
+## Standalone Trajectory sign-in
+
+Trajectory can use its own HTTPS hostname while running in the same application.
+Set `TRAJECTORY_APP_HOST` to the exact dedicated hostname after DNS and TLS
+are ready. Keep it distinct from the platform, marketplace and tenant
+storefronts. The app uses its own host-only session. Existing customers use
+their verified account and existing finance permissions. Password reset is
+available for an account that previously used another sign-in method.
+
+`TRAJECTORY_SIGNUP_ENABLED` allows customers to verify an email and open a
+private unbilled household. Keep it off until mail delivery and the signup
+smoke test pass. Signup creates neither a business membership nor a bank
+connection. Turning signup off leaves existing Trajectory accounts available
+with `TRAJECTORY_ENABLED` still on. Each new household is created once.
+
+For the standalone bank pilot, register the dedicated HTTPS return URL
+`https://TRAJECTORY_APP_HOST/trajectory` with the provider and set
+`TRAJECTORY_APP_PLAID_REDIRECT_URI` to that URL. Keep the existing platform
+callback configured separately. The bank space allowlist still applies.
+Confirm sign-in and verification email delivery, create an isolated sample
+household, then test provider return with an authorized disposable account
+in the original browser. Check the same paths on a phone.
+
 ## Business cash forecast
 
 In the annual planner, changing future income scales remaining deposits. Turning on allocation splits those deposits across accounts and replaces historical transfers in this projection. Each suggested fixed share is the smallest percentage that covers the account through every projected month after using its opening balance. The worksheet reports the binding month, first shortfall and change from the base forecast. If the minimum shares exceed 100%, the plan cannot fund every account at the entered income and costs. Use the category shortfalls view to review spending before publishing.
@@ -805,3 +828,26 @@ the evidence and offers undo while both original versions can be verified.
 ### Starting a forecast from QuickBooks
 
 In business cash forecast setup, open **Import a QuickBooks profit and loss report** on the Receipts step. Preview the cash or accrual report and select recurring expense lines. Compare the forecast month with its source month. Missing months and unreconciled expense detail have no spending proposal. Existing nonzero inputs take priority. Use bank history for deposits where available, and review cash purchases and scheduled debt payments separately. Choose **Use reviewed amounts in draft**, review and save the forecast, then apply the budget when ready. Each preview requests one report from the linked company.
+
+## Household savings runway
+
+The Plan photo shows the estimated cash horizon and the extra monthly
+take-home needed to keep a month of living costs available. The two adjacent
+goals show the next confirmed bill and minimum debt payment when available.
+Tap **Savings runway** and drag across the chart or use the arrow keys for
+each closing balance. **Try it** previews the suggested monthly amount from
+the displayed start month, including any months before the chart year.
+**Reset** clears the extra income. Neither action saves a change.
+
+On phones, open the calendar icon for account, period and add controls.
+Transactions displays categories beside dates. Open an entry to confirm or
+change a suggestion. **More actions** contains bill promotion, similar
+payments and deletion when those actions are available.
+
+Open **Plan → Savings runway** with the whole household selected. Cash starts at the current observed balance after committed funds. The plan uses upcoming cash costs and shows when cash reaches one month of living expenses and when it reaches zero. Dates are monthly estimates. Review any unavailable months, stale balances or missing debt terms before using a result.
+
+The household owner can link a business already available in Trajectory, set the share of gross sales and choose the payment month offset. Confirm that the QuickBooks Income total matches the agreement before enabling it as the gross sales source. Use the history import to load complete months from the linked report and the report’s accounting basis. It is a read of QuickBooks. Existing dated snapshots supply more recent sales. Incomplete current months use actual sales through the latest source day plus an estimate for the remaining days. Past periods without evidence remain open.
+
+Compare expected pay with reviewed or matched household deposits. A business debit and a personal deposit are one payment. A planned contribution moves in the opposite direction and only affects the forecast when the owner adds it. A prior loan exclusion applies to the forecast; the ledger and debt schedule keep the recorded transaction.
+
+Metals appear as a separate estimate after cash. The calculation uses recorded quantities, dated pricing and resale adjustments. Keep any protected silver ounces out of the first sale scenario. An unpriced holding or stale quote can leave the amount unknown. A recorded sale counts through its posted deposit, independently of any what-if.

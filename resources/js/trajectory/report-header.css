@@ -645,3 +645,19 @@
   .tr-mobile-enhanced:not(.tr-home-view) #tr-add-account { display: none; }
   #tr-add-account { padding-inline: 7px; }
 }
+.tr-app .tr-transaction-tools{align-items:center;gap:8px}
+.tr-transaction-tools .tr-transaction-more{margin:0}
+.tr-transaction-tools .tr-transaction-more summary{min-height:42px;display:flex;align-items:center}
+.tr-transaction-tools .tr-account-menu-list{z-index:5}
+@media(max-width:900px){
+  .tr-app.tr-transaction-view #tr-home-choice{display:none}
+}
+@media(max-width:700px){
+  .tr-app .tr-transaction-tools{gap:8px 6px}
+  .tr-app .tr-transaction-tools .tr-transaction-sort{flex:1 1 84px}
+  .tr-app .tr-transaction-tools .tr-transaction-sort select{width:100%;min-width:0;padding-inline:7px 23px}
+  .tr-app .tr-transaction-tools .tr-transaction-sort::after{right:9px}
+  .tr-app .tr-transaction-tools .tr-transaction-filters{flex-wrap:nowrap;gap:2px}
+  .tr-app .tr-transaction-tools .tr-transaction-filters button{padding-inline:7px}
+  .tr-app .tr-transaction-tools .tr-transaction-more summary{min-height:44px;padding-inline:6px}
+}

@@ -62,7 +62,7 @@ export function ringChart({id, title, rows, format, esc, note='', totalLabel='To
   return frame(id,title,note,`<div class="pt-ring-layout">${ring}<ul class="pt-chart-legend">${legend}</ul></div>`,esc);
 }
 
-export function barChart({id, title, rows, format, esc, note=''}) {
+export function barChart({id, title, rows, format, esc, note='', vertical=false}) {
   const data = normalizeRows(rows,format);
   const known = data.map(r => r.value).filter(amount);
   const min = Math.min(0,...known), max = Math.max(0,...known), span = max-min;
@@ -74,7 +74,7 @@ export function barChart({id, title, rows, format, esc, note=''}) {
     return `<li><button class="pt-chart-bar" ${action(id,r,esc)}>
       <span class="pt-bar-caption"><span>${esc(r.label)}</span><strong>${esc(r.display)}</strong></span>
       <span class="pt-bar-track${known ? '' : ' pt-bar-missing'}" aria-hidden="true">${min < 0 ? `<i class="pt-bar-axis" style="left:${zero}%"></i>` : ''}
-      ${known ? `<i class="pt-bar-fill" style="--pt-color:${r.color};left:${left}%;width:${width}%"></i>` : ''}</span></button></li>`;
+      ${known ? `<i class="pt-bar-fill" style="--pt-color:${r.color};${vertical ? `bottom:${left}%;height:${width}%` : `left:${left}%;width:${width}%`}"></i>` : ''}</span></button></li>`;
   }).join('');
-  return frame(id,title,note,`<ul class="pt-chart-bars">${bars}</ul>`,esc);
+  return frame(id,title,note,`<ul class="pt-chart-bars${vertical ? ' pt-chart-bars-vertical' : ''}">${bars}</ul>`,esc);
 }

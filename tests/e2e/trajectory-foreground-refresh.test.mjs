@@ -12,6 +12,9 @@ test('foreground reads stay in visible authorized chart views and never interrup
   assert.equal(canRefreshFinance({...ready,scope:'both'}),false);
   assert.equal(canRefreshFinance({...ready,tab:'assets',hasMetals:true}),true);
   assert.equal(canRefreshFinance({...ready,tab:'assets',hasMetals:false}),false);
+  assert.equal(canRefreshFinance({...ready,tab:'planning',scope:'personal',hasActiveRunway:true}),true);
+  assert.equal(canRefreshFinance({...ready,tab:'planning',scope:'both',hasActiveRunway:true}),false);
+  assert.equal(canRefreshFinance({...ready,tab:'planning',scope:'personal',hasActiveRunway:true,editing:true}),false);
 });
 
 test('a user interaction or changed account/date/version discards an outstanding response; polling never overlaps', async () => {

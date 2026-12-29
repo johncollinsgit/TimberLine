@@ -1,5 +1,6 @@
 import {cashFundingBudget} from './cash-funding-budget.js';
 import {budgetPhoto, seasonalCards} from './seasonal-cards.js';
+import {homeCardPreferences} from './home-card-preferences.js';
 import {transferRow, transferButton, movementLabel} from './transfer-match.js';
 import {budgetIcon, merchantIcon, categoryIcon} from './transaction-icons.js';
 import {openSplitEditor} from './split-editor.js';
@@ -272,6 +273,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
   }
 
   function ledgerHtml(entries, heading = 'Transactions') {
+    const categoryReview = getContext().view === 'category-transactions';
     const costMode = state.direction === 'out';
     const signedAmount = row => costMode ? -row.amount_cents : row.amount_cents;
     const budgetAccounts = state.basis === 'spending' && state.direction !== 'in' ? report?.account_options ?? [] : [];
@@ -307,7 +309,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
         <td data-label="Merchant" class="tr-review-merchant"><button type="button" class="tr-list-merchant-mobile" data-action="transaction-list-detail">${merchantIcon(row)}${esc(row.merchant)}</button><button type="button" class="vf-merchant-select tr-list-merchant-desktop" data-action="vf-select-row" data-entry="${key}">${merchantIcon(row)}${esc(row.merchant)}</button>${transactionIdentityHtml(row, {esc})}${context ? `<small>${esc(context)}</small>` : ''}</td>
         <td data-label="Category" class="tr-review-category">${transferRow(row) ? '' : categoryIcon(row)}${categoryControl(row)}${transactionReview?.slot(row) ?? ''}</td>
         <td data-label="Amount" class="vf-money tr-review-amount">${precise(signedAmount(row))}${matchLabel}</td>
-        <td data-label="Actions" class="tr-review-actions">${transferRow(row) ? transferButton(row,row.source_space_id ?? getContext().space_id,esc) : `${button(row.editable ? 'Details' : 'View', 'review-row', `data-entry="${key}"`)}${billPromotionButton(row,row.source_space_id ?? getContext().space_id,esc)}${row.attribution_editable || row.editable ? button('Split', 'attribution', `data-entry="${key}" aria-label="Split transaction for ${esc(row.merchant)}"`) : ''}`}</td></tr>`;
+        <td data-label="Actions" class="tr-review-actions">${categoryReview ? transactionReview?.slot(row, 'primary') ?? '' : ''}${transferRow(row) ? transferButton(row,row.source_space_id ?? getContext().space_id,esc) : `${button(row.editable ? 'Details' : 'View', 'review-row', `data-entry="${key}"`)}${billPromotionButton(row,row.source_space_id ?? getContext().space_id,esc)}${row.attribution_editable || row.editable ? button('Split', 'attribution', `data-entry="${key}" aria-label="Split transaction for ${esc(row.merchant)}"`) : ''}`}</td></tr>`;
     };
     const pairHtml = group => {
       const {purchase, refund, key} = group;
@@ -326,7 +328,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const body = page.map(group => group.row ? entryHtml(group.row) : pairHtml(group)).join('');
     const sorts = [['largest', 'Biggest first'], ['smallest', 'Smallest first'], ['newest', 'Newest first'], ['oldest', 'Oldest first'], ['merchant', 'Merchant'], ['category', 'Category']];
     const accountPicker = budgetAccounts.length ? `<label>Budget account<select data-vf-input="budget-account"><option value="">All accounts</option>${budgetAccounts.map(account => `<option value="${esc(String(account.id))}" ${state.budgetAccount === account.id ? 'selected' : ''}>${esc(account.name)}</option>`).join('')}</select></label>` : '';
-    return `<section class="vf-ledger"><div class="vf-section-heading"><div><span class="vf-eyebrow">${filtered.length} recorded entries</span><h2>${esc(heading)}</h2></div><strong>${precise(filtered.reduce((sum, row) => sum + signedAmount(row), 0))}</strong></div>
+    return `<section class="vf-ledger${categoryReview ? ' tr-filtered-category' : ''}"><div class="vf-section-heading"><div><span class="vf-eyebrow">${filtered.length} recorded entries</span><h2>${esc(heading)}</h2></div><strong>${precise(filtered.reduce((sum, row) => sum + signedAmount(row), 0))}</strong></div>
       <div class="vf-ledger-controls"><label>Find a transaction<input type="search" data-vf-input="query" value="${esc(state.query)}" placeholder="Merchant, date or category"></label>${accountPicker}<label>Sort<select data-vf-input="sort">${sorts.map(([key, text]) => `<option value="${key}" ${state.ledgerSort === key ? 'selected' : ''}>${text}</option>`).join('')}</select></label></div>
       ${focused ? `<div class="vf-selected-purchase"><span>Selected: <strong>${esc(focused.merchant)}</strong> · ${precise(signedAmount(focused))}</span>${button('Ask about this purchase', 'ask-selected')}${button('Clear selection', 'clear-selection')}</div>` : ''}${transactionReview?.renderUndo() ?? ''}
       <div class="vf-table-wrap tr-review-table-wrap"><table class="vf-table tr-review-table"><caption class="sr-only">${esc(heading)}</caption><thead><tr><th scope="col">Date</th><th scope="col">Merchant</th><th scope="col">Category</th><th scope="col">${costMode ? 'Cost / refund' : 'Amount'}</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${body || '<tr><td colspan="5" class="tr-review-empty">No transactions match this view.</td></tr>'}</tbody></table></div>
@@ -407,14 +409,14 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     return `<section><div class="vf-section-heading"><div><span class="vf-eyebrow">${esc(parent?.label ?? '')}</span><h2>${esc(selected.label)}</h2></div><strong>${precise(selected.amount_cents)}</strong>${button('View all transactions', 'ledger-category')}</div><div class="vf-category-explore"><div class="vf-chart vf-donut"><canvas id="vf-category-chart" role="img" aria-label="${amountsLabel}; select a slice to explore"></canvas></div><div class="vf-slice-list">${children.map(row => `<button type="button" data-action="vf-subcategory" data-key="${esc(row.key)}"><span class="vf-swatch" style="background:${financeColor(row.key)}" aria-hidden="true"></span><span>${esc(row.label)}</span><strong>${precise(row.amount_cents)}</strong><span aria-hidden="true">›</span></button>`).join('')}</div></div></section>`;
   }
 
-  function envelopeCards(limit = null, funds = false) {
+  function envelopeCards(limit = null, funds = false, homeSelection = null) {
     if (getContext().account_id) return `<div class="vf-empty"><h3>Your budgets cover all accounts</h3>${button('Show all accounts', 'all-accounts')}</div>`;
     const rows = financeBudgetRows(envelopes);
     const matching = rows.map((row, index) => ({row, index})).filter(({row}) => (row.mode === 'fund') === funds);
-    const selected = limit ? matching.slice(0, limit) : matching;
+    const selected = homeSelection ? matching.filter(({row})=>homeSelection.includes(homeBudgetKey(row))) : limit ? matching.slice(0, limit) : matching;
     if (!envelopes) return '<p class="vf-caption" role="status">Loading budgets…</p>';
     if (envelopes?.error) return `<div class="vf-error" role="status">Budgets could not load. ${esc(envelopes.error)} ${button('Try again', 'retry')}</div>`;
-    if (!selected.length) return funds ? '' : `<div class="vf-empty"><h3>No category budgets yet</h3>${button('Set up a budget', 'legacy-budget')}</div>`;
+    if (!selected.length) return funds || homeSelection && matching.length ? '' : `<div class="vf-empty"><h3>No category budgets yet</h3>${button('Set up a budget', 'legacy-budget')}</div>`;
     const money = amount => amount === null ? '—' : precise(amount);
     return `<div class="vf-envelope-grid vf-budget-list${funds ? ' vf-goal-list' : ''}">${selected.map(({row, index}) => {
       const color = financeColor(row.category ?? row.key), compact = financeBudgetCompact(row, {future: envelopes?.future === true});
@@ -450,11 +452,31 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     return `<section class="vf-budget-totals" aria-label="Monthly budget totals">${metric('Total budget', totals.total, totals.partialTotal)}${metric('Budget left', totals.left, totals.partialLeft)}</section>`;
   }
 
-  function seasonalSpending() {
+  const homeBudgetKey = row => 'budget:'+row.key;
+  const homeSeasonKey = row => 'season:'+row.category;
+  const availableHomeSeasons = () => (envelopes?.seasonal_spending ?? []).filter(row=>row.configured!==false);
+  function homePreferences() {
+    let storage;
+    try {storage = root.ownerDocument?.defaultView?.localStorage;} catch {}
+    return homeCardPreferences(root.dataset?.viewerId, getContext().space_id, storage);
+  }
+
+  function editHomeCards(selection) {
+    if (!envelopes || getContext().account_id) return '';
+    const rows = [
+      ...availableHomeSeasons().map(row=>[homeSeasonKey(row), categoryLabel(row.category)+' spending']),
+      ...financeBudgetRows(envelopes).filter(row=>row.mode!=='fund').map(row=>[homeBudgetKey(row),row.label]),
+    ];
+    if (!rows.length) return '';
+    return `<details class="vf-home-cards"><summary>Edit Home</summary><div><fieldset><legend>Photo cards</legend>${rows.map(([key,label])=>`<label><input type="checkbox" value="${esc(key)}" ${selection.includes(key)?'checked':''}> ${esc(label)}</label>`).join('')}</fieldset><footer>${button('Reset','home-cards-reset')}${button('Save','home-cards-save')}</footer></div></details>`;
+  }
+
+  function seasonalSpending(homeSelection = null) {
     const context = getContext();
     if (context.scope !== 'personal' || !envelopes || envelopes.month !== state.budgetMonth ||
         (envelopes.account_id ?? null) !== (context.account_id ?? null)) return '';
-    return seasonalCards(envelopes, {esc, precise, spaceId:context.space_id});
+    const source = {...envelopes, seasonal_spending:availableHomeSeasons().filter(row=>!homeSelection||homeSelection.includes(homeSeasonKey(row)))};
+    return seasonalCards(source, {esc, precise, spaceId:context.space_id});
   }
 
   function savingsGoals() {
@@ -470,6 +492,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const covered = coverageHtml();
     if (view === 'home-bills') return homeBills();
     if (view === 'home-pies') return `<div class="vf-finance">${piesHtml(view)}${covered}</div>`;
+    if (view === 'category-transactions') return `<div class="vf-finance" aria-busy="${loading}">${ledgerHtml(financeSelectionRows(report, state).entries, categoryLabel('uncategorized'))}</div>`;
     const comparisons = renderBudgetComparisons(envelopes,{esc,precise,expanded:view === 'budget'});
     const annualPlanLink = () => {
       const ctx = getContext();
@@ -484,7 +507,14 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const latest = report.coverage?.latest_recorded_on;
     const latestNote = emptyToday ? latest && /^\d{4}-\d{2}-\d{2}$/.test(latest) ? `Bank activity through ${new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(latest+'T12:00:00Z'))}` : 'No bank activity yet' : null;
     const metrics = `<div class="vf-stat-row${view === 'overview' ? ' vf-home-metrics' : ''}">${stats('Money coming in', report.summary?.inflow_cents, latestNote??'Sources of funds','',emptyToday?'None recorded':null)}${stats(partialSpending() ? 'Recorded costs' : state.basis === 'spending' ? 'Purchases & costs' : 'Bank cash out', spendingValue(), partialSpending() ? 'Tax payment split pending' : latestNote??rangeLabel(report.range),'',emptyToday?'None recorded':null)}${!getContext().account_id && Number.isSafeInteger(envelopes?.summary?.remaining_cents) ? stats('Budget left this month', envelopes.summary.remaining_cents, monthLabel(state.budgetMonth), 'vf-budget-stat') : ''}</div>`;
-    if (view === 'overview') {const budgets = `<section class="vf-budget-preview"><div class="vf-section-heading"><div><span class="vf-eyebrow">${esc(monthLabel(state.budgetMonth))}</span><h2>What’s left in your budgets</h2></div>${programPicker()}${button('All budgets', 'navigate', 'data-view="budget"')}</div>${envelopeCards(6)}</section>`;return `<div class="vf-finance" aria-busy="${loading}">${metrics}${seasonalSpending()}${payoffReservation()}${piesHtml(view)}${budgets}${comparisons}${trendHtml()}${homeBills()}${covered}</div>`;}
+    if (view === 'overview') {
+      const selection = homePreferences().read() ?? [
+        ...availableHomeSeasons().map(homeSeasonKey),
+        ...financeBudgetRows(envelopes).filter(row=>row.mode!=='fund').slice(0,6).map(homeBudgetKey),
+      ];
+      const budgets = `<section class="vf-budget-preview"><div class="vf-section-heading"><div><span class="vf-eyebrow">${esc(monthLabel(state.budgetMonth))}</span><h2>Budget left</h2></div>${programPicker()}${button('All budgets', 'navigate', 'data-view="budget"')}</div>${envelopeCards(null,false,selection)}</section>`;
+      return `<div class="vf-finance" aria-busy="${loading}">${editHomeCards(selection)}${metrics}${seasonalSpending(selection)}${payoffReservation()}${piesHtml(view)}${budgets}${comparisons}${trendHtml()}${homeBills()}${covered}</div>`;
+    }
     return `<div class="vf-finance" aria-busy="${loading}">${controls()}${breadcrumbs()}${state.category ? categoryHtml() : state.ledger ? ledgerHtml(periodLedgerEntries(report), 'Period transactions') : `${metrics}${trendHtml()}${piesHtml()}`}${covered}</div>`;
   }
 
@@ -516,6 +546,12 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
   async function selectCategory(category, direction) {
     const groups = direction === 'in' ? report?.inflows : report?.categories;
     if (!groups?.some(row => row.key === category)) return;
+    if (category === 'uncategorized' && direction === 'out') {
+      if (await change({direction, category, subcategory: null, merchantGroup: null, ledger: true, query: '', page: 1}, false)) {
+        onNavigate('category-transactions', false);
+      }
+      return;
+    }
     await change({direction, category, subcategory: null, merchantGroup: null, ledger: false, page: 1}, false);
     onNavigate('analysis', false);
   }
@@ -537,6 +573,13 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const action = target.dataset.action;
     if (!action?.startsWith('vf-')) return false;
     if (action === 'vf-navigate') onNavigate(target.dataset.view);
+    else if (action === 'vf-home-cards-save' || action === 'vf-home-cards-reset') {
+      const picker = target.closest('.vf-home-cards');
+      const preference = action === 'vf-home-cards-reset' ? null : [...(picker?.querySelectorAll('input:checked') ?? [])].map(input=>input.value);
+      if (!homePreferences().save(preference)) {notice('This browser could not save your Home choices.');return true;}
+      onChange();
+      root.querySelector('.vf-home-cards summary')?.focus({preventScroll:true});
+    }
     else if (action === 'vf-grain') await change({grain: target.dataset.grain, category: null, subcategory: null, merchantGroup: null, ledger: false});
     else if (action === 'vf-period') await selectPeriod(Number(target.dataset.periodIndex));
     else if (action === 'vf-category') await selectCategory(target.dataset.key, target.dataset.direction);
@@ -632,7 +675,7 @@ export function createVisualFinance({root, getContext, getSpaces = () => [], api
     const account = (state.ledger || state.category) && state.basis === 'spending' && state.direction !== 'in' ? state.budgetAccount : null;
     const scopedEntries = account ? ledger.filter(row => row.direction === 'out' && budgetAccountId(row) === account) : ledger;
     const focused = state.focusedEntry ? scopedEntries.find(row => keyOf(row) === state.focusedEntry) : null;
-    const entries = focused ? [focused] : scopedEntries;
+    const entries = focused ? [focused] : sortFinanceEntries(scopedEntries,state.ledgerSort,state.query);
     return {...dates(), account_id: getContext().account_id ?? null, budget_account_id: account ?? null, program_id: state.program,
       level: state.ledger ? 'transactions' : state.category ? 'category' : state.period ? 'period' : 'overview', direction: state.direction,
       category: state.category, subcategory: selection.subcategory?.category_key ?? selection.subcategory?.key ?? null, basis: state.basis,

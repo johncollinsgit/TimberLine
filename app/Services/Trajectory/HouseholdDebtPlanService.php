@@ -134,7 +134,33 @@ class HouseholdDebtPlanService
 
         return ['as_of' => $through, 'period' => ['from' => $from, 'through' => $through], 'space_id' => $space->id, 'complete' => false,
             'status' => $result['status'], 'extra_monthly_cents' => $extra, 'inventory' => $inventory, 'balance_review' => $review,
-            'missing' => $result['missing'], 'method_comparisons' => $comparisons, 'recommendation' => $this->recommendation($inventory, $comparisons)];
+            'missing' => $result['missing'], 'method_comparisons' => $comparisons, 'recommendation' => $this->recommendation($inventory, $comparisons),
+            'balance_history' => $this->balanceHistory($accounts, $records, $today)];
+    }
+
+    private function balanceHistory(Collection $accounts, Collection $records, CarbonImmutable $today): array
+    {
+        $observations = $records->where('kind', 'debt_balance_observation')->map(fn ($record) => $record->data)
+            ->filter(fn ($data) => ($data['reviewed'] ?? false) === true && filled($data['source'] ?? null)
+                && is_int($data['balance_cents'] ?? null) && isset($data['observed_on'])
+                && $data['observed_on'] <= $today->toDateString())->groupBy('account_id');
+
+        return $accounts->whereIn('kind', ['credit', 'loan'])->where('currency', 'USD')->map(function ($account) use ($observations, $today) {
+            $rows = $observations->get($account->id, collect());
+            $observedOn = $account->observed_at?->toDateString();
+            if ($observedOn && $observedOn <= $today->toDateString() && $account->balance_cents !== null) {
+                $rows = $rows->concat([['observed_on' => $observedOn, 'balance_cents' => $account->balance_cents]]);
+            }
+            $points = $rows->groupBy('observed_on')->sortKeys()->map(function ($group, $date) use ($observedOn, $account) {
+                $values = $group->pluck('balance_cents')->uniqueStrict();
+
+                $conflict = $date === $observedOn && $account->balance_conflict;
+
+                return ['date' => $date, 'balance_cents' => ! $conflict && $values->count() === 1 ? $values->first() : null];
+            })->values()->all();
+
+            return ['account_id' => $account->id, 'name' => $account->name, 'points' => $points];
+        })->filter(fn ($series) => $series['points'] !== [])->values()->all();
     }
 
     private function balanceStatus(?Account $account, ?int $balance, ?string $on, bool $medical, CarbonImmutable $today): string
