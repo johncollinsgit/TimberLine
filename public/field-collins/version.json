@@ -1,8 +1,8 @@
 {
-  "version": "2.3.30-web.18",
-  "build": "baa92b00955cc3db",
-  "worker": "/field-collins/sw-baa92b00955cc3db.js",
+  "version": "2.3.30-web.19",
+  "build": "b18bccb4339ea6cd",
+  "worker": "/field-collins/sw-b18bccb4339ea6cd.js",
   "baseline": "Everbranch Field Showcase 2.3.29 + workspace assistant",
-  "built_at": "2026-12-30T14:41:36.732Z",
-  "source_commit": "b6ff9393c4a733e93afe3ea45d26fc90d114678c"
+  "built_at": "2026-12-30T15:54:32.014Z",
+  "source_commit": "79c399d7d16de7eb3f99b9963daeed53b13c3623"
 }

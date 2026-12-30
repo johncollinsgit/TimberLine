@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\Auth\CollinsField;
 use App\Support\Auth\GoogleOAuthFailureClassifier;
 use App\Support\Auth\PostLoginRedirectResolver;
 use App\Support\Tenancy\TenantHostBuilder;
@@ -23,9 +24,12 @@ class GoogleAuthController extends Controller
         }
 
         try {
-            return $this->googleProvider()
-                ->scopes(['openid', 'profile', 'email'])
-                ->redirect();
+            $provider = $this->googleProvider()->scopes(['openid', 'profile', 'email']);
+            if ($this->isCollinsSignIn()) {
+                $provider->with(['prompt' => 'select_account']);
+            }
+
+            return $provider->redirect();
         } catch (Throwable $e) {
             [$errorCode, $errorMessage] = $this->extractGoogleOAuthErrorDetails($e);
             $failureClass = GoogleOAuthFailureClassifier::classify($errorCode, $errorMessage, $e);
@@ -64,6 +68,10 @@ class GoogleAuthController extends Controller
                 attempt: 'provider_error_query',
                 exception: null,
             );
+
+            if ($this->isCollinsSignIn() && $errorCode === 'access_denied') {
+                return $this->returnToCollins('cancelled');
+            }
 
             return $this->redirectWithGoogleError();
         }
@@ -137,13 +145,11 @@ class GoogleAuthController extends Controller
         $avatar = $googleUser->getAvatar();
 
         if ($googleId === '' || $email === '') {
-            return redirect()->route('login')
-                ->withErrors(['email' => 'Google did not return a usable email address.']);
+            return $this->accountError('Google did not return a usable email address.');
         }
 
         if (! $this->emailAllowedByDomain($email)) {
-            return redirect()->route('login')
-                ->withErrors(['email' => 'That Google account is not allowed for this workspace.']);
+            return $this->accountError('That Google account is not allowed for this workspace.');
         }
 
         $user = User::query()->where('google_id', $googleId)->first();
@@ -153,13 +159,19 @@ class GoogleAuthController extends Controller
         }
 
         if ($user && \App\Support\Auth\TrajectoryApp::customerOnly($user)) {
-            return redirect()->route('login')->withErrors(['email' => 'Use the Trajectory app to sign in to this account.']);
+            return $this->accountError('Use the Trajectory app to sign in to this account.');
         }
 
         if (request()->session()->get('everbranch.mobile.authorization_intent.field_web') === true) {
             $verified = data_get($googleUser->user, 'email_verified', data_get($googleUser->user, 'verified_email', false));
             if ($verified !== true || ! $user || ! $user->is_active || ! $user->hasVerifiedEmail()) {
-                return redirect()->route('login')->withErrors(['email' => 'Use the Google account matching your active, verified Everbranch team account.']);
+                return $this->accountError('Use the Google account matching your active, verified Everbranch team account.');
+            }
+
+            // Reject an unrelated account before linking it or signing it into the browser.
+            if ($this->isCollinsSignIn() && (! CollinsField::allows($user)
+                || (filled($user->google_id) && $user->google_id !== $googleId))) {
+                return $this->returnToCollins('account');
             }
         }
 
@@ -226,14 +238,48 @@ class GoogleAuthController extends Controller
         return redirect()->to($target);
     }
 
+    private function accountError(string $message): RedirectResponse
+    {
+        return $this->isCollinsSignIn()
+            ? $this->returnToCollins('account')
+            : redirect()->route('login')->withErrors(['email' => $message]);
+    }
+
+    private function isCollinsSignIn(): bool
+    {
+        $intent = request()->session()->get('everbranch.mobile.authorization_intent');
+
+        return ($intent['collins_field'] ?? false) === true && ($intent['auth_method'] ?? null) === 'google';
+    }
+
+    private function returnToCollins(string $reason): RedirectResponse
+    {
+        $intent = request()->session()->pull('everbranch.mobile.authorization_intent');
+        request()->session()->forget(['url.intended', 'state']);
+
+        // Use only the registered destination, local reason and client correlation state.
+        return redirect()->away(CollinsField::REDIRECT.'#'.http_build_query([
+            'sign-in' => $reason,
+            'state' => $intent['state'],
+        ]));
+    }
+
     protected function redirectWithGoogleError(): RedirectResponse
     {
+        if ($this->isCollinsSignIn()) {
+            return $this->returnToCollins('failed');
+        }
+
         return redirect()->route('login')
             ->withErrors(['email' => 'Google sign-in failed. Please try again.']);
     }
 
     protected function redirectWithGoogleUnavailable(): RedirectResponse
     {
+        if ($this->isCollinsSignIn()) {
+            return $this->returnToCollins('unavailable');
+        }
+
         return redirect()->route('login')
             ->withErrors(['email' => 'Google sign-in is temporarily unavailable. Please use email and password.']);
     }
