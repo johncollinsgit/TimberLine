@@ -135,6 +135,8 @@ class StorefrontController extends Controller
             if (MarketplaceBrand::basket()) {
                 $data['storyProfile'] = $identity ? app(MakerCommunity::class)->discoverablePeople(null)
                     ->where('p.identity_id', $identity->id)->first(['p.public_name', 'p.public_portrait']) : null;
+                $data['communityCircles'] = $starting ? collect() : app(\App\Services\Marketplace\MakerCircles::class)
+                    ->readable($identity)->where('visibility', 'public')->orderByDesc('id')->limit(2)->get(['id', 'name']);
                 $data['communityCalendar'] = $starting ? collect() : app(\App\Services\Marketplace\CommunityDates::class)->upcoming($identity);
             }
             $nearbyShoppers = app(\App\Services\Marketplace\CommunityPeople::class)->nearby($identity);

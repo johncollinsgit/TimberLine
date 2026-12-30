@@ -1,0 +1,42 @@
+.cinema-bar .cinema-upload,
+.cinema-bar > nav.cinema-primary,
+.cinema-bar .cinema-library .cinema-library-channels { display:none }
+@media(min-width:981px) {
+    .cinema-bar .cinema-upload { display:inline-flex }
+    .cinema-bar:has(.cinema-primary) {
+        display:grid;
+        grid-template-columns:minmax(176px,1fr) auto minmax(176px,1fr);
+        height:72px;
+        gap:12px;
+        border-bottom:1px solid var(--line);
+    }
+    .cinema-bar > nav.cinema-primary { display:flex; gap:2px; height:100%; grid-area:1/2 }
+    .cinema-primary a {
+        display:flex; flex-direction:column; align-items:center; justify-content:center;
+        gap:4px; font-size:14px; font-weight:550; width:clamp(82px,7.5vw,110px);
+        height:100%; border-bottom:3px solid transparent; padding-top:3px; box-sizing:border-box;
+    }
+    .cinema-primary a:hover,.cinema-primary [aria-current] { color:var(--leaf) }
+    .cinema-primary [aria-current] { border-color:currentColor }
+    .cinema-primary svg { width:22px; height:22px }
+    .cinema-bar:has(.cinema-primary) .cinema-label,
+    .cinema-bar > .cinema-primary ~ .cinema-destinations,
+    .cinema-primary ~ .cinema-search,
+    .cinema-primary ~ nav .cinema-library > summary span { display:none }
+    .cinema-bar .cinema-primary ~ nav .cinema-find { display:block }
+    .cinema-primary ~ nav { grid-area:1/3; justify-self:end }
+    .cinema-bar .cinema-primary ~ nav { gap:6px }
+    .cinema-primary ~ nav .cinema-round,
+    .cinema-primary ~ nav .cinema-library > summary { min-width:44px; width:44px; padding:0; justify-content:center }
+    .cinema-bar .cinema-library .cinema-library-channels { display:flex; margin:0 0 16px }
+    .cinema-bar .cinema-library-channels a { min-height:44px }
+    .cinema-bar:has(.cinema-primary) .cinema-brand { gap:6px; min-width:0 }
+    .cinema-bar:has(.cinema-primary) .cinema-brand [data-member-home] { min-width:0 }
+    .cinema-bar .cinema-brand [data-tent-logo] img {
+        width:clamp(192px,16.5vw,242px); max-width:100%; height:auto; clip-path:none;
+    }
+}
+@media(min-width:981px) and (max-width:1110px) {
+    .cinema-bar:has(.cinema-primary) { gap:4px }
+    .cinema-primary a { width:84px; font-size:13px }
+}

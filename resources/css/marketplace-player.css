@@ -108,3 +108,9 @@
  .mm-time{font-size:10px}
 }
 @media(prefers-reduced-motion:reduce){.mm-controls *,.mm-controls *:before,.mm-controls *:after{transition:none!important;animation:none!important}.mm-ready.mm-loading:after{animation:none}}
+
+.mm-poster { --glow:#ffdfad; container-type:inline-size; }
+.mm-poster .mm-track b:after { transform:translate(50%,-50%); }
+.mm-poster .mm-bottom { padding-top:24px; background:linear-gradient(transparent,#0009 64%,#000b); }
+.mm-poster .mm-bottom [data-mm-action=settings] { font:600 14px var(--mb-sans,sans-serif); }
+.market-film-stage:has(.mm-poster) .film-duration { display:none; }

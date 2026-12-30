@@ -1,5 +1,6 @@
-import {attachPlayer, clock} from './marketplace-player.js';
+import {attachPlayer, clock, posterControls} from './marketplace-player.js';
 import {receiveNext} from './marketplace-autoplay.js';
+import {storyPosition} from './marketplace-story-position.js';
 
 let stopCurrent = null;
 const signInPosition = 'mm.film.sign-in.v1';
@@ -21,10 +22,12 @@ export function mountFilm(stage, recordPlay, clip = null) {
     const detail = stage.closest('[data-film-detail]');
     if (!cover || !template) return;
     let video;
+    if (!clip && stage.closest('[data-watch-lead]')) posterControls(stage, cover, nativeVideo);
     let counted = false;
     const bindings = clip ? new AbortController() : null;
     const params = new URL(location.href).searchParams;
-    const at = clip ? clip.start : (params.get('t') ?? takeSignInPosition(detail, params));
+    const handoff = storyPosition(detail);
+    const at = handoff?.time ?? (clip ? clip.start : (params.get('t') ?? takeSignInPosition(detail, params)));
 
     if (!clip && detail?.dataset.filmId) {
         detail.addEventListener('click', event => {
@@ -60,6 +63,7 @@ export function mountFilm(stage, recordPlay, clip = null) {
 
     function nativeVideo(visited = null, muted = false) {
         if (video) return video;
+        stage.querySelector('.mm-poster')?.remove();
         video = clip?.warmed ?? template.content.firstElementChild.cloneNode(true);
         if (muted) video.defaultMuted = video.muted = true;
         // A previous click can still have media events queued after it was paused.
@@ -82,17 +86,18 @@ export function mountFilm(stage, recordPlay, clip = null) {
         // makes the first frame wait for another round trip.
         if (!clip?.warmed) video.load();
         clip?.playback.apply(video);
-        if (clip && Number.isFinite(at) && at > 0) {
+        handoff?.track(video, bindings?.signal);
+        if ((clip || handoff) && Number.isFinite(at) && at > 0) {
             video.addEventListener('loadeddata', () => {
                 if (at >= video.duration) return;
                 // WebKit can report a completed first seek but still be on frame zero.
                 // Retry once only for the active clip's paused return position.
                 video.addEventListener('seeked', () => {
-                    if (video.paused && video.currentTime < 0.1 && at > 0.15
-                        && detail.hasAttribute('data-current')) video.currentTime = at;
-                }, {once:true, signal:bindings.signal});
+                    if ((handoff || video.paused) && video.currentTime < 0.1 && at > 0.15
+                        && (!clip || detail.hasAttribute('data-current'))) video.currentTime = at;
+                }, {once:true, signal:bindings?.signal});
                 video.currentTime = at;
-            }, {once:true, signal:bindings.signal});
+            }, {once:true, signal:bindings?.signal});
         } else if (detail && /^\d{1,6}$/.test(at)) {
             const start = Number(at);
             video.addEventListener('loadeddata', () => {
@@ -165,6 +170,13 @@ export function mountFilm(stage, recordPlay, clip = null) {
         }
         const options = bindings ? {signal: bindings.signal} : undefined;
         detail.addEventListener('mm:seek', event => playMoment(event.detail?.seconds), options);
+        if (!clip && handoff && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches
+            && !navigator.connection?.saveData) {
+            const player = nativeVideo(null, true);
+            player.play().catch(() => {
+                if (player.paused) player.dispatchEvent(new Event('mm:blocked'));
+            });
+        }
         if (!clip && params.get('play') === 'next') {
             const url = new URL(location.href);
             const scope = detail.closest('.watch-channel')?.querySelector('[data-watch-tools]')?.dataset.scope;

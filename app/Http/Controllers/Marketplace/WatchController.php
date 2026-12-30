@@ -106,7 +106,10 @@ class WatchController extends Controller
             $personalized = $discovery->personalized();
         }
 
-        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts', 'personalized'))
+        $followed = $viewer ? DB::table('marketplace_maker_follows')->where('identity_id', $viewer->id)
+            ->whereIn('maker_id', $candidates->pluck('maker_id'))->pluck('maker_id')->flip() : collect();
+
+        return response()->view('marketplace.videos.watch', compact('viewer', 'followed', 'videos', 'filters', 'maker', 'scope', 'reactions', 'shorts', 'personalized'))
             ->header('Cache-Control', 'private, no-store');
     }
 

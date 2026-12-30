@@ -117,3 +117,22 @@ test('autoplay follows explicit native handoffs in one tab, once per video, with
     assert.equal(receiveNext(tab, 'different', second, first.href), null);
     assert.equal(sendNext(null, 'guest', first, second, []), false);
 });
+
+test('Watch index autoplay only hands off a distinct native film from the same index and identity', () => {
+    const data = new Map();
+    const tab = {getItem: k => data.get(k), setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k)};
+    const home = new URL('https://example.com/watch');
+    const target = new URL('https://example.com/watch/2');
+    assert.equal(sendNext(tab, 'guest', home, target, []), false);
+    assert.equal(sendNext(tab, 'guest', home, target, [], '2'), false);
+    assert.equal(nextFilm(home, target, [], true), false);
+    for (const ref of ['https://other.example.com/watch', 'https://example.com/watch/1']) {
+        assert.equal(sendNext(tab, 'guest', home, target, [], '1'), true);
+        assert.equal(receiveNext(tab, 'guest', target, ref), null);
+    }
+    assert.equal(sendNext(tab, 'guest', home, target, [], '1'), true);
+    assert.equal(receiveNext(tab, 'member', target, home.href), null);
+    assert.equal(sendNext(tab, 'guest', home, target, [], '1'), true);
+    assert.deepEqual(receiveNext(tab, 'guest', target, home.href), ['1']);
+    assert.equal(receiveNext(tab, 'guest', target, home.href), null);
+});

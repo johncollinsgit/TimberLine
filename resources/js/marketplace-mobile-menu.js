@@ -41,7 +41,9 @@ if (friendWidget) {
     function placeFriends() {
         if (!narrow.matches) {
             const shortcuts = menu.querySelector('.stream-links');
-            if (shortcuts) shortcuts.after(friendWidget);
+            const slot = layout.querySelector('[data-suggestions-slot]');
+            if (slot && friendWidget.hasAttribute('data-nearby-shoppers')) slot.after(friendWidget);
+            else if (shortcuts) shortcuts.after(friendWidget);
             else menu.prepend(friendWidget);
         }
         else if (directory) (directory.querySelector('.people-search') || directory.querySelector('.people-title')).after(friendWidget);

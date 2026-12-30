@@ -12,7 +12,7 @@
     <div class="market-film-stage {{ $film ? 'watch-youtube' : '' }}" @unless($film || $openFeed || $openDetail) data-film-stage data-play-url="{{ $playUrl }}" @endunless>
         <a class="film-cover" href="{{ ($openFeed || $openDetail) ? ($openUrl ?? $watchUrl) : ($film['url'] ?? route('marketplace.public.watch.file', $video->id)) }}" @if($film) target="_blank" rel="external noopener noreferrer" title="{{ $video->title }}" aria-label="Watch {{ $filmTitle }} on YouTube" @elseif($openFeed) aria-label="Watch {{ $filmTitle }} in Clips" @elseif($openDetail) aria-label="Open {{ $filmTitle }}" @else data-load-film aria-label="Play {{ $filmTitle }}" @endif>
             <img src="{{ $posterUrl }}" width="960" height="540" alt="" @if($spotlight ?? false) fetchpriority="high" @else loading="lazy" @endif>
-            <strong class="film-play" aria-hidden="true">▶</strong><span class="sr-only">{{ $film ? 'Watch on YouTube' : 'Play film' }}</span>
+            <strong class="film-play" aria-hidden="true">@if(($basketPreview ?? false) && !$film && (($spotlight ?? false) || ($compactDetail ?? false)))@include('marketplace.videos.tent-play')@else▶@endif</strong><span class="sr-only">{{ $film ? 'Watch on YouTube' : 'Play film' }}</span>
             @if($film && ($theaterCard ?? false))<span class="cinema-out">Watch on YouTube</span>@endif
             @if($openDetail && $openFeed)<span class="cinema-out">Clips</span>@endif
             @if($length > 0)<small class="film-duration">{{ gmdate($length >= 3600 ? 'G:i:s' : 'i:s', $length) }}</small>@endif
