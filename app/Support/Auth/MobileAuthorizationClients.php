@@ -20,7 +20,7 @@ final class MobileAuthorizationClients
 
     public static function assertAllowed(string $client, string $redirect): void
     {
-        $legacy = $client === 'everbranch-mobile' && in_array($redirect, ['everbranch://auth/callback', 'https://app.theeverbranch.com/field/'], true);
+        $legacy = $client === 'everbranch-mobile' && in_array($redirect, ['everbranch://auth/callback', 'https://app.theeverbranch.com/field/', CollinsField::REDIRECT], true);
         $teams = $client === self::TEAMS_CLIENT && $redirect === self::TEAMS_REDIRECT && config('team_work.mobile_enabled') === true;
         $payments = self::isPayments($client)
             && $client === self::PAYMENTS_CLIENT

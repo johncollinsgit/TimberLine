@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasTenantScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class FieldServiceMaterial extends Model
 {
@@ -41,6 +42,35 @@ class FieldServiceMaterial extends Model
         'used_quantity' => 'decimal:2',
         'unit_cost' => 'decimal:2',
     ];
+
+    public function handoffs(): HasMany
+    {
+        return $this->hasMany(FieldMaterialHandoff::class, 'field_service_material_id');
+    }
+
+    public function isFieldRequest(): bool
+    {
+        return $this->requested_by_user_id !== null
+            || ($this->external_source === null && $this->field_material_catalog_item_id === null);
+    }
+
+    public function awaitingMaterials(): bool
+    {
+        if ($this->relationLoaded('handoffs') && $this->handoffs->isNotEmpty()) {
+            return ! $this->handoffs->contains('stage', 'received');
+        }
+
+        return $this->status === 'needed';
+    }
+
+    public function isReady(bool $includeReceipts = true): bool
+    {
+        if ($includeReceipts && $this->relationLoaded('handoffs') && $this->handoffs->isNotEmpty()) {
+            return ! $this->awaitingMaterials();
+        }
+
+        return in_array($this->status, ['purchased', 'loaded', 'used'], true) || (float) $this->loaded_quantity >= (float) $this->quantity;
+    }
 
     public function job(): BelongsTo
     {

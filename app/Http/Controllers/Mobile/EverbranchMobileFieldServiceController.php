@@ -17,6 +17,7 @@ use App\Models\TenantMemberPreference;
 use App\Models\User;
 use App\Models\WorkspaceAsset;
 use App\Services\FieldService\CollinsClientAccessService;
+use App\Services\FieldService\FieldMaterialHandoffService;
 use App\Services\FieldService\FieldServiceAccessService;
 use App\Services\FieldService\FieldServiceJobLifecycleService;
 use App\Services\FieldService\FieldServiceJobNotificationService;
@@ -49,7 +50,7 @@ use Throwable;
 
 class EverbranchMobileFieldServiceController extends Controller
 {
-    public function __construct(protected TenantMobileModuleRegistry $modules) {}
+    public function __construct(protected TenantMobileModuleRegistry $modules, private FieldMaterialHandoffService $handoffs) {}
 
     public function index(Request $request, FieldServiceAccessService $access, FieldServiceWorkProfileService $profiles, FieldServiceJobReadinessService $readiness, TenantFinancialAccess $financialAccess, FieldServiceWorkCandidateService $candidates): JsonResponse
     {
@@ -59,6 +60,7 @@ class EverbranchMobileFieldServiceController extends Controller
             'view' => ['nullable', 'in:calendar,list'],
             'filter' => ['nullable', 'in:mine,active,quotes,history'],
             'bucket' => ['nullable', 'in:current,generators,potential,past'],
+            'queue' => ['nullable', 'in:field,imports'],
             'month' => ['nullable', 'date_format:Y-m'],
             'q' => ['nullable', 'string', 'max:160'],
             'sort' => ['nullable', 'in:status,scheduled_for,priority,customer,title,hours,updated_at'],
@@ -96,7 +98,8 @@ class EverbranchMobileFieldServiceController extends Controller
                 'tenant:id,slug',
                 'assets' => fn ($assets) => $assets->where('visibility', 'team')->where('mime_type', 'like', 'image/%')->latest('id')->limit(1),
                 'equipment:id,tenant_id,equipment_type,name,manufacturer,model_number,installed_at,last_serviced_at,next_service_due_at,maintenance_interval_days,status',
-                'materials:id,tenant_id,field_service_job_id,quantity,pulled_quantity,loaded_quantity,used_quantity,status',
+                'materials:id,tenant_id,field_service_job_id,requested_by_user_id,field_material_catalog_item_id,external_source,quantity,pulled_quantity,loaded_quantity,used_quantity,status',
+                ...$this->handoffs->relations($tenant->id, 'materials.', summary: true),
                 'timeSessions' => fn ($sessions) => $sessions->whereIn('status', ['running', 'paused'])->select(['id', 'tenant_id', 'field_service_job_id', 'user_id', 'status', 'clocked_in_at', 'break_seconds']),
             ])
             ->withCount([
@@ -156,6 +159,25 @@ class EverbranchMobileFieldServiceController extends Controller
             ]);
         }
 
+        // Only the opt-in Field list separates unscheduled imports. Keep active,
+        // assigned and scheduled work visible, including jobs originating in accounting.
+        $queueCounts = [];
+        if ($bucket === 'current' && isset($validated['queue'])) {
+            $imports = static fn (Builder $jobs) => $jobs
+                ->whereIn('external_source', ['quickbooks_reviewed', 'quickbooks'])
+                ->whereNotNull('operational_status')->where('operational_status', 'needs_details')
+                ->whereNull('scheduled_for')->whereNull('assigned_user_id')->whereNull('started_at')
+                ->whereDoesntHave('participants');
+            $queueCounts['imports'] = (clone $query)->where($imports)->count();
+            if ($validated['queue'] === 'imports') {
+                $query->where($imports);
+            } else {
+                // NOT (NULL IN (...)) is UNKNOWN. Keep manually created rows explicitly.
+                $query->where(fn (Builder $rows) => $rows->whereNull('external_source')->orWhereNot($imports));
+            }
+            $queueCounts['active'] = (clone $query)->count();
+        }
+
         $sort = (string) ($validated['sort'] ?? 'status');
         $direction = (string) ($validated['direction'] ?? 'asc');
         $this->applySort($query, $sort, $direction);
@@ -168,7 +190,7 @@ class EverbranchMobileFieldServiceController extends Controller
             'view' => 'list', 'filter' => $filter,
             'jobs' => $jobs->map(fn (FieldServiceJob $job): array => $this->summary($job, $readiness, $owner, $access->canManageJobs($user, $tenant)))->values(),
             'next_cursor' => $page->nextCursor()?->encode(),
-            'counts' => $this->counts($tenant, $user, $access),
+            'counts' => $queueCounts + $this->counts($tenant, $user, $access),
         ]);
     }
 
@@ -182,6 +204,7 @@ class EverbranchMobileFieldServiceController extends Controller
             'assignedUser:id,name,email', 'participants:id,name,email', 'tasks.assignedUser:id,name', 'tasks.assignees:id,name,email', 'tasks.events.actor:id,name', 'tasks.createdBy:id,name', 'tasks.completedBy:id,name',
             'vehicles:id,tenant_id,name,identifier,status', 'equipment:id,tenant_id,equipment_type,name,manufacturer,model_number,installed_at,last_serviced_at,next_service_due_at,maintenance_interval_days,status', 'materials:id,tenant_id,field_service_job_id,requested_by_user_id,field_material_catalog_item_id,name,quantity,pulled_quantity,loaded_quantity,used_quantity,status,unit,external_source,notes,created_at',
             'materials.requestedBy:id,name',
+            ...$this->handoffs->relations($tenantModel->id, 'materials.'),
             'timeSessions' => fn ($sessions) => $sessions->whereIn('status', ['running', 'paused'])->select(['id', 'tenant_id', 'field_service_job_id', 'user_id', 'status', 'clocked_in_at', 'break_seconds']),
             'assets' => fn ($assets) => $assets->when(! $owner, fn ($query) => $query->where('visibility', 'team'))->latest('captured_at')->latest('id'),
             'notes' => fn ($notes) => $notes->when(! $owner, fn ($query) => $query->where(fn ($visibility) => $visibility->whereNull('metadata->visibility')->orWhere('metadata->visibility', '!=', 'owner')))->latest('noted_at'),
@@ -196,8 +219,12 @@ class EverbranchMobileFieldServiceController extends Controller
             $job->loadSum('financialDocuments as financial_balance', 'balance');
         }
 
+        $canManage = $access->canManageJobs($user, $tenantModel);
+        $canUpdate = $access->canUpdateProgress($user, $tenantModel, $job);
+
         return response()->json(['job' => [
-            ...$this->summary($job, $readiness, $owner, $access->canManageJobs($user, $tenantModel)),
+            ...$this->summary($job, $readiness, $owner, $canManage),
+            'material_handoffs_enabled' => $this->handoffs->enabled(),
             'description' => $job->description,
             'customer_email' => $access->canViewCustomerContact($user, $tenantModel) ? $job->customer_email : null,
             'customer_phone' => $access->canViewCustomerContact($user, $tenantModel) ? $job->customer_phone : null,
@@ -213,7 +240,7 @@ class EverbranchMobileFieldServiceController extends Controller
             'canceled_at' => $job->canceled_at?->toIso8601String(),
             'blocked_reason' => $job->blocked_reason,
             'materials' => $job->materials->map(fn (FieldServiceMaterial $material): array => [
-                ...$this->materialPayload($material),
+                ...$this->materialPayload($material, $user, $canManage, $canUpdate),
                 'comments' => $job->notes
                     ->filter(fn (FieldServiceJobNote $note): bool => (int) data_get($note->metadata, 'field_service_material_id', 0) === (int) $material->id
                         && data_get($note->metadata, 'source') === 'material_comment')
@@ -245,11 +272,11 @@ class EverbranchMobileFieldServiceController extends Controller
             'documents' => $job->assets->reject(fn (WorkspaceAsset $asset): bool => str_starts_with((string) $asset->mime_type, 'image/') || in_array('job-plan', (array) $asset->tags, true))->map(fn (WorkspaceAsset $asset): array => $this->assetPayload($asset, $tenantModel))->values(),
             'activity' => $job->notes->map(fn (FieldServiceJobNote $note): array => ['id' => (int) $note->id, 'body' => $note->body, 'status_update' => $note->status_update, 'noted_at' => $note->noted_at?->toIso8601String(), 'created_by' => $note->createdBy?->name ?: 'QuickBooks', 'source' => data_get($note->metadata, 'source', 'everbranch'), 'mentions' => $note->mentions->map(fn (User $mentioned): array => ['id' => (int) $mentioned->id, 'name' => $mentioned->name])->values(), 'attachments' => $job->assets->filter(fn (WorkspaceAsset $asset): bool => (int) data_get($asset->metadata, 'field_service_job_note_id', 0) === (int) $note->id)->map(fn (WorkspaceAsset $asset): array => $this->assetPayload($asset, $tenantModel))->values(), 'can_delete' => $access->canManageJobs($user, $tenantModel)])->values(),
             'financials' => $owner ? $job->financialDocuments->map(fn ($document): array => ['id' => (int) $document->id, 'type' => $document->document_type, 'number' => $document->document_number, 'status' => $document->status, 'transaction_date' => $document->transaction_date?->toDateString(), 'total' => (float) $document->total_amount, 'balance' => (float) $document->balance])->values() : [],
-            'can_manage' => $access->canManageJobs($user, $tenantModel),
+            'can_manage' => $canManage,
             'can_edit' => $access->canCreateJobs($user, $tenantModel),
             'can_edit_customer' => $access->canManageJobs($user, $tenantModel)
                 && app(CollinsClientAccessService::class)->allows($user, $tenantModel),
-            'can_update_progress' => $access->canUpdateProgress($user, $tenantModel, $job),
+            'can_update_progress' => $canUpdate,
             'can_clock' => $access->canClockJob($user, $tenantModel, $job) && in_array((string) $job->operational_status, ['active', 'scheduled', 'needs_details', 'blocked'], true),
             'viewer' => ['role' => $access->role($user, $tenantModel), 'capabilities' => $access->capabilities($user, $tenantModel)],
             'profile' => $profiles->forTenant($tenantModel),
@@ -1095,7 +1122,7 @@ class EverbranchMobileFieldServiceController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    public function storeMaterialRequest(Request $request, string $tenant, FieldServiceJob $job, FieldServiceAccessService $access, FieldServiceJobNotificationService $notifications): JsonResponse
+    public function storeMaterialRequest(Request $request, string $tenant, FieldServiceJob $job, FieldServiceAccessService $access): JsonResponse
     {
         $tenantModel = $this->tenant($request);
         $user = $this->user($request);
@@ -1104,16 +1131,20 @@ class EverbranchMobileFieldServiceController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'quantity' => ['required_with:client_uuid,review_source_token', 'numeric', 'min:0.01', 'max:999999'],
             'unit' => ['sometimes', 'nullable', 'string', 'max:40'],
-            'client_uuid' => ['sometimes', 'required_with:review_source_token', 'uuid'], 'review_source_token' => ['required_with:client_uuid', 'string', 'max:12000'],
+            'client_uuid' => ['required_with:review_source_token', 'uuid'], 'review_source_token' => ['required_with:client_uuid', 'string', 'max:12000'],
+            'request_uuid' => ['sometimes', 'uuid', 'prohibits:client_uuid,review_source_token'],
         ]);
+        $canManage = $access->canManageJobs($user, $tenantModel);
         $reviewKey = $validated['client_uuid'] ?? null;
         $reviewName = trim((string) $validated['name']);
         $reviewQuantity = (float) ($validated['quantity'] ?? 1);
         $reviewUnit = filled($validated['unit'] ?? null) ? trim((string) $validated['unit']) : null;
+        if ($reviewKey !== null || isset($validated['request_uuid'])) {
+            abort_unless(preg_match('/^\d+(?:\.\d{1,2})?$/', (string) ($validated['quantity'] ?? 1)) === 1,
+                422, 'Use at most two decimal places for the quantity.');
+        }
         if ($reviewKey !== null) {
             abort_unless(isset($validated['quantity']), 422, 'Enter a quantity before adding this material.');
-            abort_unless(preg_match('/^\d+(?:\.\d{1,2})?$/', (string) $validated['quantity']) === 1,
-                422, 'Use at most two decimal places for the quantity.');
             $existing = FieldServiceMaterial::query()->where('tenant_id', $tenantModel->id)
                 ->where('requested_by_user_id', $user->id)->where('review_client_uuid', $reviewKey)->first();
             if ($existing) {
@@ -1123,7 +1154,7 @@ class EverbranchMobileFieldServiceController extends Controller
                     && ($existing->unit ?: null) === $reviewUnit, 409,
                     'This review key was already used for a different material request.');
 
-                return response()->json(['ok' => true, 'material' => $this->materialPayload($existing)], 200);
+                return response()->json(['ok' => true, 'material' => $this->materialPayload($existing, $user, $canManage)], 200);
             }
         }
         if (isset($validated['client_uuid'])) {
@@ -1146,47 +1177,38 @@ class EverbranchMobileFieldServiceController extends Controller
                 'tenant_id' => (int) $tenantModel->id, 'requested_by_user_id' => (int) $user->id,
                 'review_client_uuid' => $validated['client_uuid'],
             ], $attributes)
-            : FieldServiceMaterial::query()->create($attributes);
+            : $this->handoffs->request($job, $user, $attributes, $validated['request_uuid'] ?? null, $this->officeRecipients($tenantModel)->pluck('id')->all());
         if (isset($validated['client_uuid'])) {
             abort_unless((int) $material->field_service_job_id === (int) $job->id
                 && trim((string) $material->name) === $attributes['name']
                 && (float) $material->quantity === $attributes['quantity']
                 && ($material->unit ?: null) === $attributes['unit'], 409, 'This review key was already used for a different material request.');
         }
-        if ($material->wasRecentlyCreated && $reviewKey === null) {
-            $officeIds = $this->officeRecipients($tenantModel)->pluck('id')->map(fn ($id): int => (int) $id)->all();
-            $notifications->notifyJobEvent($job, $user, 'material_requested', 'Material requested: '.$material->name, 'material-requested:'.$material->id, $officeIds);
-        }
 
-        return response()->json(['ok' => true, 'material' => $this->materialPayload($material)], $material->wasRecentlyCreated ? 201 : 200);
+        return response()->json(['ok' => true, 'material' => $this->materialPayload($material, $user, $canManage)], $material->wasRecentlyCreated ? 201 : 200);
     }
 
-    public function updateMaterial(Request $request, string $tenant, FieldServiceJob $job, FieldServiceMaterial $material, FieldServiceAccessService $access, FieldServiceJobNotificationService $notifications): JsonResponse
+    public function updateMaterial(Request $request, string $tenant, FieldServiceJob $job, FieldServiceMaterial $material, FieldServiceAccessService $access): JsonResponse
     {
         $tenantModel = $this->tenant($request);
         $user = $this->user($request);
-        abort_unless((int) $material->tenant_id === (int) $tenantModel->id && (int) $material->field_service_job_id === (int) $job->id, 404);
-        abort_unless($access->canUpdateProgress($user, $tenantModel, $job), 403);
+        abort_unless((int) $job->tenant_id === (int) $tenantModel->id
+            && (int) $material->tenant_id === (int) $tenantModel->id && (int) $material->field_service_job_id === (int) $job->id, 404);
+        abort_unless($access->canAccessJob($user, $tenantModel, $job) && $access->canUpdateProgress($user, $tenantModel, $job), 403);
         $validated = $request->validate([
+            'action' => ['sometimes', 'in:claim,receive', 'prohibits:status,notes,pulled_quantity,loaded_quantity,used_quantity'],
+            'quantity_received' => ['required_if:action,receive', 'prohibited_unless:action,receive', 'numeric', 'decimal:0,2', 'min:0.01', 'max:999999'],
+            'receipt_uuid' => ['required_if:action,receive', 'prohibited_unless:action,receive', 'uuid'],
             'status' => ['sometimes', 'in:needed,purchased,pulled,loaded,used'],
             'notes' => ['sometimes', 'nullable', 'string', 'max:2000'],
             'pulled_quantity' => ['sometimes', 'numeric', 'min:0', 'max:999999'],
             'loaded_quantity' => ['sometimes', 'numeric', 'min:0', 'max:999999'],
             'used_quantity' => ['sometimes', 'numeric', 'min:0', 'max:999999'],
         ]);
-        if (array_key_exists('notes', $validated) || ($validated['status'] ?? null) === 'purchased') {
-            abort_unless($access->canManageJobs($user, $tenantModel), 403);
-        }
-        $material->forceFill($validated)->save();
-        if (($validated['status'] ?? null) === 'purchased') {
-            $body = 'Purchased: '.$material->name;
-            if (filled($material->notes)) {
-                $body .= ' · '.$material->notes;
-            }
-            $notifications->notifyJobEvent($job, $user, 'material_purchased', $body, 'material-purchased:'.$material->id.':'.$material->updated_at?->timestamp);
-        }
+        $canManage = $access->canManageJobs($user, $tenantModel);
+        $material = $this->handoffs->update($job, $material, $user, $validated, $canManage);
 
-        return response()->json(['ok' => true, 'material' => $this->materialPayload($material)]);
+        return response()->json(['ok' => true, 'material' => $this->materialPayload($material, $user, $canManage)]);
     }
 
     public function destroyMaterial(Request $request, string $tenant, FieldServiceJob $job, FieldServiceMaterial $material, FieldServiceAccessService $access, LandlordOperatorActionAuditService $audit): JsonResponse
@@ -1197,8 +1219,7 @@ class EverbranchMobileFieldServiceController extends Controller
             && (int) $material->tenant_id === (int) $tenantModel->id
             && (int) $material->field_service_job_id === (int) $job->id, 404);
         abort_unless($access->canManageJobs($user, $tenantModel), 403);
-        abort_unless($material->requested_by_user_id !== null
-            || ($material->external_source === null && $material->field_material_catalog_item_id === null), 422, 'Only field material requests can be deleted here.');
+        abort_unless($material->isFieldRequest(), 422, 'Only field material requests can be deleted here.');
 
         $before = $this->materialAuditState($material);
         DB::transaction(function () use ($tenantModel, $user, $material, $audit, $before): void {
@@ -1267,18 +1288,28 @@ class EverbranchMobileFieldServiceController extends Controller
     {
         $tenant = $this->tenant($request);
         $user = $this->user($request);
-        $rows = FieldServiceJobNotification::query()->forTenantId((int) $tenant->id)
-            ->where('user_id', (int) $user->id)->where('channel', 'in_app')
-            ->with('job:id,tenant_id,title')->latest()->limit(100)->get();
+        $input = $request->validate([
+            'alert_id' => ['nullable', 'integer', 'min:1'],
+            'before_id' => ['nullable', 'integer', 'min:1'],
+            'unread_only' => ['nullable', 'boolean'],
+        ]);
+        $query = FieldServiceJobNotification::query()->forTenantId((int) $tenant->id)
+            ->where('user_id', (int) $user->id)->where('channel', 'in_app');
+        $unread = (clone $query)->whereNull('read_at')->count();
+        $rows = $query->when($input['alert_id'] ?? null, fn ($q, $id) => $q->whereKey($id))
+            ->when($input['before_id'] ?? null, fn ($q, $id) => $q->where('id', '<', $id))
+            ->when($request->boolean('unread_only'), fn ($q) => $q->whereNull('read_at'))
+            ->with('job:id,tenant_id,title')->orderByDesc('id')->limit(101)->get();
 
         return response()->json([
-            'unread' => $rows->whereNull('read_at')->count(),
-            'notifications' => $rows->map(fn (FieldServiceJobNotification $row): array => [
+            'unread' => $unread,
+            'next_cursor' => $rows->count() > 100 ? (int) $rows[99]->id : null,
+            'notifications' => $rows->take(100)->map(fn (FieldServiceJobNotification $row): array => [
                 'id' => (int) $row->id, 'event_type' => $row->event_type, 'read' => (bool) $row->read_at,
                 'title' => (string) data_get($row->metadata, 'title', $row->job?->title ?: 'Job update'),
                 'body' => (string) data_get($row->metadata, 'body', 'A job was updated.'),
                 'created_at' => $row->created_at?->toIso8601String(),
-                'destination' => data_get($row->metadata, 'destination', ['kind' => 'field_service_job', 'id' => (int) $row->field_service_job_id]),
+                'destination' => $row->mobileDestination(),
             ])->values(),
         ]);
     }
@@ -1573,7 +1604,14 @@ class EverbranchMobileFieldServiceController extends Controller
             'lead' => $job->assignedUser?->name, 'participants' => $job->participants->pluck('name')->values(),
             'vehicles' => $job->relationLoaded('vehicles') ? $job->vehicles->map(fn ($vehicle): array => ['id' => (int) $vehicle->id, 'name' => $vehicle->name, 'identifier' => $vehicle->identifier])->values() : [],
             ...($canSeeCrewHours ? ['hours' => ['total' => round($allSeconds / 3600, 2), 'running' => round($liveSeconds / 3600, 2), 'running_timer_count' => (int) ($job->running_timers_count ?? 0)]] : []),
-            'material_readiness' => ['total' => $materials->count(), 'needed' => $materials->where('status', 'needed')->count(), 'ready' => $materials->filter(fn ($material): bool => in_array($material->status, ['purchased', 'loaded', 'used'], true) || (float) $material->loaded_quantity >= (float) $material->quantity)->count()],
+            'material_readiness' => [
+                'total' => $materials->count(),
+                'needed' => $this->handoffs->tracksReceipts()
+                    ? $materials->filter(fn ($material): bool => $material->awaitingMaterials())->count()
+                    : $materials->where('status', 'needed')->count(),
+                'requests' => $materials->filter(fn ($material): bool => $material->isFieldRequest() && $material->awaitingMaterials())->count(),
+                'ready' => $materials->filter(fn ($material): bool => $material->isReady($this->handoffs->tracksReceipts()))->count(),
+            ],
             'source' => $job->external_source ?: 'everbranch',
             'maintenance' => $equipment ? ['equipment_name' => $equipment->name, 'installed_at' => $equipment->installed_at?->toDateString(), 'anniversary_at' => $anniversary?->toDateString(), 'last_serviced_at' => $equipment->last_serviced_at?->toDateString(), 'next_service_due_at' => $dueDate?->toDateString(), 'interval_days' => (int) $equipment->maintenance_interval_days, 'state' => $maintenanceState] : null,
             'financial' => $owner ? ['total' => (float) ($job->financial_total ?? 0), 'balance' => (float) ($job->financial_balance ?? 0)] : null,
@@ -1639,10 +1677,9 @@ class EverbranchMobileFieldServiceController extends Controller
     }
 
     /** @return array<string,mixed> */
-    protected function materialPayload(FieldServiceMaterial $material): array
+    protected function materialPayload(FieldServiceMaterial $material, User $user, bool $canManage, bool $canUpdate = true): array
     {
-        $isRequest = $material->requested_by_user_id !== null
-            || ($material->external_source === null && $material->field_material_catalog_item_id === null);
+        $isRequest = $material->isFieldRequest();
 
         return [
             'id' => (int) $material->id,
@@ -1652,7 +1689,10 @@ class EverbranchMobileFieldServiceController extends Controller
             'status' => (string) $material->status,
             'notes' => $material->notes,
             'is_request' => $isRequest,
-            'can_delete' => $isRequest,
+            // Older clients combine the item's eligibility with the job permission.
+            // New Field clients also receive an actor-specific check here.
+            'can_delete' => $isRequest && (! $this->handoffs->tracksReceipts() || ($canManage && $user->tokenCan('mobile:write'))),
+            'handoff' => $this->handoffs->payload($material, $user, $canManage, $canUpdate),
             'requester' => $material->requestedBy ? ['id' => (int) $material->requestedBy->id, 'name' => (string) $material->requestedBy->name] : null,
             'created_at' => $material->created_at?->toIso8601String(),
             'pulled_quantity' => (float) $material->pulled_quantity,
@@ -1743,6 +1783,11 @@ class EverbranchMobileFieldServiceController extends Controller
     /** @return array<string,mixed> */
     protected function preference(TenantMemberPreference $preference): array
     {
+        // A new model lacks the database defaults until it has been read back.
+        if ($preference->wasRecentlyCreated) {
+            $preference->refresh();
+        }
+
         return ['phone' => $preference->phone, 'phone_verified' => (bool) $preference->phone_verified_at, 'push_enabled' => $preference->push_enabled, 'operational_sms_enabled' => $preference->operational_sms_enabled, 'operational_sms_opted_in_at' => $preference->operational_sms_opted_in_at?->toIso8601String(), 'job_comment_notifications' => $preference->job_comment_notifications, 'upcoming_job_notifications' => $preference->upcoming_job_notifications, 'team_message_notifications' => (bool) $preference->team_message_notifications];
     }
 

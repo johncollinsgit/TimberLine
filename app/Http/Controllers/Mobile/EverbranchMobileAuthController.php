@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mobile;
 use App\Http\Controllers\Controller;
 use App\Models\MobileAuthorizationCode;
 use App\Models\User;
+use App\Support\Auth\CollinsField;
 use App\Support\Auth\MobileAuthorizationClients;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -71,6 +72,10 @@ class EverbranchMobileAuthController extends Controller
             }
         }
 
+        if (CollinsField::requested($request)) {
+            CollinsField::assertMember($user);
+        }
+
         return $this->tokenResponse($user, $validated['device_name'] ?? 'Everbranch mobile');
     }
 
@@ -84,6 +89,8 @@ class EverbranchMobileAuthController extends Controller
             'device_name' => ['nullable', 'string', 'max:160'],
         ]);
         MobileAuthorizationClients::assertAllowed($validated['client_id'], $validated['redirect_uri']);
+
+        abort_if(CollinsField::requested($request) !== ($validated['redirect_uri'] === CollinsField::REDIRECT), 403);
 
         $authorization = DB::transaction(function () use ($validated): MobileAuthorizationCode {
             $row = MobileAuthorizationCode::query()
@@ -109,6 +116,9 @@ class EverbranchMobileAuthController extends Controller
 
         $user = $authorization->user;
         abort_unless($user instanceof User && $user->is_active !== false, 403);
+        if (CollinsField::requested($request)) {
+            CollinsField::assertMember($user);
+        }
         $payments = MobileAuthorizationClients::isPayments($validated['client_id']);
         abort_if($payments && ! $user->hasVerifiedEmail(), 403);
 
@@ -122,6 +132,10 @@ class EverbranchMobileAuthController extends Controller
     {
         $user = $request->user();
         abort_unless($user instanceof User && $user->is_active !== false, 401);
+
+        if (CollinsField::requested($request)) {
+            CollinsField::assertMember($user);
+        }
 
         $name = trim((string) $request->input('device_name', $user->currentAccessToken()?->name ?? 'Everbranch mobile'));
         $oldToken = $user->currentAccessToken();

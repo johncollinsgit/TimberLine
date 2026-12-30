@@ -29,6 +29,7 @@ use App\Services\Tenancy\TenantExperienceProfileService;
 use App\Services\Tenancy\TenantFinancialAccess;
 use App\Services\Tenancy\TenantModuleAccessResolver;
 use App\Services\Tenancy\TenantModuleCatalogService;
+use App\Support\Auth\CollinsField;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -106,7 +107,7 @@ class UnifiedDashboardService
             'experience_profile' => $profile,
             'hero' => $hero,
             'field_app_href' => $clientFacingFieldService && $tenant instanceof Tenant && $user instanceof User
-                && $this->fieldServiceAccess->role($user, $tenant) !== '' ? url('/field/') : null,
+                && $this->fieldServiceAccess->role($user, $tenant) !== '' ? CollinsField::dashboardUrl($tenant) : null,
             'fleet_tracker' => $clientFacingFieldService && $tenant instanceof Tenant && $user instanceof User
                 && $this->fleetTrackingAccess->enabledFor($tenant)
                 && $this->fleetTrackingAccess->canView($user, $tenant)

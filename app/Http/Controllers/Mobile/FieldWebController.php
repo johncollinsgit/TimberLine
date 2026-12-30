@@ -6,25 +6,61 @@ use App\Http\Controllers\Controller;
 use App\Models\FieldServiceJob;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\FieldService\FieldMaterialHandoffService;
 use App\Services\FieldService\FieldServiceAccessService;
+use App\Services\Mobile\FieldWebPush;
 use App\Services\Tenancy\TenantModuleAccessResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class FieldWebController extends Controller
 {
-    public function materials(Request $request, FieldServiceAccessService $access)
+    public function pushStatus(Request $request, FieldWebPush $push)
+    {
+        [$tenant, $user] = $this->context($request);
+        $data = $request->validate(['endpoint' => ['nullable', 'string', 'max:4096']]);
+
+        return response()->json(['public_key' => $push->publicKey(),
+            'registered' => $push->registered($tenant, $user, $data['endpoint'] ?? '')]);
+    }
+
+    public function setPush(Request $request, FieldWebPush $push)
+    {
+        [$tenant, $user] = $this->context($request);
+        $data = $request->validate(['subscription' => ['required', 'array']]);
+        $push->register($tenant, $user, $data['subscription']);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function disablePush(Request $request, FieldWebPush $push)
+    {
+        [$tenant, $user] = $this->context($request);
+        $data = $request->validate(['endpoint' => ['required', 'string', 'max:4096']]);
+        $push->deactivate($tenant, $user, $data['endpoint']);
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function testPush(Request $request, FieldWebPush $push)
+    {
+        [$tenant, $user] = $this->context($request);
+        $data = $request->validate(['endpoint' => ['required', 'string', 'max:4096']]);
+        abort_unless($push->registered($tenant, $user, $data['endpoint']), 409, 'Connect this device first.');
+        $accepted = $push->test($tenant, $user, $data['endpoint']);
+
+        return response()->json(['accepted' => $accepted]);
+    }
+
+    public function materials(Request $request, FieldServiceAccessService $access, FieldMaterialHandoffService $handoffs)
     {
         [$tenant, $user] = $this->context($request);
         abort_unless(in_array($access->role($user, $tenant), ['admin', 'owner', 'tenant_owner'], true), 403);
         $data = $request->validate(['before_id' => ['nullable', 'integer', 'min:1']]);
         $jobs = $access->scopeVisibleJobs(FieldServiceJob::where('tenant_id', $tenant->id)->notGeneratedQuickBooksInvoice(), $user, $tenant);
-        $query = \App\Models\FieldServiceMaterial::where('tenant_id', $tenant->id)->where('status', 'needed')
-            ->whereIn('field_service_job_id', $jobs->select('field_service_jobs.id'))
-            ->where(fn ($q) => $q->whereNotNull('requested_by_user_id')->orWhere(fn ($legacy) => $legacy->whereNull('external_source')->whereNull('field_material_catalog_item_id')));
+        $query = $handoffs->outstanding($tenant->id, $jobs);
         $total = (clone $query)->count();
         $rows = $query->when($data['before_id'] ?? null, fn ($q, $id) => $q->where('id', '<', $id))
-            ->with(['requestedBy:id,name', 'job:id,tenant_id,title', 'job.assets' => fn ($q) => $q->where('visibility', 'team')->where('mime_type', 'like', 'image/%')->latest('id')->limit(1)])
             ->latest('id')->limit(51)->get();
         $more = $rows->count() > 50;
         $rows = $rows->take(50);
@@ -33,12 +69,13 @@ class FieldWebController extends Controller
             ->with('jobs:id')->latest('id')->get();
 
         return response()->json(['total' => $total, 'next_cursor' => $more ? (int) $rows->last()->id : null,
-            'materials' => $rows->map(function ($material) use ($photos): array {
+            'materials' => $rows->map(function ($material) use ($photos, $handoffs, $user): array {
                 $photo = $photos->first(fn ($asset) => (int) data_get($asset->metadata, 'field_service_material_id') === (int) $material->id
-                    && $asset->jobs->contains('id', $material->field_service_job_id)) ?? $material->job?->assets->first();
+                    && $asset->jobs->contains('id', $material->field_service_job_id));
 
                 return ['id' => (int) $material->id, 'name' => $material->name, 'quantity' => (float) $material->quantity, 'unit' => $material->unit,
                     'status' => $material->status, 'notes' => $material->notes, 'created_at' => $material->created_at?->toIso8601String(),
+                    'handoff' => $handoffs->payload($material, $user, true),
                     'requester' => $material->requestedBy ? ['id' => $material->requestedBy->id, 'name' => $material->requestedBy->name] : null,
                     'job' => ['id' => $material->job->id, 'title' => $material->job->title],
                     'photo' => $photo ? ['id' => $photo->id, 'name' => $photo->file_name, 'mime_type' => $photo->mime_type, 'url' => ''] : null];

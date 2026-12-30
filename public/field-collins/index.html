@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/field-collins/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4f7f5" />
+    <script>
+      // Match the Field shell before React and the session request are ready.
+      if (/^\/field(?:-collins)?(?:\/|$)/.test(location.pathname)) {
+        let choice
+        try { choice = localStorage.getItem(location.pathname.startsWith('/field-collins/') ? 'collins_everbranch_field_appearance' : 'everbranch_field_appearance') } catch {}
+        const light = choice === 'light' || (choice === 'system' && !matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.field = ''
+        document.documentElement.dataset.theme = light ? 'light' : 'dark'
+        document.querySelector('meta[name="theme-color"]').content = light ? '#f2f4f8' : '#0b1017'
+      }
+    </script>
+    <style>
+      html[data-field] { color-scheme: light; background: #f2f4f8; }
+      html[data-field][data-theme="dark"] { color-scheme: dark; background: #0b1017; }
+      html[data-field] body { background: inherit; }
+    </style>
+    <link rel="manifest" href="/field-collins/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/field-collins/brand/field-192.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <title>Collins Field</title>
+    <script type="module" crossorigin src="/field-collins/assets/index-D0iQ1qxc.js"></script>
+    <link rel="modulepreload" crossorigin href="/field-collins/assets/dist-YNvqDffm.js">
+    <link rel="modulepreload" crossorigin href="/field-collins/assets/preload-helper-ZiNyG9Lo.js">
+    <link rel="stylesheet" crossorigin href="/field-collins/assets/index-Bsq6dCDe.css">
+    <meta name="everbranch-field-worker" content="/field-collins/sw-baa92b00955cc3db.js">
+  <meta name="everbranch-field-build" content="baa92b00955cc3db">
+</head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

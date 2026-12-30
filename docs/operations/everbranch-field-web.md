@@ -1,5 +1,30 @@
 # Everbranch Field installable web application
 
+## Collins Field web 2.3.30-web.18
+
+The Collins dashboard opens `https://app.theeverbranch.com/field-collins/`. The paired client comes from Everbranch Mobile PR 73, source `b6ff9393c4a733e93afe3ea45d26fc90d114678c`, built with `npm run build:web:collins` and fingerprint `baa92b00955cc3db`. It reads the workspace logo. Keep both the shared `public/field` installation and the existing native clients in place.
+
+The company install uses its own app ID, cookie, cache and worker. It accepts the exact company redirect, limits workspaces to active members of `collins-electric`, and enforces the regular role and module checks. Sign in with the existing account and finish pending uploads in the old installation. Add the company link to the Home Screen separately. The old icon continues to open the shared shell. No sample records or account imports are part of this release.
+
+Field starts dark, honors existing appearance choices, and lets a crew member clock in from the first scheduled job. The job title leads the row, with a thumbnail only when a photo exists. A quoted reply can be restored after reload. Web job photos and the photo on a new request can be retried on the original device within the local retention and space limits.
+
+### Material receipts
+
+1. Apply `2026_12_29_190000_create_field_material_handoffs` with the paired API using the protected release process. Check the recorded MySQL baseline and the new table. The table retains retry keys after a request is deleted. Historical purchases are left alone.
+2. Serve the paired client only after the API is ready. Check `job.material_handoffs_enabled` and `X-Everbranch-Material-Receipts: 1`. New clients keep purchased requests open until receipt. Old clients keep the buying list. All server writes still check the active actor and tenant.
+3. Rehearse two buyers on a single request, then receive 8 of 10, interrupt the reply, and retry the same receipt key. Confirm the two outstanding items on both sides before receiving them. Check the existing warehouse quantities and role permissions.
+4. If a rollback is needed, restore the prior shell and compatible API through the protected process. Keep the receipt table, recorded events and older fingerprinted assets. Reconcile outstanding deliveries before processing further purchases.
+
+### Field Web Push
+
+1. Provision a dedicated Web Push VAPID key pair through the environment's secret store. Set `FIELD_VAPID_PUBLIC_KEY`, `FIELD_VAPID_PRIVATE_KEY` and a contact URI in `FIELD_VAPID_SUBJECT`. Leave all three empty to keep enrollment unavailable. Keep native, store and other Web Push settings separate.
+2. The existing push devices table stores encrypted Field subscriptions under `field_web`. Push does not require a separate migration. Reload configuration and restart the queue workers through the protected release workflow. Verify the default queue consumes `SendFieldWebPush` jobs. The job resolves recipient membership, preferences, read status and active token at send time. A test result means the push service accepted the request.
+3. On the company link, install to the iPhone Home Screen and launch from its icon. In Account open Phone alerts, tap Turn on and Send test. Confirm a locked phone receives the test. Check a direct message, group message and job alert from a second authorized account. Verify the intended destination after closing the app, check unread counts, then exercise mute, disconnect, session revocation and a different signed-in account. Repeat on Android.
+4. Verify the exact merged SHA at `/ready`, the descriptor at `/field-collins/version.json`, the fingerprinted worker and its full cache inventory. Check the shared descriptor remains unchanged. Exercise interrupted uploads and relaunches with test fixtures. Verify physical delivery with a consenting recipient.
+5. To suspend delivery, clear the Field-specific VAPID configuration and refresh worker configuration. For rollback use the same protected workflow to restore the shared dashboard link and compatible API. Retain the previous worker and its assets. Check version, worker control and sign-in on an installed device after rollback.
+
+Local checks use fictional workspace fixtures for browsers and simulated push transport. Physical delivery, store builds and deployment remain separate release steps.
+
 ## Paired tablet/native presentation, web.13 candidate
 
 Field web `2.3.30-web.13`, fingerprint `a6960ddfc1a3233d`, comes from mobile PR 64 source `59da1c2b9ca99237dba227b0dd970499792f0a3d`. It shares the native candidate's home hero, operation shortcuts, materials list, document preview layout and bottom navigation. Tablet sign-in is bounded and operation cards use compact rows; missing branding falls back to the tenant name. Browser session/install/update and native bridges retain their original transports. No API/provider settings or workspace rollout change.
