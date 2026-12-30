@@ -36,7 +36,7 @@ final class MakerPlusReceipts
             ->where('s.platform_fingerprint', $this->platform->fingerprint())
             ->where('e.provider', MakerPlusBillingEvents::PROVIDER)->where('e.status', 'processed')
             ->where('a.created_at', '<=', $to->utc())
-            ->orderBy('a.id')->select(['a.details', 'a.created_at'])->cursor();
+            ->orderBy('a.id')->select(['a.details', 'a.created_at', 's.maker_id', 's.session_id', 's.created_at as checkout_at'])->cursor();
 
         $invoices = [];
         foreach ($audits as $audit) {
@@ -61,6 +61,14 @@ final class MakerPlusReceipts
             unset($invoices[$invoice]['review']);
             $invoices[$invoice] += ['date' => $audit->created_at->toImmutable(),
                 'plus_cents' => $cents, 'plus_tax_cents' => $tax];
+            if ($makerId === null) {
+                // Keep attribution internal to reporting. A renewal keeps the original Checkout start.
+                $invoices[$invoice] += [
+                    'maker_id' => (int) $audit->maker_id,
+                    'checkout_at' => $audit->checkout_at && str_starts_with((string) $audit->session_id, 'cs_live_')
+                        ? CarbonImmutable::parse($audit->checkout_at, 'UTC') : null,
+                ];
+            }
         }
 
         return array_values(array_filter($invoices, fn ($receipt) => isset($receipt['date'])));

@@ -2,6 +2,24 @@
 
 Open [Night Watch in HQ](https://app.theeverbranch.com/marketplace/operations/hq/night-watch) from Sales overview. The configured Everbranch user must retain operator approval authority. Other operators retain their existing HQ. Each request checks current authorization before reading the report.
 
+## Growth
+
+| View | What to open |
+| --- | --- |
+| [Network](https://app.theeverbranch.com/marketplace/operations/hq/night-watch#growth) | Select a shop or market, search the directory, filter pending shops, zoom or replay the reporting period. The selected node moves to the center. Open its shop record, participating partners or individual market dates. |
+| [Traffic](https://app.theeverbranch.com/marketplace/operations/hq/night-watch#growth/traffic) | Select visits, clicks, purchases or the top page from Overview. Choose a date or page to see activity. Purchase rankings open individual makers. |
+| [Maker journey](https://app.theeverbranch.com/marketplace/operations/hq/night-watch#growth/makers) | Select a milestone to compare counts against the preceding period. Linked shops open in the network. |
+
+The network uses current pending and approved shops and published, unsuperseded dates grouped by market name and address. Lines represent currently approved roster entries. Replay uses creation dates for retained records. It cannot reconstruct deleted records, prior approval states or former rosters. Nodes grow with recorded activity, including page views, clicks, listings, published posts, applications, saves, roster updates, orders and Plus payments. Activity totals mix event types and may count one interaction on both ends of a relationship. A visible dashboard refreshes once a minute. A 45-second report cache can delay changes. Reduced motion uses a stationary outline.
+
+Visits sum daily browser sessions across the period. A visitor returning on another day counts again. Page rankings count page loads on the screens listed in NightWatchPages. Clicks count supported controls with a signed page label and a short-lived event ID. Page data starts with collection. Prior days have gaps. A tap only counts an action and cannot confirm checkout or another outcome. The daily catalog limit collects additional detail under Other catalog pages. Account, inbox and verification URLs, queries, text, form values and referral URLs are excluded from page and click labels. Browser opt-outs, scripts blocked by the browser and expired pages can reduce coverage.
+
+- Signup abandonment counts eligible first-shop signup emails without a submitted application within 24 hours, divided by starts old enough to finish. Resends count once during that window. Recent unfinished starts stay pending. Earlier periods have no retrospective email events.
+- The other milestones use shops created within each window and activity through its cutoff. Time to first product is the median among shops with a saved listing, including imports and drafts. Plus conversion uses verified paid shops divided by new shops. A checkout start means Stripe issued a live session. First sale requires retained merchandise value. Later refunds and payment reviews can change historical totals.
+- Set `MARKETPLACE_WATCH_TEST_MAKER_IDS` to comma-separated QA shop IDs to omit known fixtures from the network and new-shop milestones. This filter does not rewrite receipts or remove anonymous signup starts.
+
+For an isolated browser check, run the NightWatchNetwork feature test with `NIGHT_WATCH_GROWTH_EXPORT=1` in the testing environment, then run `node scripts/qa/marketplace-night-watch-growth.mjs`. The script serves a local fixture, simulates report refreshes and checks Chromium and mobile WebKit. It uses a loopback server to check real browser headers. Never export live owner HTML as a fixture.
+
 ## Reading the dashboard
 
 - Choose Today, 7, 30 or 90 calendar days in Eastern time. The comparison ends at the same local time in the preceding window. Tap or hover a day on the trend or use the arrow keys to compare exact values.

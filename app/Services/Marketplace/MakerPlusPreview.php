@@ -12,25 +12,28 @@ final class MakerPlusPreview
 {
     public function __construct(private MakerPlusPlanner $planner, private CustomerLocationDistance $distance) {}
 
-    /** @return list<array{id:int,name:string,city:string,date:string,deadline:?string}> */
+    /**
+     * Only the paid planner may supply external deadlines. Never return private filters, fees or notes.
+     *
+     * @return array{town:?string,radius:int,total:int,picks:list<array{id:int,name:string,city:string,slug:string,date:string,deadline:?string,category:?string}>}
+     */
     public function nearby(Maker $maker, int $owner, ?array $planner): array
     {
+        $preview = ['town' => null, 'radius' => MakerPlusPlanner::RADII[0], 'total' => 0, 'picks' => []];
         if (blank($maker->city)) {
-            return [];
+            return $preview;
         }
 
         // Same regional Census place points as Night Watch. A town without a state must be unambiguous.
-        $places = json_decode(file_get_contents(resource_path('data/marketplace/night-watch-towns.json')), true, flags: JSON_THROW_ON_ERROR);
-        $town = Str::lower(Str::squish(str_replace(',', ' ', $maker->city)));
-        $town = str_replace(['south carolina', 'north carolina', 'georgia'], ['sc', 'nc', 'ga'], $town);
-        $town = $town === 'tr' ? 'travelers rest sc' : $town;
-        $origins = array_filter($places, static fn ($key) => in_array($town, [
-            Str::lower(Str::before($key, ',')), Str::lower(str_replace(',', '', $key)),
-        ], true), ARRAY_FILTER_USE_KEY);
-        if (count($origins) !== 1) {
-            return [];
+        $places = MarketplaceTowns::places();
+        $preview['town'] = MarketplaceTowns::match($maker->city, $places);
+        if ($preview['town'] === null) {
+            return $preview;
         }
-        $origin = reset($origins);
+        $origin = $places[$preview['town']];
+        $through = now('America/New_York')->addMonthsNoOverflow(4)->endOfDay();
+        $details = $maker->private_details ?? [];
+        $category = Str::lower(trim((string) ($details['application_details'][$owner]['category'] ?? $details['bring_category'] ?? '')));
 
         // The planner already excludes cancelled dates, superseded dates and unavailable calls.
         // Never query beyond the subscribed owner's current page or ignore their saved filters.
@@ -41,28 +44,35 @@ final class MakerPlusPreview
                 continue;
             }
             $market = $row['market'];
+            if ($planner === null && ($market->starts_at->gt($through) || ($row['dates']['opens']['at'] ?? null)?->isFuture())) {
+                continue;
+            }
             $city = $this->venueCity($market);
             $pin = $market->source;
             $point = $pin?->latitude !== null && $pin->longitude !== null
                 ? [$pin->latitude, $pin->longitude] : ($places[$city] ?? null);
             $miles = $this->distance->miles($origin, $point);
-            if ($miles === null || $miles > MakerPlusPlanner::RADII[0]) {
+            if ($miles === null || $miles > $preview['radius']) {
                 continue;
             }
 
+            // Only an explicit, hosted category can be a public reason for a match. Never guess from a biography.
+            $match = $planner === null && ! $row['external'] && $category !== ''
+                ? collect($row['categories'])->first(fn ($option) => Str::lower($option) === $category) : null;
             // Hosted closing times are public. External guide deadlines are subscriber-only.
             $close = $planner === null && $row['external'] ? null : ($row['dates']['closes'] ?? null);
             $nearby[] = [
-                'id' => $market->id, 'name' => $market->name, 'city' => $city,
+                'id' => $market->id, 'name' => $market->name, 'city' => $city, 'slug' => $market->slug,
                 'date' => $market->starts_at->copy()->timezone($market->timezone)->format('D, M j'),
                 'deadline' => $close ? $close['at']->format($close['allDay'] ? 'M j' : 'M j, g:i a T') : null,
-                'rank' => [$close ? $close['at']->timestamp : PHP_INT_MAX, $miles, $market->starts_at->timestamp],
+                'category' => $match,
+                'rank' => [$match === null, $close ? $close['at']->timestamp : PHP_INT_MAX, $miles, $market->starts_at->timestamp],
             ];
         }
 
-        $picks = collect($nearby)->sortBy('rank')->unique('name')->take(2)->values();
-
-        return $picks->map(function ($pick, $index) use ($planner) {
+        $markets = collect($nearby)->sortBy('rank')->unique(fn ($pick) => Str::lower(Str::squish($pick['name'])));
+        $preview['total'] = $markets->count();
+        $preview['picks'] = $markets->take(2)->values()->map(function ($pick, $index) use ($planner) {
             unset($pick['rank']);
             if ($planner === null && $index > 0) {
                 $pick['deadline'] = null;
@@ -70,6 +80,8 @@ final class MakerPlusPreview
 
             return $pick;
         })->all();
+
+        return $preview;
     }
 
     private function venueCity(Market $market): string

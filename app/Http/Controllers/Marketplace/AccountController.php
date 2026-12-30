@@ -200,6 +200,9 @@ class AccountController extends Controller
                 ->withErrors(['email' => 'We could not send your link. Please try again shortly.']);
         }
 
+        if (! $socialLogin) {
+            rescue(fn () => app(\App\Services\Marketplace\NightWatchSignup::class)->sent($request, $link));
+        }
         $request->session()->flashInput(['email' => $email, 'role' => $this->role($request), ...MemberSession::marketIntent($context)]);
         if ($socialLogin) {
             $request->session()->put('marketplace_link_provider', [...$socialLogin, 'hash' => $link->token_hash]);
@@ -289,6 +292,7 @@ class AccountController extends Controller
             ...MemberSession::shopperIntent($request->only(MemberSession::SHOPPER_DESTINATIONS)),
             'role' => $request->boolean('returning') ? null : $this->role($request), 'maker' => $this->returnMaker($request)?->slug, 'follow_id' => $this->requestedFollow($request, $token)?->id, 'security' => $request->boolean('security'),
         ]);
+        rescue(fn () => app(\App\Services\Marketplace\NightWatchSignup::class)->verified($request, $identity, $link));
         if ($identity->wasRecentlyCreated) {
             rescue(fn () => app(SignupAttribution::class)->verified($request, $identity, $link));
         }

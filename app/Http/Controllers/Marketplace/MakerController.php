@@ -14,6 +14,7 @@ use App\Models\Marketplace\WorkspaceLink;
 use App\Services\Marketplace\ApplicationHandoff;
 use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\MakerAgreement;
+use App\Services\Marketplace\MakerCommunity;
 use App\Services\Marketplace\MakerFinances;
 use App\Services\Marketplace\MakerHome;
 use App\Services\Marketplace\MakerPlusAccess;
@@ -27,12 +28,14 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceFulfillment;
 use App\Services\Marketplace\MarketplaceShopify;
+use App\Services\Marketplace\MarketplaceTowns;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\OrderCorrespondence;
 use App\Services\Marketplace\ShopifyLocationStock;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
 use App\Services\Marketplace\ShopIntake;
+use App\Services\Marketplace\ShopperShowcase;
 use App\Services\Marketplace\SquarespaceConnection;
 use App\Services\Marketplace\SquarespaceStock;
 use App\Services\Marketplace\StoreProductCards;
@@ -62,7 +65,21 @@ class MakerController extends Controller
         $handle = $identity ? $request->session()->get('mm_shopify_link') : null;
         $shopifyDomain = $handle ? cache()->get('mm-shopify-handoff:'.hash('sha256', $handle))['domain'] ?? null : null;
 
-        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops', 'shopifyDomain', 'previewKey', 'previewMissing', 'fields'))
+        $quickStart = $identity && $memberships->isEmpty() && ! $preview && ! $previewMissing && empty($shopifyDomain)
+            && ($request->query('start') === 'quick' || old('quick_maker') === '1');
+        $towns = [];
+        if ($quickStart) {
+            // Reuse only this application's corrections. Never suggest a private shopper address or nearby-search preference.
+            $fields = old('quick_maker') === '1' ? array_intersect_key($fields, array_flip(['name', 'city', 'story'])) : [];
+            $places = MarketplaceTowns::places();
+            $towns = array_keys($places);
+            if (! array_key_exists('city', $fields) && ShopperShowcase::enabled()) {
+                $person = app(MakerCommunity::class)->discoverablePeople(null)->where('p.identity_id', $identity->id)->first(['p.showcase']);
+                $fields['city'] = MarketplaceTowns::match(ShopperShowcase::choices($person)['town'] ?? '', $places);
+            }
+        }
+
+        return response()->view('marketplace.sell', compact('identity', 'preview', 'memberships', 'hasShops', 'shopifyDomain', 'previewKey', 'previewMissing', 'fields', 'quickStart', 'towns'))
             ->header('Referrer-Policy', 'same-origin')
             ->header('Cache-Control', 'private, no-store');
     }
@@ -151,6 +168,7 @@ class MakerController extends Controller
 
             return $maker;
         });
+        rescue(fn () => app(\App\Services\Marketplace\NightWatchSignup::class)->submitted($request, $identity));
         if ($preview) {
             $intake->forget($identity, $request->input('shop_preview'));
         }
@@ -194,8 +212,7 @@ class MakerController extends Controller
         // Only the destination changes. Billing consent always belongs to the separate offer.
         if ($request->boolean('quick_maker') && $request->input('after_signup') === 'preview_plus'
             && MakerPlusAccess::verifiedSession($request) && ! $request->attributes->has('studio_maker')) {
-            return redirect()->route('marketplace.public.plus.workspace', $maker->id)
-                ->with('plus_shop_received', $maker->id);
+            return redirect()->route('marketplace.public.plus.workspace', $maker->id);
         }
 
         return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received.');

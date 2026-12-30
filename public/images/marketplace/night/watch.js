@@ -58,9 +58,11 @@ const purchaseKeys={orders:'Orders',items:'Items',sales_cents:'Net sales',active
 const path = new URL(location.href);
 const clock = iso => new Date(iso).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
 const problems = d => d.held > 0 || d.missing_fees > 0;
+const growth = window.NightWatchGrowth(root, name => go(name));
 function go(name, save = true) {
     stop();
-    tab = ['overview','map','missions'].includes(name) ? name : 'overview';
+    const [section, panel] = name.split('/');
+    tab = ['overview','growth','map','missions'].includes(section) ? section : 'overview';
     root.dataset.tab=tab;
     all('[data-page]').forEach(x => x.hidden = x.dataset.page !== tab);
     all('[data-tab]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.tab === tab)));
@@ -68,6 +70,7 @@ function go(name, save = true) {
         history.replaceState(null, '', '#'+tab);
         window.scrollTo(0,0);
     }
+    growth.open(tab, panel, save);
     if (tab === 'map') { showArea(); loadMap(); }
     if (tab === 'overview') chart();
 }
@@ -641,7 +644,7 @@ async function api(key, params, method='POST') {
         headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-TOKEN':document.querySelector('meta[name=csrf-token]').content},
         body:method==='GET'?undefined:JSON.stringify({days:data.days,...params})
     });
-    if ([401,403,419].includes(response.status)) {expired=true;stop();root.replaceChildren(node('p','Access expired. Sign in again.'));clearInterval(active);throw Error('Session expired');}
+    if ([401,403,419].includes(response.status)) {expired=true;stop();growth.stop();root.replaceChildren(node('p','Access expired. Sign in again.'));clearInterval(active);throw Error('Session expired');}
     if(!response.ok) throw Error(response.status===409?'This changed. Review it again.':'Could not complete the request. Please try again.');
     return response.json();
 }
@@ -657,6 +660,7 @@ function draw() {
     el('#invitation button[type=submit]').disabled=!places.length || !data.recipients.length;
     el('#goal button').disabled=!places.length;
     measures();purchases();missions(); if(tab==='map')showArea();
+    growth.update(data);
 }
 async function refresh(days=data.days) {
     if(expired)return;
@@ -912,6 +916,6 @@ new ResizeObserver(()=>requestAnimationFrame(()=>{
 })).observe(el('#graph'));
 active=setInterval(()=>{if(!document.hidden && !playing)refresh();},60000);
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();});
-window.addEventListener('pagehide',()=>{clearInterval(active);stop();root.hidden=true;});
+window.addEventListener('pagehide',()=>{clearInterval(active);stop();growth.stop();root.hidden=true;});
 document.addEventListener('visibilitychange',()=>{if(expired)return;if(document.hidden) stop();else refresh();});
 })();

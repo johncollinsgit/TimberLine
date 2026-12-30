@@ -59,7 +59,6 @@
     @elseif(!$dateFilter)
         <div class="mb-organizer-lead" data-organizer-empty>
             <h2>No upcoming dates</h2>
-            <p>Start a new date or check on a request.</p>
             @if($selected)
                 <a class="button compact" href="{{ route('marketplace.public.organizer.setup', ['action' => 'propose']) }}">Add a date</a>
             @endif

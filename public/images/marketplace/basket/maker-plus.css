@@ -265,26 +265,46 @@
 }
 .mplus-local .mplus-badge {position:relative;bottom:auto;left:auto}
 .mplus-dates {
-    position:relative;align-self:stretch;display:grid;gap:.65rem;background:#fffdf6f7;
-    border-radius:1rem;padding:1.1rem 1.25rem;box-shadow:0 4px 16px #37271118;
+    position:relative;align-self:stretch;display:grid;background:#fffef9f7;color:var(--pine);
+    border-radius:1rem;padding:1rem 1.2rem .4rem;box-shadow:0 4px 16px #37271118;
 }
-.mplus-area {font-size:.87rem;color:#845031}
-.mplus-date {display:grid;gap:.13rem;font-size:.9rem;line-height:1.4;color:#526052}
-.mplus-date strong {font-size:1.07rem;color:var(--pine);text-wrap:pretty}
-.mplus-date + .mplus-date {border-top:1px solid var(--line);padding-top:.7rem}
+.mplus-area {display:grid;gap:.15rem;font-size:.88rem;line-height:1.35;color:#526052;padding-bottom:.7rem}
+.mplus-area strong {font-size:1.06rem;color:var(--pine)}
+.mplus .mplus-date {
+    display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.8rem;align-items:center;
+    color:var(--pine);text-decoration:none;padding:.7rem 0;border-top:1px solid var(--line);
+}
+.mplus .mplus-date:hover strong,.mplus .mplus-date:focus-visible strong {text-decoration:underline}
+.mplus-date .mh-icon {width:19px;height:19px}
+.mplus-calendar {
+    display:grid;width:3rem;min-height:3.2rem;align-content:center;text-align:center;
+    color:#913d1b;border:1px solid #dfd7c4;background:white;border-radius:.75rem;
+    font-size:.75rem;line-height:1.2;font-weight:650;text-transform:uppercase;letter-spacing:.045em
+}
+.mplus-calendar strong {font-size:1.22rem;color:var(--pine);letter-spacing:normal}
+.mplus-venue {display:grid;gap:.13rem;font-size:.89rem;line-height:1.35;color:#526052}
+.mplus-venue strong {font-size:1rem;color:var(--pine);text-wrap:pretty}
 .mplus .mplus-until {font-size:.86rem;color:#913d1b;font-weight:600}
+.mplus .mplus-empty {gap:.55rem;padding-bottom:1rem;font-size:1rem;line-height:1.4}
+.mplus .mplus-empty a {
+    display:inline-flex;align-items:center;justify-self:start;min-height:44px;padding:.4rem .95rem;
+    border-radius:2rem;background:#e8efe1;color:var(--pine);text-decoration:none;font-weight:600;font-size:.9rem;
+}
+.mplus .mplus-empty a:hover {background:#dce8d7}
 .mplus .mplus-list {gap:.6rem;margin-bottom:1.05rem}
 .mplus .mplus-sample {width:100%;min-width:0}
 .mplus .mplus-sample summary {
-    display:flex;align-items:center;gap:.72rem;min-height:44px;
-    color:var(--pine);font:inherit;text-align:left;
+    display:flex;align-items:center;gap:.72rem;min-height:50px;
+    color:var(--pine);font:inherit;text-align:left;cursor:pointer;
 }
+.mplus-ready-answers {display:grid;gap:.1rem}
+.mplus-ready-answers span {font-size:.85rem;color:#516051}
 .mplus-sample summary:focus-visible {outline:2px solid var(--pine);outline-offset:2px;border-radius:.6rem}
 .mplus-try,.mplus .mplus-local-label {
     align-items:center;gap:3px;
     font-size:.82rem;font-weight:600;padding:.44rem .6rem;background:#e8efe1;border-radius:1.2rem;
 }
-.mplus-try {display:inline-flex}
+.mplus-try {display:inline-flex;margin-left:auto;flex:none;white-space:nowrap}
 .mplus-list .mplus-try svg {height:15px;width:15px}
 .mplus-sample[open] .mplus-try svg {transform:rotate(180deg)}
 .mplus-sample>div {border-radius:.9rem;padding:.88rem;background:#f2f5eb;margin:.4rem 0;color:var(--pine)}
@@ -293,10 +313,11 @@
 .mplus-sample dd {margin:0;font-weight:600}
 .mplus .mplus-sample p {margin:0;font-size:.86rem;color:#4b5e50}
 .mplus .mplus-hint {text-wrap:pretty;line-height:1.45}
-.mplus .mplus-review {margin:0 0 .65rem;text-align:left}
+.mplus .mplus-back .mplus-shop-status {color:#536556;font-size:.8rem;font-weight:450;white-space:nowrap;margin-inline-start:.18rem}
 .mplus .mplus-price {background:#f2f5eb;border-radius:14px;padding:10px 14px;margin-bottom:.85rem}
+.mplus .mplus-price .mplus-for {margin:0;color:var(--pine);font-size:.92rem;font-weight:650;line-height:1.35}
 .mplus .mplus-price .mplus-rate {margin:0;text-wrap:pretty;color:#324e3e}
-.mplus .mplus-price .mplus-tax {margin:.25rem 0 0;font-size:.84rem;line-height:1.4;color:#465847;text-wrap:balance}
+.mplus .mplus-price .mplus-terms {margin:.2rem 0 0;font-size:.84rem;line-height:1.35;color:#465847}
 .mplus .mplus-ready {
     display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1rem;
     align-items:center;background:#e7eedf;border-radius:1rem;padding:1.25rem;margin:1rem 0;
@@ -314,15 +335,20 @@
     .mplus .mplus-local-label {display:inline-flex;color:var(--pine);gap:.3rem}
     .mplus-local-label svg {width:16px;height:16px;fill:#eeb96d;stroke:#805121}
     .mplus .mplus-local {padding:0;gap:0;height:auto;background:#f7f4e9}
-    .mplus-local img {left:auto;width:44%;mask-image:linear-gradient(90deg,transparent 0%,black 65%)}
+    .mplus-local img {left:auto;width:40%;mask-image:linear-gradient(90deg,transparent 0%,black 72%)}
     .mplus-local .mplus-badge {display:none}
-    .mplus-dates {border-radius:0;background:none;box-shadow:none;padding:.75rem 30% .75rem 1rem;gap:.24rem}
-    .mplus-date strong {font-size:1rem}
-    .mplus-date + .mplus-date {display:none}
-    .mplus-date {font-size:.86rem;gap:0}
-    .mplus-area {font-size:.8rem}
+    .mplus-dates {border-radius:0;background:none;box-shadow:none;padding:0}
+    .mplus-area {gap:.12rem;padding:.65rem 26% .65rem .95rem;background:linear-gradient(90deg,#faf5e9 53%,#faf5e900 89%);font-size:.8rem}
+    .mplus-area strong {font-size:.95rem}
+    .mplus .mplus-date {padding:.54rem .9rem;gap:.65rem;background:#fffdf6fa}
+    .mplus-calendar {width:2.5rem;min-height:2.78rem;font-size:.68rem}
+    .mplus-calendar strong {font-size:1.06rem}
+    .mplus-venue,.mplus .mplus-until {gap:.04rem;font-size:.8rem}
+    .mplus-venue strong {font-size:.94rem}
+    .mplus .mplus-empty {padding:.8rem 26% .8rem .94rem;gap:.4rem;font-size:.93rem}
+    .mplus .mplus-empty a {font-size:.85rem}
     .mplus .mplus-sample summary {gap:.5rem}
-    .mplus-try {margin-left:auto}
+    .mplus-ready-answers span {font-size:.8rem}
     .mplus .mplus-list {gap:.45rem;margin:.9rem 0 .6rem}
     .mplus .mplus-ready {grid-template-columns:auto minmax(0,1fr);gap:.75rem;padding:1rem}
     .mplus-ready>svg {width:32px;height:32px;align-self:start}
@@ -332,12 +358,27 @@
 @media(max-width:740px) and (max-height:760px) {
     .mplus .mplus-copy h1 {font-size:clamp(1.3rem,6.3vw,1.62rem);letter-spacing:-.025em}
     .mplus .mplus-list {margin:.7rem 0 .45rem;gap:.34rem}
-    .mplus .mplus-review {margin-bottom:.45rem}
-    .mplus .mplus-rate {text-wrap:pretty}
+    .mplus .mplus-price .mplus-rate {line-height:1.25;margin:.15rem 0}
+    .mplus .mplus-date {padding:.38rem .8rem}
+    .mplus .mplus-area {padding-block:.44rem}
+    .mplus .mplus-price {padding:.48rem .77rem;margin-bottom:.55rem}
+    .mplus .mplus-price .mplus-terms {margin-top:.06rem}
+    .mplus .mplus-price .mplus-for {font-size:.86rem}
+    .mplus .mplus-sample summary {min-height:44px}
+    .mplus .mplus-start+.mplus-hint {margin-top:.36rem;line-height:1.32}
 }
 @media(max-width:370px) {
     .mplus .mplus-sample summary {gap:.4rem}
     .mplus .mplus-sample .mplus-try {font-size:.78rem;padding:.42rem}
     .mplus-sample dl {grid-template-columns:1fr;gap:.25rem}
     .mplus-sample dd+dt {margin-top:.35rem}
+}
+/* Keep the first match, full market count, preview and price on a small phone. */
+@media(max-width:740px) and (max-height:610px) {
+    .mplus .mplus-date+.mplus-date {display:none}
+    .mplus:has(.mplus-offer) .mplus-top {margin-bottom:0}
+    .mplus .mplus-copy {padding:.56rem .65rem}
+    .mplus .mplus-list {margin:.35rem 0;gap:.2rem}
+    .mplus .mplus-price {padding:.38rem .5rem}
+    .mplus .mplus-sample summary>svg {display:none}
 }

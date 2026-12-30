@@ -49,6 +49,17 @@
     font-size: 14px; background: #f0f3e9; border-radius: 14px; cursor: pointer;
 }
 .maker-quick-start .maker-promise input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+.maker-quick-start .guide-profile-fields label { min-width: 0; }
+.market-public-site .maker-quick-start .guide-profile-fields textarea {
+    height: auto; min-height: 4.4rem; max-height: 12rem; field-sizing: content;
+}
+.maker-quick-start .guide-profile-fields :is(input,textarea) { scroll-margin-block: 5rem; }
+.maker-quick-start .guide-profile-fields :is(input,textarea):focus {
+    outline: 2px solid #2b5944; outline-offset: 2px;
+}
+.maker-quick-start .maker-promise label.form-choice:has(:checked) {
+    background: #e6efe2; box-shadow: inset 0 0 0 1px #71916d;
+}
 @media (min-width: 660px) {
     .maker-quick-start .guide-profile-fields { display:grid; grid-template-columns:1fr 1fr; column-gap: 14px; }
     .maker-quick-start .guide-profile-fields label:last-child { grid-column: 1 / -1; }
@@ -64,9 +75,12 @@
     padding: 20px; background: #fffefa; border: 1px solid #e1dacd; border-radius: 18px;
 }
 .maker-guide [data-guide-step="sent"] .guide-primary { border-radius: 26px; }
+.maker-guide [data-guide-step="sent"] .guide-address { display: block; color: #173f30; overflow-wrap: anywhere; }
+.maker-guide [data-guide-step="sent"] p { margin-bottom: 12px; }
+.maker-guide [data-guide-step="sent"] .guide-mail-help { margin: 16px 0 0; font-size: 14px; color: #536553; }
 .maker-guide [data-guide-step="sent"] .guide-link {
     width: 100%; justify-content: center; min-height: 44px; margin-top: 10px;
-    border: 1px solid #d8d7c9; border-radius: 24px; text-decoration: none;
+    border: 1px solid #d8d7c9; border-radius: 24px; text-decoration: none; background: #fff;
 }
 .maker-guide :is(.guide-link,.guide-watch,.guide-back), .fee-guide .guide-back {
     display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0;

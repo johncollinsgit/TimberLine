@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus')
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=6">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=7">
 @endpush
 @section('content')
 <div class="page-shell mplus">
@@ -36,7 +36,7 @@
                     <a class="button mplus-start" href="{{ route('marketplace.public.sell') }}">Open a free shop</a>
                 @endif
                 @unless($pending)
-                    <p class="mplus-hint">Optional. Start before shop approval. Cancel anytime.</p>
+                    <p class="mplus-hint">Start before shop approval.</p>
                 @endunless
             @endif
         </div>

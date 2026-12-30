@@ -1,6 +1,6 @@
 <section class="maker-guide maker-quick-start" aria-labelledby="quick-title">
     <h1 id="quick-title">Start your shop</h1>
-    <p>Free to list. Add products now or later. Your shop stays private until approved.</p>
+    <p>List for free. Add products later. Your shop stays private until approved.</p>
     <a class="guide-primary guide-website" href="{{ route('marketplace.public.sell') }}">
         @include('marketplace.partials.maker-glyph', ['glyph'=>'markets'])
         {{ $canConnectShopify ? 'Import from website or Shopify' : 'Import from my website' }}
@@ -13,6 +13,9 @@
         <div class="guide-profile-fields">
             @include('marketplace.partials.maker-basic-fields')
         </div>
+        <datalist id="maker-towns">
+            @foreach($towns as $town)<option value="{{ $town }}"></option>@endforeach
+        </datalist>
         @include('marketplace.partials.maker-promise')
         <button class="guide-primary" type="submit">Submit application</button>
         @if(!session()->has(\App\Services\Marketplace\ApplicationHandoff::SESSION)

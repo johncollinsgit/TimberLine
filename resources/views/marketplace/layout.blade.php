@@ -17,6 +17,9 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    @if($publicMarket && ($sample = rescue(fn () => \App\Services\Marketplace\NightWatchPages::endpoint(request()))))
+        <script src="/images/marketplace/night/engagement.js?v=1" defer data-engagement="{{ $sample }}"></script>
+    @endif
     @if($publicMarket && View::hasSection('public-share'))
         @yield('public-share')
     @else

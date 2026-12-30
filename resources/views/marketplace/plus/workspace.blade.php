@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus · '.$maker->name)
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=6">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=7">
     @if($eligible) @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js']) @endif
 @endpush
 @section('content')
@@ -19,9 +19,12 @@
     <div class="mplus-top">
         <a class="mplus-back" href="{{ route($maker->status === 'pending' ? 'marketplace.public.maker.setup' : 'marketplace.public.maker.dashboard', $maker->id) }}">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
-            {{ $maker->name }}
+            <span>{{ $maker->name }}</span>
+            @if($showOffer && $maker->status === 'pending')
+                <span class="mplus-shop-status" role="status">In review</span>
+            @endif
         </a>
-        @if($showOffer && !empty($marketPreview))
+        @if($showOffer)
             <span class="mplus-local-label">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus</span>
         @elseif($activeTrial)
             <details class="mplus-status">
@@ -57,16 +60,12 @@
                     'renew' => $previousAccess,
                     'rate' => $price,
                 ])
-                @if($maker->status === 'pending')
-                    <p class="mplus-hint mplus-review" role="status">{{ session('plus_shop_received') === $maker->id ? 'Application received. Plus is optional.' : 'Plan now.' }} Selling still requires shop approval.</p>
-                @endif
                 @if($billing['can_checkout'])
                     <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
                         @csrf
                         <input type="hidden" name="billing_offer" value="{{ $billing['offer'] }}">
                         <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : 'Continue to Stripe' }}</button>
                     </form>
-                    <p class="mplus-hint">Renews monthly after you confirm on Stripe. Cancel anytime in Manage billing.</p>
                 @else
                     @if($maker->status === 'pending')
                         <a class="button secondary" href="{{ $finder }}">Find an event</a>

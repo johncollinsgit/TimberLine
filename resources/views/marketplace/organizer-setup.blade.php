@@ -61,7 +61,7 @@
                 <p>Small corrections go live when you save. Staff review changes to the schedule and moves that affect vendors or pickups.</p>
                 <input type="hidden" name="revision" value="{{ old('revision', \App\Services\Marketplace\MarketLocation::version($change)) }}">
             @else
-                <p>Start a market or add a date. We review the date and your organizer access separately.</p>
+                <p>We review the date and your organizer access separately.</p>
             @endif
             <input type="hidden" name="request_id" value="{{ old('request_id', (string) Str::uuid()) }}">
             @if($change)<input type="hidden" name="market_id" value="{{ $change->id }}">@endif

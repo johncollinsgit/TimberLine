@@ -5,10 +5,10 @@
     @if($role === 'maker' && !$makerClaim)<input type="hidden" name="maker_guide" value="1">@endif
     @if($makerEntry && !$makerClaim)<input type="hidden" name="quick_maker" value="1">@endif
     @unless($pendingProvider)
-        <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" @if($makerEntry) placeholder="you@yourshop.com" @endif maxlength="254" required></label>
+        <label>Email address<input type="email" name="email" value="{{ old('email') }}" autocomplete="email" @if($makerEntry) placeholder="you@yourshop.com" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="go" @endif maxlength="254" required></label>
         <button class="button">{{ $makerInvitation ? 'Email me a link' : 'Continue with email' }}</button>
         @unless($makerInvitation)
-            <small>{{ $makerEntry && !$makerClaim ? 'Sign in with a link within 15 minutes. No password required.' : 'Use the link within 15 minutes to set a password.' }}</small>
+            <small>{{ $makerEntry && !$makerClaim ? 'We’ll email you a sign-in link. No password required.' : 'Use the link within 15 minutes to set a password.' }}</small>
         @endunless
     @endunless
     @unless($makerEntry)

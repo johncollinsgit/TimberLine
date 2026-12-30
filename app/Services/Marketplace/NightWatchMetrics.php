@@ -14,7 +14,7 @@ final class NightWatchMetrics
 {
     public function __construct(private readonly NightWatchRevenue $revenue) {}
 
-    public function snapshot(int $days = 7, ?CarbonImmutable $asOf = null): array
+    public function snapshot(int $days = 7, ?CarbonImmutable $asOf = null, bool $ownerGrowth = false): array
     {
         $window = new NightWatchWindow(in_array($days, [1, 7, 30, 90], true) ? $days : 7, $asOf ?? CarbonImmutable::now());
         $territory = new NightWatchTerritory($window);
@@ -22,6 +22,13 @@ final class NightWatchMetrics
         $territory->markets();
         $this->revenue->measure($window, $territory);
         $result = $window->values();
+        if ($ownerGrowth) {
+            $result['growth'] = [
+                'signups' => app(NightWatchSignup::class)->measure($window),
+                'milestones' => app(NightWatchMakerGrowth::class)->measure($window),
+                'network' => (new NightWatchNetwork($window))->graph(),
+            ];
+        }
 
         return $result + $territory->results($result['current']['revenue_cents']) + [
             'attention' => $this->attention(),

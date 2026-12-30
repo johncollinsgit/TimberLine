@@ -1,25 +1,33 @@
-@php($rate = $rate ?? '$'.number_format($policy['plus_cents'] / 100, $policy['plus_cents'] % 100 ? 2 : 0))
+@php
+    $rate = $rate ?? '$'.number_format($policy['plus_cents'] / 100, $policy['plus_cents'] % 100 ? 2 : 0);
+    $answers = count($applicationPreview ?? []);
+@endphp
 <h1 id="plus-title">{{ match (true) {
     $resume ?? false => 'Finish setting up Maker Plus',
     $renew ?? false => 'Keep your market tools.',
+    $answers > 0 => 'Your next application',
     default => 'Find markets. Apply faster.',
 } }}</h1>
 <ul class="mplus-list">
-    <li>@include('marketplace.plus.tool-icon', ['icon'=>'markets']) Compare booth fees &amp; deadlines</li>
-    <li>@include('marketplace.plus.tool-icon', ['icon'=>'tracker']) Track applications &amp; get alerts</li>
-    <li>@include('marketplace.plus.tool-icon', ['icon'=>'notes']) Read tips from past vendors</li>
+    @unless($answers)
+        <li>@include('marketplace.plus.tool-icon', ['icon'=>'markets']) Compare booth fees &amp; deadlines</li>
+        <li>@include('marketplace.plus.tool-icon', ['icon'=>'tracker']) Track applications &amp; get alerts</li>
+        <li>@include('marketplace.plus.tool-icon', ['icon'=>'notes']) Read tips from past vendors</li>
+    @endunless
     @if(config('marketplace.applications', false))
         @php($assistantLabel = app(\App\Services\Marketplace\ApplicationQuestionMapper::class)->enabled() ? 'AI application assistant' : 'Reuse answers on links and PDFs')
         <li>
-            @if(!empty($applicationPreview))
+            @if($answers)
                 <details class="mplus-sample" data-plus-sample>
                     <summary>
                         @include('marketplace.plus.tool-icon', ['icon'=>'assistant'])
-                        <span>{{ $assistantLabel }}</span>
+                        <span class="mplus-ready-answers">
+                            <strong>{{ $answers }} {{ $answers === 1 ? 'answer' : 'answers' }} ready to reuse</strong>
+                            <span>{{ $assistantLabel }}</span>
+                        </span>
                         <span class="mplus-try">Preview @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</span>
                     </summary>
                     <div>
-                        <strong>Sample application</strong>
                         <dl>
                             @foreach(['name' => 'Shop', 'city' => 'Town', 'statement' => 'What you make'] as $key => $label)
                                 @if(filled($applicationPreview[$key] ?? null))
@@ -28,7 +36,6 @@
                                 @endif
                             @endforeach
                         </dl>
-                        <p>Plus matches your answers to questions on a link or PDF. You review and submit.</p>
                     </div>
                 </details>
             @else
@@ -36,8 +43,14 @@
             @endif
         </li>
     @endif
+    @if($answers)
+        <li>@include('marketplace.plus.tool-icon', ['icon'=>'tracker']) Booth fees and deadline alerts</li>
+    @endif
 </ul>
 <div class="mplus-price">
+    @if(isset($previewArea) && $billing['can_checkout'])
+        <p class="mplus-for" data-plus-billed-shop>Maker Plus for {{ $maker->name }}</p>
+    @endif
     <p class="mplus-rate"><strong>{{ $rate }}</strong> per shop per month, <span>plus applicable tax.</span></p>
-    <p class="mplus-tax">No trial. Stripe calculates tax for your billing address.</p>
+    <p class="mplus-terms">No trial. Cancel anytime.</p>
 </div>

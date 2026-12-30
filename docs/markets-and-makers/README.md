@@ -1,5 +1,7 @@
 # Markets & Makers
 
+**Show, don’t tell.** Use the actual shop, market date, saved answer, price or status to communicate what matters. On a narrow screen, read the headings and actions once and cut any sentence that repeats them. Keep costs, consent, exceptions and error recovery clear at the decision point. Put occasional help behind a relevant control.
+
 [Maker Dashboard and private market applications](maker-dashboard-applications.md)
 
 [Owner dashboard, sales trends, regional map and alerts](night-watch.md)
@@ -146,7 +148,7 @@ Open **Everbranch → Markets & Makers HQ → Rates & program settings** at /mar
 | Pickup | 2% of eligible merchandise, limited to available commission | Handoff uses the order snapshot. Reconcile no-shows, late refunds and organizer failures independently. |
 | Booth | 2.5% capped at $75 / 2% capped at $50. Offline $1 / $0.75 per paid booth | The first enrolled event is free by default. Standard online payer is the vendor. The organizer may absorb or split. Original event terms survive changes. Verify the actual merchant account, payer consent and refund settlement separately. |
 | Promotion | $25 boost, $50 Monday, $75 market week, $200 regional month | Each inquiry carries a quoted price and budget. Existing quotes survive a new price. Advertising purchases and billing stay closed. |
-| [Maker Plus](maker-plus-billing.md) | $8 per shop each month plus applicable tax | Approved owners subscribe directly when billing is enabled. Includes research, deadlines, alerts, private tracking, booth tools and AI application assistance. Verified role badges, the calendar, saved answers and hosted applications stay free under the usual approval rules. |
+| [Maker Plus](maker-plus-billing.md) | $8 per shop each month plus applicable tax | Verified owners can preview nearby markets and subscribe when billing is enabled, including during shop review. Payment unlocks private planning tools. Selling still requires approval. Verified role badges, the calendar, saved answers and hosted applications stay free under the usual approval rules. |
 | Wholesale | 20% minimum quoted margin by default | Use **Wholesale partners** for private quotes. Supplier sets cost and freight per variant, stock and lead time. Owner sets retail. Both approve a snapshot. Practice orders have no payment, warehouse or fulfillment effects. |
 | Costs | No allocated overhead until entered | HQ shows direct contribution plus matched Shopify receipts less allocated operating costs. Monthly amounts use 30 days. Allocate only actual marketplace use of shared Codex costs. Do not add estimates, outstanding fees, test invoices or Everbranch subscription revenue to cash. |
 

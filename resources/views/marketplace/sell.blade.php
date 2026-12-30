@@ -6,8 +6,6 @@
     $returning = $memberships->isNotEmpty();
     $canConnectShopify = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->canStartInstall();
     $canConnectSquarespace = app(\App\Services\Marketplace\SquarespaceConnection::class)->ready();
-    $quickStart = $identity && !$returning && !$preview && !$previewMissing && empty($shopifyDomain)
-        && (request()->query('start') === 'quick' || old('quick_maker') === '1');
     $quickLink = !empty($shopifyDomain) && !$hasShops && !$preview;
     $first = match (true) {
         !$identity && session('maker_link_sent') => 'sent',
@@ -29,7 +27,9 @@
 @else
 <div class="maker-guide" data-maker-guide="{{ $first }}">
     @unless($identity)
-        @php($marketReturn = \App\Services\Marketplace\MemberSession::marketIntent(['market' => old('market')]))
+        @php
+            $marketReturn = \App\Services\Marketplace\MemberSession::marketIntent(['market' => old('market')]);
+        @endphp
         <section data-guide-step="welcome" @if($first !== 'welcome') hidden @endif>
             <h1>Sell what you make.</h1>
             <p>Give neighbors a place to shop your work and find you at local markets.</p>
@@ -60,7 +60,7 @@
                 <input type="hidden" name="maker_guide" value="1">
                 @if($marketReturn)<input type="hidden" name="market" value="{{ $marketReturn['market'] }}">@endif
                 <input type="hidden" name="quick_maker" value="1">
-                <label>Email address<input type="email" name="email" placeholder="you@example.com" autocomplete="email" value="{{ old('email') }}" required maxlength="254"></label>
+                <label>Email address<input type="email" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="go" value="{{ old('email') }}" required maxlength="254"></label>
                 <button class="guide-primary" type="submit">Email me a link</button>
 
             </form>
@@ -68,12 +68,32 @@
         </section>
         @if(session('maker_link_sent'))
             <section data-guide-step="sent">
+                @php
+                    // Fixed inbox destinations only. Never put the address, request URL or sign-in link in an outbound URL.
+                    $inbox = session('quick_maker') && !$marketReturn ? match (Str::afterLast((string) old('email'), '@')) {
+                        'gmail.com', 'googlemail.com' => ['Gmail', 'https://mail.google.com/mail/'],
+                        'outlook.com', 'hotmail.com', 'live.com' => ['Outlook', 'https://outlook.live.com/mail/'],
+                        'yahoo.com' => ['Yahoo Mail', 'https://mail.yahoo.com/'],
+                        'icloud.com', 'me.com', 'mac.com' => ['iCloud Mail', 'https://www.icloud.com/mail/'],
+                        default => null,
+                    } : null;
+                @endphp
                 <h1>Check your email.</h1>
-                <p>Open the link sent to <strong>{{ old('email') }}</strong> within 15 minutes {{ session('quick_maker') ? 'to sign in.' : 'to set your password.' }}</p>
+                @if(session('quick_maker'))
+                    <p>We sent a sign-in link to <strong class="guide-address">{{ old('email') }}</strong></p>
+                    <p>Open it within 15 minutes and choose <strong>Confirm sign-in</strong> to continue to your shop.</p>
+                @else
+                    <p>Open the link sent to <strong>{{ old('email') }}</strong> within 15 minutes to set your password.</p>
+                @endif
+                @if($inbox)
+                    <a class="guide-primary" href="{{ $inbox[1] }}" target="_blank" rel="noopener noreferrer">
+                        @include('marketplace.partials.maker-glyph', ['glyph' => 'email']) Open {{ $inbox[0] }}
+                    </a>
+                @endif
                 @if($marketReturn)
                     <p>Use this browser to return to your market application.</p>
                 @else
-                    <p>Can’t find it? Check your spam folder.</p>
+                    <p class="guide-mail-help">Can’t find it? Check your spam folder.</p>
                 @endif
                 <form action="{{ route('marketplace.public.join.submit', 'maker') }}" method="post">
                     @csrf
@@ -81,7 +101,7 @@
                     <input type="hidden" name="maker_guide" value="1">
                     @if(session('quick_maker'))<input type="hidden" name="quick_maker" value="1">@endif
                     <input type="hidden" name="email" value="{{ old('email') }}">
-                    <button class="guide-primary" type="submit">Send another link</button>
+                    <button class="guide-link" type="submit">Send another link</button>
                 </form>
                 <a class="guide-link" data-guide-go="email" href="{{ route('marketplace.public.join.path', ['path' => 'maker', ...$marketReturn]) }}">Use a different email</a>
             </section>

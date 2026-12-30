@@ -1,3 +1,20 @@
+// Keep Enter in the short form from submitting a partially completed application.
+const fastForm = document.querySelector('.maker-quick-start form');
+if (fastForm) {
+    const fields = [...fastForm.querySelectorAll('.guide-profile-fields input, .guide-profile-fields textarea')];
+    fields.forEach((field, index) => {
+        field.addEventListener('input', () => {
+            field.setCustomValidity(field.value && !field.value.trim() ? 'Enter more than spaces.' : '');
+        });
+        if (!fields[index + 1]) return;
+        field.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
+            event.preventDefault();
+            if (field.reportValidity()) fields[index + 1].focus();
+        });
+    });
+}
+
 const guide = document.querySelector('[data-maker-guide]');
 if (guide) {
     const panels = new Map([...guide.querySelectorAll('[data-guide-step]')].map(el => [el.dataset.guideStep, el]));

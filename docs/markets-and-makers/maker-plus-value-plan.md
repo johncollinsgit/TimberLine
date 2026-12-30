@@ -1,6 +1,6 @@
 # Maker Plus · design and value review
 
-**Decision to test** — Does an approved shop owner get enough useful work done each month to renew at $8 per shop, plus applicable tax?
+**Decision to test** — Does a shop owner get enough useful work done each month to renew at $8 per shop, plus applicable tax? Evaluate shops awaiting approval separately from those already selling.
 
 This is a proposed review plan. Its thresholds are targets. No observed time savings, application approvals, sales or renewals are implied.
 
@@ -8,18 +8,18 @@ This is a proposed review plan. Its thresholds are targets. No observed time sav
 
 Use one line on the offer, “Find markets that fit your shop and spend less time applying.” Keep the free calendar, hosted applications, saved answers, Community and verified identity badges available under their existing rules. A paid badge must never imply organizer approval or verification.
 
-The current offer in `resources/views/marketplace/plus/offer.blade.php` leads with a five-item feature list. Replace the generic pitch with one live, relevant example. Use the maker’s saved area, an optional category and the next four months. Let them change the area without granting GPS access.
+The [owner preview](maker-plus-billing.md#personalized-preview) uses the shop town, public market listings and the owner's available answers. Check a known town with multiple markets, a town with no current matches and an ambiguous town. The offer links to the free calendar if it cannot show local results. A changeable search area and source-check timestamps remain proposed improvements.
 
 | Moment | What appears | One main action |
 | --- | --- | --- |
-| Exploring | Local market photo, date and town. Show how many current opportunities have checked application details. Give one useful example with its source and last check. | Preview a market |
-| No suitable leads | Show the actual coverage, let the maker try a different range or use the free calendar. Show the application assistant with a sample, without implying a local match. | Change area |
-| Considering Plus | Show the shop name, $8 per month plus applicable tax, first charge, renewal and end-of-period cancellation. Separate optional alerts. | Continue to checkout |
-| Payment pending | Keep their chosen market. Explain confirmation is still pending and prevent another payment. | Check access |
+| Exploring | Count distinct nearby markets, show up to two dates and link to each public listing. Check that only a public hosted deadline appears. | Open a market |
+| No suitable leads | Explain the area searched or the uncertain town. Keep the sample available when eligible. | Browse all markets |
+| Considering Plus | Show the shop name, $8 per month plus applicable tax, first charge, renewal and end-of-period cancellation. Separate optional alerts. | Continue to Stripe |
+| Payment pending | Explain confirmation is still pending and prevent another payment. | Check status |
 | Returning | Show the most urgent unfinished draft or approaching deadline first. Follow it with saved markets, upcoming deadlines and recent changes. | Continue application or View deadline |
 | Ending access | Show the renewal or end date, which shop is affected and what remains readable. | Manage subscription |
 
-A successful return lands on the selected shop’s market or draft. Payment confirmation must come from the verified billing system. Keep payment controls out of the public calendar.
+Check that the return opens the correct shop’s workspace. Payment confirmation must come from the verified billing system. Keep payment controls out of the public calendar.
 
 ## 2. Use the same design throughout
 
@@ -54,6 +54,6 @@ A successful return lands on the selected shop’s market or draft. Payment conf
 ## Evidence and release order
 
 - Start with [billing gates](maker-plus-billing.md) and [assistant behavior](maker-dashboard-applications.md). Review the owner, inactive shop, pending shop, organizer, staff and second-shop cases.
-- Run the MakerPlus, MakerPlusBilling, MakerPlusPlanner, MakerPlusEntry, MakerPlusOrganizerInvites, MakerPlusFilms and ApplicationAssistant feature suites. Run the paired dashboard report and interrupted draft retry in `tests/e2e/marketplace/maker-tools.spec.ts`. Save dated desktop and phone screenshots and pass or failure evidence.
+- Run the MakerPlus, MakerPlusPreview, MakerPlusBilling, MakerPlusPlanner, MakerPlusEntry, MakerPlusOrganizerInvites, MakerPlusFilms and ApplicationAssistant feature suites. Use the [same action counts](maker-plus-billing.md#joining-from-the-homepage) for phone and desktop. Run the paired dashboard report and interrupted draft retry in `tests/e2e/marketplace/maker-tools.spec.ts`. Save dated desktop and phone screenshots and pass or failure evidence.
 - Treat isolated fixtures, provider sandbox results, regional source checks and volunteer results as separate evidence. An isolated test cannot prove live billing, delivery, data freshness or willingness to renew.
 - Ship the interface and fixes through protected checks. Keep paid enrollment and provider settings unchanged during this review. Resolve price, source quality, ownership or access inconsistencies before expanding availability.
