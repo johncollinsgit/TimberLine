@@ -96,7 +96,7 @@ final class NightWatchAlerts
             $since = $since->max(CarbonImmutable::parse($activation))->utc();
         }
         $destinations = [
-            'maker.applied' => ['New maker application', 'index', ['tab' => 'makers', 'review' => 1]],
+            'maker.applied' => ['New maker application', 'maker.detail', []],
             'seller_launch.submit' => ['Shop setup submitted', 'sellers', []],
             'tr.claim_requested' => ['New shop claim', 'tr.claims', []],
             'market.organizer_requested' => ['New organizer application', 'index', ['tab' => 'markets']],
@@ -117,9 +117,12 @@ final class NightWatchAlerts
             })
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('marketplace_alert_deliveries as d')
                 ->where('d.identity_id', $member)->whereRaw("d.delivery_key = $key"))
-            ->oldest('a.id')->limit($slots)->get(['a.id', 'a.action']);
+            ->oldest('a.id')->limit($slots)->get(['a.id', 'a.action', 'a.subject_id']);
         foreach ($pending as $event) {
             [$label, $route, $params] = $destinations[$event->action];
+            if ($event->action === 'maker.applied') {
+                $params = ['id' => $event->subject_id];
+            }
             $link = route('marketplace.operator.'.$route, $params);
             $this->delivery->ownerText($member, 'watch-join-'.$event->id, $phone, MarketplaceMailBrand::name().' HQ: '.$label.'. '.$link.' Reply STOP to unsubscribe.');
         }

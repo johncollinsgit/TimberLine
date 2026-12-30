@@ -180,6 +180,12 @@ Newly approved pilot owners receive Studio access unless explicitly revoked. Con
 
 Use a referrer-restricted `MARKETPLACE_GOOGLE_MAPS_KEY`, optional `MARKETPLACE_GOOGLE_MAP_ID` and, if provisioned, `MARKETPLACE_GOOGLE_MAPS_PLACES=true` for explicit place suggestions. Test denial and fallback with the key absent. Check 5–100 mile filtering, clusters and date changes. Keep organizer-confirmed coordinates separate from imported data. Route material venue moves to HQ, check affected pickups and notify outside vendors. Venue pins do not replace the booth editor.
 
+## Stave & Rise showroom
+
+The verified marketplace host serves the display-only collection at [/stave-and-rise](https://marketsandmakers.com/stave-and-rise) only while the curated maker slug `stave-and-rise` is approved. A matching business name alone cannot expose it. The Shop link and maker profile follow the same rule. Suspending the profile removes both links and returns a 404 on the collection.
+
+Submit the standalone application through the normal maker process with the owner's community promise. Assign the curated slug to that single verified application before operator review. No supplier account, inventory, price, checkout, order forwarding, payment or freight setup is part of the showroom. The three 3D files load on demand. Illustrations remain available without WebGL.
+
 ## Verification and rollout
 
 Run against isolated test data. Build Vite first. Use the Marketplace feature tests under [tests/Feature/Marketplace](../../tests/Feature/Marketplace) and the [browser specs](../../tests/e2e/marketplace). The fixture exports require `MARKETPLACE_CONSOLE_FIXTURES=1` or `MARKETPLACE_DELIVERY_FIXTURES=1` in a test-only environment. Use synthetic buyers and a network-isolated browser for the HTML exports.

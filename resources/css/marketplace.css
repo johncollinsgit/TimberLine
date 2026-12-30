@@ -367,3 +367,41 @@ a.market-going, .market-going button { display: inline-flex; align-items: center
     padding: 10px 16px; font: 600 14px var(--sans, sans-serif); cursor: pointer;
 }
 @media(min-width:1000px) { .mm-stop-outro:not([hidden]) { bottom:18px; } }
+
+.mm-profile-photos img[src^="/images/marketplace/stave-rise/"] {
+    object-fit: contain;
+    padding: 8px;
+    background: #f4ede0;
+}
+:is(.market-shop, .mm-profile) .stave-showroom-link {
+    display: flex;
+    align-items: center;
+    gap: clamp(12px, 3vw, 30px);
+    margin: 28px 0;
+    padding-right: clamp(12px, 3vw, 30px);
+    overflow: hidden;
+    background: #f4ede0;
+    color: #23392d;
+    border-radius: 16px;
+    text-decoration: none;
+    font-size: 15px;
+    line-height: 1.4;
+}
+.stave-showroom-link img { width: clamp(80px, 24vw, 180px); object-fit: cover; align-self: stretch; }
+.stave-showroom-link strong { display: block; font: 500 clamp(21px, 3.5vw, 30px)/1.3 Georgia, serif; }
+.stave-showroom-link span:last-child { margin-left: auto; font-size: 24px; }
+.stave-showroom-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+
+.stave-spin {color:#23392d;border:0;padding:0;width:min(700px,95vw);max-height:95dvh;margin:auto;border-radius:18px;background:#fcfbf5}
+.stave-spin::backdrop{background:#101f19c9}
+.stave-spin header,.stave-spin-tools{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;padding:14px 20px}
+.stave-spin header b{font:normal clamp(20px,4vw,28px) Georgia,serif}
+.stave-spin header small{display:block;font-size:12px;color:#625d4f}
+.stave-spin button,.sr-shop .sr-detail .sr-shape-button{cursor:pointer;border-radius:32px;padding:10px 16px;background:#fdfcf5;color:#234132;border:1px solid #8a9385;font:600 14px system-ui;min-height:44px}
+.stave-spin button:hover,.sr-shop .sr-detail .sr-shape-button:hover{color:white;background:#244533}
+.stave-spin-stage{height:min(58dvh,565px);position:relative;background:radial-gradient(ellipse at 50% 87%,#a5957e 0,transparent 31%),linear-gradient(#eee9dc,#ded6c7)}
+.stave-spin-stage canvas{display:block;width:100%;height:100%}
+.stave-spin p{margin:0;padding:0 18px 16px;text-align:center;font-size:14px}
+.stave-spin-stage p{padding-top:22%}
+.stave-spin-tools{justify-content:center}
+.stave-spin-tools[hidden]{display:none}

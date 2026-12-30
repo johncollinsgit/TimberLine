@@ -87,3 +87,7 @@ if (document.querySelector('[data-photo-group], [data-product-photo], [data-prod
 }
 
 if (document.querySelector('[data-home-choices]')) import('./marketplace-home.js');
+
+if (document.querySelector('[data-showroom] .sr-viewer')) {
+    import('./marketplace-stave-open.js');
+}

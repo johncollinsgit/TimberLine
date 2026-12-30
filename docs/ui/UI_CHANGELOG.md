@@ -1,3 +1,7 @@
+## Markets & Makers / Stave & Rise
+
+Shop and the approved maker profile link to a display-only collection at /stave-and-rise. Visitors can open six pieces from Carolina Barrel Company, change the finish and lift height on four, and inspect three in 3D on demand. The showroom supplies no offers, prices or cart actions. Suspending the profile also hides the collection.
+
 ## Markets & Makers / Mobile homepage background
 
 The five market scenes share one silent inline player. When autoplay is blocked, photos crossfade in place without a play prompt. Pause stops either background. Reduced motion and Data Saver keep photos still with manual town selection.
