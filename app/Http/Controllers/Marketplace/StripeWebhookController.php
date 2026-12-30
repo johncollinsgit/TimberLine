@@ -81,6 +81,9 @@ class StripeWebhookController extends Controller
         if (! $checkout && $isPlatform && ($billing = app(MakerPlusBillingEvents::class)->receive($payload, $raw))) {
             return response()->json(['received' => true], $billing->status === 'processed' ? 200 : 503);
         }
+        if (! $checkout && $isPlatform && app(\App\Services\Marketplace\MonthlyAdPilot::class)->event($payload)) {
+            return response()->json(['received' => true]);
+        }
         if (! $checkout || $isPlatform !== ($checkout->snapshot['merchant']['stripe_platform'] ?? false)
             || ! is_bool($payload['livemode'] ?? null) || $payload['account'] !== ($checkout->snapshot['merchant']['account_id'] ?? null)
             || ($payload['livemode'] ?? null) !== ($checkout->snapshot['merchant']['livemode'] ?? null)) {

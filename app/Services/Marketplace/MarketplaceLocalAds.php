@@ -17,8 +17,10 @@ class MarketplaceLocalAds
 
     private function active(?string $placement = null): Builder
     {
-        return LocalAd::with('maker', 'listing')->where('status', 'approved')->where('starts_on', '<=', $this->day())->where('ends_on', '>=', $this->day())
+        return LocalAd::with('maker', 'listing')->withExists('monthlyDelivery')
+            ->where('status', 'approved')->where('starts_on', '<=', $this->day())->where('ends_on', '>=', $this->day())
             ->whereHas('listing', fn ($q) => $q->publiclyVisible()->whereColumn('marketplace_listings.maker_id', 'marketplace_local_ads.maker_id'))
+            ->when(! MonthlyAdPilot::enabled(), fn (Builder $query) => $query->whereDoesntHave('monthlyDelivery'))
             ->whereIn('request_id', DB::table('marketplace_ad_requests')->select('id')->where('status', 'reviewing')
                 ->whereColumn('marketplace_ad_requests.maker_id', 'marketplace_local_ads.maker_id')
                 ->whereIn('placement', array_keys(MarketplaceAdvertising::LOCAL_DESTINATIONS))
@@ -52,7 +54,8 @@ class MarketplaceLocalAds
 
     private function matchesCreative(LocalAd $ad): bool
     {
-        return ! $ad->photo_url || in_array($ad->photo_url, $ad->listing->images ?? [], true);
+        return $ad->listing && (! $ad->photo_url || in_array($ad->photo_url, $ad->listing->images ?? [], true))
+            && (! $ad->monthly_delivery_exists || MarketplaceAdvertising::monthlyProductAvailable($ad->listing, forDisplay: true));
     }
 
     public function placement(Request $request, string $placement = 'maker_feed'): ?array

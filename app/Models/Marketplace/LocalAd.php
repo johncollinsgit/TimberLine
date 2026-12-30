@@ -2,8 +2,10 @@
 
 namespace App\Models\Marketplace;
 
+use App\Services\Marketplace\MonthlyAdPilot;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class LocalAd extends Model
 {
@@ -14,6 +16,11 @@ class LocalAd extends Model
     public $incrementing = false;
 
     protected $guarded = [];
+
+    public function monthlyDelivery(): HasOne
+    {
+        return $this->hasOne(Operation::class, 'subject_id', 'request_id')->where('kind', MonthlyAdPilot::DELIVERY);
+    }
 
     public function listing(): BelongsTo
     {

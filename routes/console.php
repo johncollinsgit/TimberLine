@@ -416,6 +416,9 @@ Schedule::call(function (): void {
     }
 })->name('marketplace:prune-local-ad-visits')->dailyAt('03:15')->withoutOverlapping();
 Schedule::command('marketplace:reconcile --limit=25')->everyFiveMinutes()->withoutOverlapping(10)->runInBackground();
+Schedule::call(fn () => app(\App\Services\Marketplace\MonthlyAdPilot::class)->tick())
+    ->name('marketplace:monthly-ads')->everyFifteenMinutes()->withoutOverlapping()
+    ->when(fn () => \App\Services\Marketplace\MonthlyAdPilot::enabled());
 Schedule::command('marketplace:process-cards')->everyMinute()->withoutOverlapping(5)->runInBackground();
 Schedule::command('marketplace:recover-shopify-stock')->everyMinute()->withoutOverlapping(5)->runInBackground();
 Schedule::command('marketplace:sync-squarespace --recover-only')->everyMinute()
