@@ -1,5 +1,5 @@
 @extends('marketplace.layout')
-@section('title', $video->title)
+@section('title', \App\Services\Marketplace\WatchTitle::display($video))
 @if($available ?? true)
     @section('public-share')
         @include('marketplace.videos.share-preview', ['sharedVideo' => $video])
@@ -24,7 +24,7 @@
                 @include('marketplace.videos.media', ['detail' => true, 'compactDetail' => true])
                 @include('marketplace.videos.engagement')
             @else
-                <h1 id="watch-title">{{ $video->title }}</h1>
+                <h1 id="watch-title">{{ \App\Services\Marketplace\WatchTitle::display($video) }}</h1>
                 <p role="status">This video is temporarily unavailable. <a class="text-link" href="{{ route('marketplace.public.watch') }}">Find another maker video</a></p>
             @endif
         </section>

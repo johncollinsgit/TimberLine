@@ -77,6 +77,13 @@
     border-bottom:1px solid var(--mb-line,#dddcd2); margin-bottom:8px; padding:6px 4px 13px;
     display:grid; gap:9px; min-width:0;
 }
+.stories-shoppers .friend-heading {display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.stories-shoppers .friend-heading a {
+    display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;
+    flex:none;padding:0 4px;font:600 14px/1.2 var(--sans);color:#234633;border-radius:12px
+}
+.stories-shoppers .friend-heading a:hover {background:#edf3e9}
+.stories-shoppers .friend-setup svg {width:19px;height:19px;flex:none}
 .stories-shoppers h2 {margin:0;font:650 21px/1.2 var(--market-display);letter-spacing:-.015em;text-wrap:balance}
 .stories-shoppers .shopper-scene {width:100%;height:94px;object-fit:cover;border-radius:13px}
 .shopper-list {display:grid;gap:3px;min-width:0}

@@ -118,6 +118,32 @@ it('keeps directory suggestions tied to visible results and distinguishes other 
         ->assertSee('Unfollow Near Painter')->assertSeeText('Invite friends');
 });
 
+it('recognizes different spellings of the same public town before recommending the rest of the region', function () {
+    ($this->newMember)('Al', 'Greer');
+    ($this->newMember)('Yara', 'Easley');
+    ($this->newMember)('Zoe', 'Easley, South Carolina');
+    ($this->newMember)('Beyond', 'Asheville, NC');
+    $page = $this->withSession($this->more)->get('https://neighbors.test/stories')->assertOk()
+        ->assertSee('See all people')->assertDontSee('Beyond');
+    expect($page->viewData('nearbyShoppers')->pluck('public_name')->all())->toBe(['Yara', 'Zoe', 'Al']);
+});
+
+it('broadens an empty feed to discoverable people without weakening filters or revealing private relationships', function () {
+    $remote = ($this->newMember)('Artist Abroad', 'Asheville, NC');
+    $blocked = ($this->newMember)('Blocked Abroad', 'Asheville, NC');
+    ($this->newMember)('Hidden Abroad', 'Asheville, NC', false);
+    ($this->newMember)('Inactive Abroad', 'Asheville, NC', true, false);
+    DB::table('marketplace_friendships')->insert(['low_id' => $this->reader->id, 'high_id' => $blocked->id,
+        'actor_kind' => 'person', 'high_blocked' => true]);
+    $feed = 'https://neighbors.test/stories';
+    $this->withSession($this->more)->get($feed)->assertOk()->assertSee('Follow Artist Abroad')
+        ->assertSee('Asheville, NC')->assertSee($this->people.'?area=all')->assertDontSee('Blocked Abroad')
+        ->assertDontSee('Hidden Abroad')->assertDontSee('Inactive Abroad')->assertDontSee('Secret choice');
+    $this->get($this->people.'?area=upstate')->assertOk()->assertDontSee('Artist Abroad');
+    $this->postJson($this->people.'/'.$remote->id.'/follow', ['following' => true])->assertOk();
+    $this->get($feed)->assertOk()->assertDontSee('Follow Artist Abroad')->assertSeeText('Find a Circle')->assertSeeText('Invite friends');
+});
+
 it('introduces different people from the first directory rows without dropping anyone from the results', function () {
     foreach (['Al', 'Bea', 'Cal', 'Dee', 'Ed', 'Fran'] as $name) {
         ($this->newMember)($name, 'Greenville, SC');

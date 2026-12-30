@@ -6,7 +6,7 @@
     @include('marketplace.videos.media')
     <div class="watch-tile-info">
         @if($original = $video->youtubePublishedAt())<small>@include('marketplace.videos.youtube-date')</small>@endif
-        <h2><a href="{{ $openUrl }}">{{ $video->title }}</a></h2>
+        <h2><a href="{{ $openUrl }}">{{ \App\Services\Marketplace\WatchTitle::display($video) }}</a></h2>
         <a class="watch-byline" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">
             @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])<strong>{{ $video->maker->name }}</strong>
         </a>

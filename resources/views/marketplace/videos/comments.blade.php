@@ -33,7 +33,7 @@
         </style>
     @endpush
 @endonce
-<section class="film-comments" data-discussion id="video-comments-{{ $video->id }}" aria-label="Comments on {{ $video->title }}">
+<section class="film-comments" data-discussion id="video-comments-{{ $video->id }}" aria-label="Comments on {{ \App\Services\Marketplace\WatchTitle::display($video) }}">
     @if(session('video_comment_'.$video->id))
         <p role="status">{{ session('video_comment_'.$video->id) }}</p>
     @endif

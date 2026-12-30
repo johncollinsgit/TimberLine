@@ -14,7 +14,9 @@ use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\TaggedStoreOptions;
 use App\Services\Marketplace\VideoComments;
 use App\Services\Marketplace\VideoEngagement;
+use App\Services\Marketplace\WatchDiscovery;
 use App\Services\Marketplace\WatchMarkets;
+use App\Services\Marketplace\WatchTitle;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -44,7 +46,7 @@ class WatchController extends Controller
         }
         $items = collect($ids)->map(fn ($id) => $videos->get($id))->filter()
             ->map(fn ($video) => [
-                'id' => $video->id, 'revision' => $video->revision, 'title' => $video->title, 'maker' => $video->maker->name,
+                'id' => $video->id, 'revision' => $video->revision, 'title' => WatchTitle::display($video), 'maker' => $video->maker->name,
                 'external' => $video->source_type === MakerVideo::YOUTUBE,
                 'url' => route('marketplace.public.watch.show', $video->id), 'poster' => route('marketplace.public.watch.poster', $video->id),
             ])->values();
@@ -81,7 +83,8 @@ class WatchController extends Controller
             ->orderByDesc('publish_at')->orderByDesc('id');
         if ($search !== null) {
             $collection->where(fn ($q) => $q->whereLike('title', '%'.$search.'%')
-                ->orWhereHas('maker', fn ($m) => $m->whereLike('name', '%'.$search.'%')));
+                ->orWhereHas('maker', fn ($m) => $m->whereLike('name', '%'.$search.'%'))
+                ->orWhere(fn ($archive) => WatchTitle::match($archive, $search)));
         }
         // Keep the full-length library paginated independently of the Clips shelves.
         $videos = (clone $collection)->when($format || $search === null, fn ($q) => $q->where('format', $format ?? 'long'))
@@ -93,9 +96,17 @@ class WatchController extends Controller
                 ->filter(fn ($video) => $video->isPlayable())->values();
         }
         // The lead can be a native clip when there is no playable full-length upload.
-        [$scope, $reactions] = $this->audience($viewer, $videos->getCollection()->concat($shorts));
+        $candidates = $videos->getCollection()->concat($shorts);
+        [$scope, $reactions] = $this->audience($viewer, $candidates);
+        $personalized = false;
+        if (! $filters && $videos->onFirstPage() && $candidates->isNotEmpty()) {
+            $discovery = new WatchDiscovery($viewer, $candidates, $reactions);
+            $videos->setCollection($discovery->rank($videos->getCollection()));
+            $shorts = $discovery->rank($shorts);
+            $personalized = $discovery->personalized();
+        }
 
-        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts'))
+        return response()->view('marketplace.videos.watch', compact('videos', 'filters', 'maker', 'scope', 'reactions', 'shorts', 'personalized'))
             ->header('Cache-Control', 'private, no-store');
     }
 

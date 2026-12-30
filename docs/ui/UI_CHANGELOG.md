@@ -1,3 +1,7 @@
+## Markets & Makers / Watch titles and discovery
+
+Watch and Community use shorter titles for twelve original Modern Forestry films. Search accepts both names. Clip actions sit below the maker banners. The first Watch page rotates makers, prioritizing follows and current likes. Suggested friends start with matching towns and can include other public profiles when there are no local suggestions. Explicit directory filters stay local.
+
 ## Markets & Makers / Community and Watch
 
 Community uses a wider desktop feed, taller portrait playback and a short invitation for guests. Scrolling past Share resumes eligible autoplay. Comments can use a public profile name or an anonymous byline. Watch keeps additional Clips in portrait shelves, places filters above results and shows the Watch Later count.
