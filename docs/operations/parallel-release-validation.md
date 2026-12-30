@@ -14,7 +14,7 @@ that PR for the fast path. There is no manual label or agent override.
 
 `scripts/ci/presentation-policy.py` is the executable allowlist. It accepts at
 most 12 modified existing regular files and 200 changed lines in selected public
-and Teams views/styles, optionally with `docs/ui/UI_CHANGELOG.md`. It proves:
+and Teams views/styles or allowlisted Marketplace media styles, optionally with `docs/ui/UI_CHANGELOG.md`. It proves:
 
 - Blade edits change visible literal text or known visual/layout utility classes.
   Markup, links, handlers, other attributes, PHP/Blade expressions and directives
@@ -31,6 +31,28 @@ tenant isolation, IDOR and embedded-surface tests, plus desktop/mobile Chromium
 and WebKit smoke for login, public navigation, Teams controls and guest denial.
 Browser fixtures use disposable SQLite and fictional data; they perform no live
 provider or Teams mutations. Failed smoke retains diagnostic artifacts.
+
+### Affected Marketplace tests
+
+A proven value-only edit to a stylesheet in `MEDIA_STYLES` also requires
+the Community and Watch journeys. Both use the same player. The build runs
+the Studio package check, MakerVideo and MarketManagement fixture suites,
+then nine Playwright specs in Chromium and mobile WebKit, including the
+public navigation and playback handoff. Both protected gates require that
+step to succeed. The plan summary identifies this selection.
+
+Run `python scripts/ci/presentation-policy.py --base <full-base-sha> --head <full-head-sha> --output plan.json`
+to inspect a committed diff. CI uses the copy from the base commit. The
+comparison includes the entire PR, so a CSS fix on top of a controller
+change still runs all jobs. Shared styles outside the original allowlist,
+Marketplace Blade, JS, fixture, test and workflow changes stay full.
+The nightly run, deploy checks and individual job retries are unchanged.
+
+For larger changes, the plan recognizes Marketplace, Trajectory, Team,
+Rentals, Shopify and ManagedWebsite paths. Each PHP shard lists the affected
+products first in its PHPUnit configuration. This is an ordering hint. It
+never removes files or moves them between runners. Test runners can
+schedule work concurrently, so earlier failure feedback is not guaranteed.
 
 ### Full validation
 

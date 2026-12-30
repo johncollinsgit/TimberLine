@@ -2,6 +2,7 @@
 """Partition PHPUnit's configured files, including legacy unnamespaced classes."""
 
 import argparse
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -52,7 +53,15 @@ def partition(root, total):
     return tree, [sorted(group) for group in groups]
 
 
-def write_config(root, index, total, output):
+def prioritize(files, products):
+    # Stable partition inside the assigned shard. Never filter discovery or
+    # move a test between runners, even on mixed or unrecognized changes.
+    prefixes = tuple(f'tests/{suite}/{name}/' for name in products if name
+                     for suite in ('Feature', 'Unit', 'Integration'))
+    return sorted(files, key=lambda path: not path.startswith(prefixes))
+
+
+def write_config(root, index, total, output, products=()):
     if not 1 <= index <= total:
         raise ValueError('Shard index must be between one and the shard count')
     if output.parent.resolve() != root.resolve():
@@ -61,11 +70,12 @@ def write_config(root, index, total, output):
     suites = tree.getroot().find('testsuites')
     suites.clear()
     suite = ET.SubElement(suites, 'testsuite', {'name': f'CI shard {index}/{total}'})
-    for path in groups[index - 1]:
+    selected = prioritize(groups[index - 1], products)
+    for path in selected:
         ET.SubElement(suite, 'file').text = path
     ET.indent(tree, space='    ')
     tree.write(output, encoding='utf-8', xml_declaration=True)
-    return groups[index - 1]
+    return selected
 
 
 if __name__ == '__main__':
@@ -73,5 +83,6 @@ if __name__ == '__main__':
     parser.add_argument('--index', type=int, required=True)
     parser.add_argument('--total', type=int, default=6)
     args = parser.parse_args()
-    selected = write_config(Path.cwd(), args.index, args.total, Path.cwd() / '.phpunit-ci.xml')
+    selected = write_config(Path.cwd(), args.index, args.total, Path.cwd() / '.phpunit-ci.xml',
+                            os.environ.get('PHP_TEST_PRIORITY', '').split(','))
     print(f'Shard {args.index}/{args.total}: {len(selected)} configured test files')
