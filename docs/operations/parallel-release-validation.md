@@ -75,6 +75,9 @@ All other diffs, manual/reusable runs and the nightly 08:00 UTC schedule run:
   preserves the original bootstrap, environment and source settings. Together
   the partitions execute the unchanged default suite; new files are included
   automatically and unsupported discovery definitions fail closed.
+  File cost includes a 70 KB equivalent per PosLiveTestCase example because each
+  setup rebuilds the database. Files remain intact. Confirm the slowest shard
+  against actual step durations after release before adjusting this heuristic.
   Each worker retains Node 22/npm dependencies, Ghostscript and the pinned
   tracer because PHP's real label-conversion tests invoke those tools.
 - Seven independent browser jobs cover Teams, commerce, shared workspace,
@@ -202,3 +205,21 @@ must succeed before the build proceeds. The artifact checksum, upload,
 run-scoped downloads and all protected gates remain required. Unknown paths,
 workflow changes, toolchain changes, deletes and missing hints use the
 original sequential setup. No new runner or credential is required.
+
+### Reusing the root npm install
+
+The full build still runs an audited npm ci. Only a lockfile with integrity-pinned
+public registry packages and their bundled dependencies qualifies. The clean
+install is packed before project checks, outside the workspace. The temporary
+Actions cache entry uses the workflow run ID and archive SHA-256, without
+prefix restores. This does not publish a dependency artifact. Only the current
+build job supplies the expected digest, Node runtime and lockfile fingerprint.
+Workers check these before extraction. Packing is limited to 30 seconds. Missing entries or failed comparisons
+fall back to npm ci. Extraction errors stop the job. Browser installations,
+extension-specific installs, Composer and private credentials stay separate.
+No deployment uses this cache as a release artifact.
+
+Check cache hit rate, cache storage, build upload time and individual worker
+restore duration when evaluating hosted results. A cache miss costs the normal
+install plus cache overhead. Absolute timing improvements depend on other
+queued work and on which job finishes last.

@@ -105,6 +105,8 @@ jobs:
         PYTHON
   build:
     outputs:
+      node_digest: ${{ steps.node_snapshot.outputs.digest }}
+      node_runtime: ${{ steps.node_snapshot.outputs.runtime }}
       media_result: ${{ steps.media.outcome }}
     name: Build and shared contracts
     runs-on: ubuntu-24.04
@@ -193,6 +195,18 @@ jobs:
     - name: Install Node dependencies
       if: needs.plan.outputs.parallel_setup != 'true' || needs.plan.outputs.tier != 'full'
       run: npm ci
+    - name: Fingerprint the clean public npm install
+      id: node_snapshot
+      if: needs.plan.outputs.tier == 'full'
+      env:
+        CI_NODE_PACK_SECONDS: '30'
+      run: python3 scripts/ci/node-install.py prepare
+    - name: Cache this run's public npm install
+      if: steps.node_snapshot.outputs.digest != ''
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ runner.temp }}/ci-node.tar
+        key: ci-node-v1-${{ github.run_id }}-${{ steps.node_snapshot.outputs.digest }}
     - name: Verify property client recovery and types
       run: |
         node --test tests/e2e/rentals-client.test.mjs
@@ -332,8 +346,23 @@ jobs:
       uses: actions/setup-node@v6
       with:
         node-version: '22'
-        cache: npm
+        package-manager-cache: false
+    - name: Find this run's npm install
+      if: needs.build.outputs.node_digest != ''
+      id: node_cache
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ runner.temp }}/ci-node.tar
+        key: ci-node-v1-${{ github.run_id }}-${{ needs.build.outputs.node_digest }}
+    - name: Verify and restore the npm install
+      id: node_restore
+      if: steps.node_cache.outputs.cache-hit == 'true'
+      env:
+        NODE_DIGEST: ${{ needs.build.outputs.node_digest }}
+        NODE_RUNTIME: ${{ needs.build.outputs.node_runtime }}
+      run: python3 scripts/ci/node-install.py restore
     - name: Install Node dependencies
+      if: steps.node_restore.outputs.verified != 'true'
       run: npm ci
     - name: Prepare application key
       run: |
@@ -443,8 +472,23 @@ jobs:
       uses: actions/setup-node@v6
       with:
         node-version: '22'
-        cache: npm
+        package-manager-cache: false
+    - name: Find this run's npm install
+      if: needs.build.outputs.node_digest != ''
+      id: node_cache
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ runner.temp }}/ci-node.tar
+        key: ci-node-v1-${{ github.run_id }}-${{ needs.build.outputs.node_digest }}
+    - name: Verify and restore the npm install
+      id: node_restore
+      if: steps.node_cache.outputs.cache-hit == 'true'
+      env:
+        NODE_DIGEST: ${{ needs.build.outputs.node_digest }}
+        NODE_RUNTIME: ${{ needs.build.outputs.node_runtime }}
+      run: python3 scripts/ci/node-install.py restore
     - name: Install Node dependencies
+      if: steps.node_restore.outputs.verified != 'true'
       run: npm ci
     - name: Restore this run's frontend build
       uses: actions/download-artifact@v4

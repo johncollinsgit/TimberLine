@@ -293,6 +293,66 @@ class ParallelReleaseTest(unittest.TestCase):
             result = subprocess.run([bash, '-c', command])
             self.assertEqual(result.returncode, node_exit or rust_exit)
 
+    def test_pos_schema_work_is_balanced_without_changing_discovery(self):
+        source = b'uses(PosLiveTestCase::class);\nit(1);\ntest(2);'
+        self.assertGreater(shards.estimate_cost(100, source), shards.estimate_cost(100, b''))
+        costs = {str(i): 1000 for i in range(100)}
+        costs.update({'a': shards.estimate_cost(100, source), 'b': shards.estimate_cost(99, source)})
+        groups = shards.assign(costs, 3)
+        self.assertCountEqual([f for group in groups for f in group], costs.keys())
+        self.assertFalse(any('a' in g and 'b' in g for g in groups))
+
+    def test_workers_require_verified_same_run_install_or_clean_npm_ci(self):
+        for job in ('php', 'browser'):
+            steps = {s.get('name'): s for s in self.jobs[job]['steps']}
+            restore = steps["Find this run's npm install"]
+            self.assertIn('github.run_id', restore['with']['key'])
+            self.assertIn('needs.build.outputs.node_digest', restore['with']['key'])
+            self.assertNotIn('restore-keys', restore['with'])
+            self.assertEqual(steps['Install Node dependencies']['if'], "steps.node_restore.outputs.verified != 'true'")
+            self.assertEqual(steps['Install Node dependencies']['run'], 'npm ci')
+
+    def test_node_install_integrity_and_cache_miss(self):
+        import io
+        import os
+        from unittest.mock import patch
+        spec = importlib.util.spec_from_file_location('node_install', ROOT / 'scripts/ci/node-install.py')
+        node = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(node)
+        self.assertFalse(node.public_lock({'packages': {'': {}, 'a': {'resolved': 'file:../a'}}}))
+        with tempfile.TemporaryDirectory() as directory:
+            previous = Path.cwd()
+            try:
+                os.chdir(directory)
+                Path('package-lock.json').write_text(json.dumps({'packages': {'': {}, 'a': {
+                    'resolved': 'https://registry.npmjs.org/a', 'integrity': 'sha512-fixture'}}}))
+                Path('node_modules').mkdir()
+                Path('node_modules/sample').write_text('fixture')
+                archive = Path('cache.tar')
+                output = io.StringIO()
+                with patch.object(node, 'runtime', return_value='fixture'):
+                    node.run('restore', archive, output)
+                    self.assertEqual(output.getvalue(), '')
+                    with patch.object(node.subprocess, 'run', side_effect=subprocess.TimeoutExpired('tar', 30)):
+                        node.run('prepare', archive, output)
+                    self.assertEqual(output.getvalue(), '')
+                    node.run('prepare', archive, output)
+                    digest = node.fingerprint(archive)
+                    Path('node_modules').rename('original')
+                    with patch.object(node, 'os') as env:
+                        env.environ = {'NODE_RUNTIME': 'fixture', 'NODE_DIGEST': digest}
+                        raw = archive.read_bytes()
+                        archive.write_bytes(raw + b'extra')
+                        node.run('restore', archive, output)
+                        self.assertFalse(Path('node_modules').exists())
+                        self.assertNotIn('verified=true', output.getvalue())
+                        archive.write_bytes(raw)
+                        node.run('restore', archive, output)
+                        self.assertEqual(Path('node_modules/sample').read_text(), 'fixture')
+                        self.assertIn('verified=true', output.getvalue())
+            finally:
+                os.chdir(previous)
+
     def test_file_partition_refuses_unsupported_discovery_and_empty_shards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

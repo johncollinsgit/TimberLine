@@ -45,14 +45,29 @@ def partition(root, total):
                      if not any(path == exclude or exclude in path.parents for exclude in excluded))
     if len(files) < total:
         raise ValueError('Every shard must contain configured test files')
+    costs = {}
+    for path in files:
+        relative = path.relative_to(root.resolve()).as_posix()
+        source = path.read_bytes() if relative.startswith('tests/PosLive/') else b''
+        costs[relative] = estimate_cost(path.stat().st_size, source)
+    return tree, assign(costs, total)
+
+
+def estimate_cost(size, source):
+    # PosLiveTestCase rebuilds SQLite for each example. Across the 20-run
+    # sample, give these examples a 70 KB premium, leaving each shard mixed.
+    examples = len(re.findall(rb'(?m)^\s*(?:it|test)\s*\(', source)) if b'PosLiveTestCase' in source else 0
+    return size + 70_000 * examples
+
+
+def assign(costs, total):
     groups = [[] for _ in range(total)]
     weights = [0] * total
-    # Spread large files across runners; paths break ties for reproducibility.
-    for path in sorted(files, key=lambda path: (-path.stat().st_size, str(path))):
+    for path in sorted(costs, key=lambda path: (-costs[path], path)):
         index = min(range(total), key=lambda index: (weights[index], index))
-        groups[index].append(path.relative_to(root.resolve()).as_posix())
-        weights[index] += path.stat().st_size
-    return tree, [sorted(group) for group in groups]
+        groups[index].append(path)
+        weights[index] += costs[path]
+    return [sorted(group) for group in groups]
 
 
 def dependent_tests(root, files, changed):
