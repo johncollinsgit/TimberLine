@@ -129,6 +129,9 @@
         @if($listings->hasPages())<div class="pagination">{{ $listings->links('marketplace.partials.pagination') }}</div>@endif
         @include('marketplace.partials.store-products')
     </section>
+    @if($isBrowsing && $storeProducts->currentPage() === 1 && ! request()->filled('market') && \App\Services\Marketplace\StaveRise\Showroom::visible())
+        @include('marketplace.stave-rise.link')
+    @endif
     @isset($day)
         <div class="day-foot">
             <button data-day-open="day-welcome" class="day-secondary">Replay welcome</button>

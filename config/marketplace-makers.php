@@ -2,6 +2,17 @@
 
 // Editorial starting points for existing public channels. Makers can edit their own profile.
 return [
+    'stave-and-rise' => [
+        'cover_image' => '/images/marketplace/stave-rise/lounge.webp',
+        'gallery' => [
+            ['src' => '/images/marketplace/stave-rise/cocktail.webp', 'alt' => 'Cocktail Bar with two shelves raised'],
+            ['src' => '/images/marketplace/stave-rise/wine.webp', 'alt' => 'Wine Display with its wooden bottle rack'],
+            ['src' => '/images/marketplace/stave-rise/arcade.webp', 'alt' => 'Lift Arcade with the screen raised'],
+            ['src' => '/images/marketplace/stave-rise/darts.webp', 'alt' => 'Dartboard with the doors open'],
+            ['src' => '/images/marketplace/stave-rise/table-angle.webp', 'alt' => 'Two-Sided Cocktail Arcade'],
+            ['src' => '/images/marketplace/stave-rise/convertible.webp', 'alt' => 'Convertible Lift Barrel Bar'],
+        ],
+    ],
     'john-collins-moloul' => [
         'story_image' => ['src' => '/images/marketplace/modern-forestry/founders.webp', 'caption' => 'John and Sarah Collins, from the Modern Forestry family archive.'],
         'location' => 'Upstate South Carolina',

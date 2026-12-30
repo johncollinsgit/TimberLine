@@ -196,7 +196,7 @@ describe('owner application texts', function () {
         ($this->audit)('market.application_submit')->update(['details' => ['status' => 'draft']]);
         $this->alerts->sweep();
         Http::assertNothingSent();
-        app(\App\Services\Marketplace\MarketplaceCatalog::class)->apply($this->member, [
+        $maker = app(\App\Services\Marketplace\MarketplaceCatalog::class)->apply($this->member, [
             'name' => 'Private shop', 'city' => 'Easley', 'story' => 'PRIVATE-NOTE',
         ]);
         foreach (['seller_launch.submit', 'market.organizer_requested', 'market.application_submit',
@@ -206,6 +206,9 @@ describe('owner application texts', function () {
         $this->alerts->sweep();
         $this->alerts->sweep();
         Http::assertSentCount(4);
+        $link = route('marketplace.operator.maker.detail', $maker->id);
+        Http::assertSent(fn ($r) => str_contains($r['Body'], 'New maker application. '.$link.' ')
+            && ! str_contains($r['Body'], $maker->name));
         foreach (['New maker application', 'Shop setup submitted', 'New organizer application', 'New vendor application'] as $label) {
             Http::assertSent(fn ($r) => str_contains($r['Body'], $label) && $r['To'] === $this->phone
                 && str_contains($r['Body'], '/marketplace/operations') && str_contains($r['Body'], 'STOP'));
@@ -222,6 +225,16 @@ describe('owner application texts', function () {
         Http::assertSent(fn ($r) => str_contains($r['Body'], 'New shop claim'));
         Http::assertSent(fn ($r) => str_contains($r['Body'], 'New market proposal'));
         Http::assertNotSent(fn ($r) => str_contains($r->body(), 'PRIVATE-NOTE'));
+    });
+
+    it('opens the submitted business for the operator and keeps its details behind sign-in', function () {
+        $maker = app(\App\Services\Marketplace\MarketplaceCatalog::class)->apply($this->member, [
+            'name' => 'Workshop sample', 'city' => 'Easley', 'story' => 'Private business description',
+        ]);
+        $url = 'https://app.theeverbranch.test/marketplace/operations/makers/'.$maker->id;
+        $this->getJson($url)->assertUnauthorized();
+        $this->actingAs($this->owner)->get($url)->assertOk()
+            ->assertSeeInOrder([$maker->name, 'pending', $maker->city, 'Business information', $maker->story]);
     });
 
     it('requires a separate activation, a verified recipient and an open staff SMS channel', function () {

@@ -119,16 +119,18 @@
             @endif
             @endif
             @if($section === 'products' || $section === 'overview')
-            @php($hasCatalog = $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
+            @php($hasShowroom = $maker->slug === \App\Services\Marketplace\StaveRise\Showroom::MAKER_SLUG && $maker->status === 'approved')
+            @php($hasCatalog = $hasShowroom || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
             @if($section === 'products' || $hasCatalog || $storeProducts->total())
             <section class="mm-profile-panel" id="maker-goods"><div class="mm-profile-section-title"><h2>Products</h2>@if($section === 'overview')<a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products', ...($visitor ? ['visitor'=>1] : [])]) }}">All products</a>@endif</div>
+                @if($hasShowroom)@include('marketplace.stave-rise.link')@endif
                 @if($listings->isNotEmpty() || $storeGoods->isNotEmpty())
                     <div class="market-product-grid">
                         @foreach(($section === 'products' ? $listings : $listings->getCollection()->take(3)) as $listing)@include('marketplace.partials.card')@endforeach
                         @foreach(($section === 'products' ? $storeGoods : $storeGoods->take(max(0, 3 - $listings->count()))) as $item)@include('marketplace.partials.editorial-shop-card')@endforeach
                     </div>
                     @if($section === 'products'){{ $listings->links('marketplace.partials.pagination') }}@endif
-                @elseif(! $storeProducts->total() && empty($everbranchCollection))
+                @elseif(! $hasShowroom && ! $storeProducts->total() && empty($everbranchCollection))
                     <p>No products listed yet. <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a></p>
                 @endif
             @if(! empty($everbranchCollection))

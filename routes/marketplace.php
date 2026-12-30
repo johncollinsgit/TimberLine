@@ -40,6 +40,7 @@ if (config('marketplace.host')) {
         Route::post('/help', [\App\Http\Controllers\Marketplace\HelpController::class, 'store'])->middleware('throttle:4,10,mm-help')->name('help.send');
         Route::post('/shop/market', [StorefrontController::class, 'chooseMarket'])->middleware('throttle:30,1,mm-shop-market')->name('shop.market');
         Route::get('/shop', [StorefrontController::class, 'shop'])->name('shop');
+        Route::get('/stave-and-rise', \App\Http\Controllers\Marketplace\StaveRiseShowroomController::class)->name('shop.stave-rise');
         Route::get('/shop/goods/{makerSlug}/{productSlug}', [StorefrontController::class, 'editorialProduct'])->name('shop.good');
         Route::get('/shop/store/{selection}', [\App\Http\Controllers\Marketplace\SelectedCatalogController::class, 'visit'])->whereNumber('selection')->middleware('throttle:40,1')->name('selected-catalog.visit');
         Route::prefix('/maker/{id}/store-catalog')->whereNumber('id')->controller(\App\Http\Controllers\Marketplace\SelectedCatalogController::class)->group(function (): void {
