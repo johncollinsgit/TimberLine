@@ -10,7 +10,21 @@
     </div>
     @include('marketplace.videos.theater-meta')
     @if(($basketPreview ?? false) && $spotlight)
-        <a class="watch-open" href="{{ $openUrl }}">{{ $video->format === 'short' ? 'Open Clips' : 'Full video' }}</a>
+        <div class="cinema-author-actions">
+            @if($viewer)
+                @php($followingMaker = $followed->has($video->maker_id))
+                <form data-clip-choice method="post" action="{{ route('marketplace.public.maker.follow', $video->maker->slug) }}" data-choice-login="{{ route('marketplace.public.account', ['role'=>'customer']) }}">
+                    @csrf
+                    <input type="hidden" name="following" value="{{ $followingMaker ? 0 : 1 }}">
+                    <button type="submit" aria-pressed="{{ $followingMaker ? 'true' : 'false' }}" data-off="Follow" data-on="Following">{{ $followingMaker ? 'Following' : 'Follow' }}</button>
+                    <small role="status"></small>
+                </form>
+            @else
+                <a href="{{ route('marketplace.public.join', ['maker'=>$video->maker->slug, 'follow'=>1]) }}">Follow</a>
+            @endif
+            <a class="cinema-meet" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">Meet maker</a>
+            <a class="watch-open" href="{{ $openUrl }}">{{ $video->format === 'short' ? 'Open Clips' : 'Full video' }}</a>
+        </div>
     @endif
     <div class="cinema-playing">
         @include('marketplace.videos.engagement')

@@ -19,6 +19,11 @@ if (compose && editor?.showModal) {
         editor.showModal();
     };
     editor.append(writing);
+    const create = document.querySelector('[data-stream-create]');
+    if (create) {
+        create.hidden = false;
+        create.addEventListener('click', () => show(create));
+    }
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.addEventListener('click', event => {
         event.preventDefault();

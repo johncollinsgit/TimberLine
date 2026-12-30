@@ -22,15 +22,26 @@
             <a href="{{ route('marketplace.public.watch') }}" class="cinema-label">Watch</a>
         @endif
     </div>
+    @if($basketPreview ?? false)
+        <nav class="cinema-primary" aria-label="Main navigation">
+            @foreach(['home' => 'Home', 'markets' => 'Markets', 'shop' => 'Shop', 'watch' => 'Watch', 'stories' => 'Community'] as $page => $title)
+                <a href="{{ $page === 'home' ? $homeHref : route('marketplace.public.'.$page) }}"
+                    @if($page === 'home') data-member-home @elseif($page === 'watch') aria-current="page" @endif>
+                    @include('marketplace.partials.header-icon', ['icon' => $page])
+                    {{ $title }}
+                </a>
+            @endforeach
+        </nav>
+    @endif
     @unless($backToWatch ?? false)
         <nav class="cinema-destinations" aria-label="Video channels">
             @foreach(['watch' => ['watch', 'Watch'], 'watch.clips' => ['shorts', 'Clips'], 'watch.live' => ['broadcast', 'Live']] as $destination => [$symbol, $label])
-                <a href="{{ route('marketplace.public.'.$destination) }}" @if(request()->routeIs('marketplace.public.'.$destination)) aria-current="page" @endif>
+                <a title="{{ $label }}" href="{{ route('marketplace.public.'.$destination) }}" @if(request()->routeIs('marketplace.public.'.$destination)) aria-current="page" @endif>
                     @include('marketplace.videos.theater-icon', ['icon' => $symbol]) {{ $label }}
                 </a>
             @endforeach
             @if($memberHome?->shop?->status === 'approved' && !request()->attributes->has('studio_maker'))
-                <a class="mm-watch-studio" href="{{ route('marketplace.public.maker.videos', $memberHome->shop->id) }}">
+                <a class="mm-watch-studio" title="Video studio" href="{{ route('marketplace.public.maker.videos', $memberHome->shop->id) }}">
                     @include('marketplace.partials.maker-glyph', ['glyph' => 'plus'])
                     {{ \App\Models\Marketplace\MakerVideo::invited($memberHome->shop->id) ? 'Upload' : 'Studio' }}
                 </a>

@@ -2,7 +2,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {expectPlayback} from './watch-media';
 
-type Options = {sharing?:boolean, founder?:boolean, disabled?:boolean, invalid?:boolean, external?:boolean, revision?:number};
+type Options = {handoff?:boolean, sharing?:boolean, founder?:boolean, disabled?:boolean, invalid?:boolean, external?:boolean, revision?:number};
 
 // Exercise the production entrypoint with a small isolated, paginated feed.
 // Native media requests go to the same loopback range server as the Watch tests.
@@ -57,7 +57,11 @@ async function stories(page: Page, options: Options = {}) {
         if (url.hostname !== '127.0.0.1') return route.abort();
         if (url.pathname === '/products/bowl') return route.fulfill({contentType:'text/html', body:'<h1>Bowl</h1>'});
         if (/^\/watch\/\d+$/.test(url.pathname)) return route.fulfill({contentType:'text/html',
-            body:'<!doctype html><html data-basket-preview><head>' + head + '</head><body><a href="/watch" data-watch-back>Back</a></body></html>'});
+            body:'<!doctype html><html data-basket-preview><head>' + head + '</head><body><a href="/watch" data-watch-back>Back</a>'
+                + (options.handoff ? '<div data-film-detail data-film-id="1" data-film-revision="1"><div data-film>'
+                    + '<div class="market-film-stage" data-film-stage><a data-load-film href="' + movie + '">Play original</a>'
+                    + '<template data-video-template><video data-watch-player playsinline src="' + movie + '"></video></template></div>'
+                    + '</div></div>' : '') + '</body></html>'});
         if (url.pathname !== '/stories') return route.continue();
         const second = url.searchParams.get('posts') === '2';
         const html = Array.from({length:10}, (_, i) => card(i + (second ? 11 : 1))).join('');
@@ -67,7 +71,7 @@ async function stories(page: Page, options: Options = {}) {
         const next = second ? '' : '<a href="/stories?posts=2" data-feed-next>Load more</a><span data-feed-status></span>';
         const body = '<!doctype html><html data-basket-preview><head>' + head
             + '<style>body{margin:0} #feed{width:min(100%,490px);margin:auto;padding-block:30vh} #feed>article{margin-bottom:80vh}</style>'
-            + '</head><body class="stories-page"><section id="feed" class="stories-stream" data-feed-scope="fixture" data-feed-page="' + (second ? 2 : 1) + '"'
+            + '</head><body class="stories-page"' + (options.handoff ? ' data-community-stream' : '') + '><section id="feed" class="stories-stream" data-feed-scope="fixture" data-feed-page="' + (second ? 2 : 1) + '"'
             + (options.disabled ? '' : ' data-story-playback') + '>' + html + next + '</section><dialog>Discussion</dialog></body></html>';
         return route.fulfill({contentType:'text/html',body});
     });
@@ -404,3 +408,25 @@ for (const mode of ['reduced motion', 'data saver', 'disabled', 'imported film',
         expect(errors).toEqual([]);
     });
 }
+
+test('Community toggles inline and hands the current frame to Watch and back', async ({page}) => {
+    const {errors} = await stories(page, {handoff:true});
+    const card = page.locator('#post-video-1');
+    const video = card.locator('video');
+    await expectPlayback(video);
+    await card.locator('.post-clip').click();
+    await expect(video).toHaveJSProperty('paused', true);
+    await video.evaluate((player:HTMLVideoElement) => {player.currentTime = 2;});
+    await card.getByRole('link', {name:'Open in Watch'}).click();
+    const film = page.locator('video[data-watch-player]');
+    await expectPlayback(film);
+    await expect.poll(() => film.evaluate((player:HTMLVideoElement) => player.currentTime)).toBeGreaterThanOrEqual(1.9);
+    await film.evaluate((player:HTMLVideoElement) => {player.pause(); player.currentTime = 5;});
+    await expect.poll(() => film.evaluate((player:HTMLVideoElement) => player.seeking)).toBe(false);
+    await page.getByRole('link', {name:'Back to Community'}).click();
+    await expect(page).toHaveURL(/\/stories#post-video-1$/);
+    await card.getByRole('button', {name:'Play', exact:true}).click();
+    await expectPlayback(video);
+    expect(await video.evaluate((player:HTMLVideoElement) => player.currentTime)).toBeGreaterThanOrEqual(4.9);
+    expect(errors).toEqual([]);
+});

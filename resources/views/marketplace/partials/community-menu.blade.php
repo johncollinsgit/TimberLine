@@ -16,8 +16,16 @@
                 <a href="{{ route('marketplace.public.market-life') }}">@include('marketplace.partials.header-icon', ['icon'=>'markets']) My Markets</a>
             @endif
             <a href="{{ route('marketplace.public.market-feed') }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'bell']) Market updates</a>
+            <a href="{{ route('marketplace.public.watch') }}">@include('marketplace.partials.header-icon', ['icon'=>'watch']) Watch Clips</a>
+            @if($identity && !$starting && $authors->isNotEmpty())
+                <button type="button" hidden data-stream-create aria-haspopup="dialog">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/>
+                    </svg>
+                    New post
+                </button>
+            @endif
             @unless($identity)
-                <a href="{{ route('marketplace.public.watch') }}">@include('marketplace.partials.header-icon', ['icon'=>'watch']) Watch Clips</a>
                 <a href="{{ route('marketplace.public.markets') }}">@include('marketplace.partials.header-icon', ['icon'=>'markets']) Find markets</a>
             @endunless
         </nav>

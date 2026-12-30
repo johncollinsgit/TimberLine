@@ -664,3 +664,28 @@ test('shared clip can open its own comments without advancing to another video',
     await expect(current).toHaveAttribute('data-clip-id', id!);
     expect(errors).toEqual([]);
 });
+
+test('Watch shares desktop destinations, keeps mobile channels and links to the maker', async ({page, isMobile}) => {
+    const errors = await loadVideoFixture(page, 'navigation');
+    await expect(page.locator('html')).toHaveAttribute('data-market-tent', '');
+    await expect(page.locator('.cinema-brand img')).toHaveAttribute('alt', 'Markets & Makers');
+    await expect(page.locator('.cinema-brand img')).toBeVisible();
+    const nav = page.locator('.cinema-primary');
+    const lead = page.locator('.cinema-lead');
+    const queue = page.locator('.cinema-up-next');
+    await expect(lead.locator('.cinema-meet')).toHaveAttribute('href', /\/makers\//);
+    await expect(queue).toBeVisible();
+    if (isMobile) {
+        await expect(nav).toBeHidden();
+        await expect(page.locator('.cinema-destinations a')).toHaveText(['Watch','Clips','Live','Upload']);
+    } else {
+        await expect(nav.getByRole('link')).toHaveText(['Home','Markets','Shop','Watch','Community']);
+        await expect(nav.locator('[aria-current]')).toHaveText('Watch');
+        await expect(nav.getByText('Community')).toHaveAttribute('href', /\/stories$/);
+        expect((await queue.boundingBox())!.x).toBeGreaterThan((await lead.boundingBox())!.width);
+    }
+    await page.locator('.cinema-find summary').click();
+    await expect(page.getByRole('searchbox', {name:'Search videos and makers'})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    expect(errors).toEqual([]);
+});

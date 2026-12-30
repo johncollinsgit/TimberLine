@@ -28,10 +28,11 @@
 }
 [data-community-stream] #feed.stories-stream .craft-post :is(.post-author,.post-title a,.video-social,.video-heart,.video-chat,.post-share>summary,.post-title h2) { color:#1f372b }
 [data-community-stream] #feed .craft-post .story-byline .craft-initial { background:#edf2e6; color:#214630 }
-[data-community-stream] #feed .post-title { min-width:0; align-items:start; overflow-wrap:anywhere }
+[data-community-stream] #feed .post-title { min-width:0; align-items:start; text-align:left; overflow-wrap:anywhere }
 [data-community-stream] #feed .post-title h2 { font:600 17px/1.32 var(--mb-sans),sans-serif; letter-spacing:-.01em }
-[data-community-stream] #feed .story-video .video-views { color:#535f53; font-size:13px }
-[data-community-stream] #feed .story-video .post-copy { padding:10px 14px 4px; gap:2px }
+[data-community-stream] #feed .story-video .video-views { order:-1; margin:0 auto 0 0; font:600 15px/1.4 var(--mb-sans),sans-serif; color:#354d41; opacity:1; white-space:nowrap; font-variant-numeric:tabular-nums }
+[data-community-stream] #feed .story-video .post-copy { padding:12px 0 4px; gap:2px }
+[data-community-stream] #feed .story-video .post-title h2 { font-size:clamp(19px,1.5vw,22px); line-height:1.25; letter-spacing:-.02em; text-align:left; text-wrap:pretty }
 [data-community-stream] #feed .story-byline {
     display:flex; align-items:flex-start; justify-content:flex-start; gap:9px; padding:10px 50px 10px 14px; min-height:59px;
 }
@@ -80,7 +81,7 @@
 }
 [data-community-stream] #feed .post-share [role=status] { grid-column:1/-1; font-size:13px; color:#235236 }
 [data-community-stream] #feed .post-share [role=status]:empty { display:none }
-[data-community-stream] #feed .story-video .video-social { flex:1 1 100%; flex-wrap:wrap; gap:4px; margin-inline:-5px; align-items:center }
+[data-community-stream] #feed .story-video .video-social { flex:1 1 100%; flex-wrap:wrap; gap:4px; margin-inline:0; align-items:center }
 [data-community-stream] #feed .story-video .video-social :is(.video-heart,.video-chat) {
     display:inline-flex; align-items:center; gap:5px; min-width:44px; min-height:44px; width:auto; padding:0 6px; font-size:14px;
 }
@@ -297,3 +298,69 @@ html[data-basket-preview] [data-community-stream] #feed > :is(.craft-post,.commu
 [data-community-stream] .story-start-photo:hover {background:#edf2e6}
 [data-community-stream] .story-start-photo:focus-visible {outline:2px solid #35624b; outline-offset:-2px}
 @media(max-width:700px) { [data-community-stream] .story-start-photo {right:17px} }
+
+/* Desktop Community uses the site masthead. Keep the side columns for people and events. */
+@media (min-width:1001px) {
+    .stories-layout[data-community-stream] {
+        --stories-width: clamp(480px,47vw,700px);
+        grid-template-columns: minmax(0,230px) var(--stories-width) minmax(0,336px);
+        column-gap: clamp(20px,3.25vw,50px);
+    }
+    [data-community-stream] .stream-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:12px }
+    [data-community-stream] .stream-heading h1 { margin:0; font:400 32px/1.15 Georgia,serif; letter-spacing:-.035em; color:#1a382b }
+    html[data-basket-preview] [data-community-stream] .stories-main .stream-heading .stories-filter {
+        display:flex; gap:clamp(8px,1.4vw,22px); border:0; margin:0;
+    }
+    html[data-basket-preview] [data-community-stream] .stream-heading .stories-filter a { font-size:14px; padding-inline:1px }
+    [data-community-stream] .stream-heading .stories-filter a[aria-current]::after { width:100% }
+    [data-community-stream] .story-compose>summary { min-height:56px; padding-left:11px }
+    [data-community-stream] .story-start-photo { top:6px }
+    [data-community-stream] .stream-links .stream-profile {
+        border-bottom:1px solid var(--mb-line); margin-bottom:8px; padding:6px 6px 16px; border-radius:0;
+    }
+    [data-community-stream] .stream-links [data-stream-create]:not([hidden]) {
+        display:flex; gap:8px; align-items:center; justify-content:center; width:100%; min-height:46px;
+        border:0; border-radius:30px; background:#204633; color:#fff; font:600 15px var(--mb-sans); margin-top:12px; cursor:pointer;
+    }
+    [data-community-stream] [data-stream-create]:hover { background:#315844 }
+    [data-community-stream] .stories-neighbors .stories-shoppers { border-top:0; border-bottom:1px solid var(--mb-line); margin:0 0 14px; padding:0 0 15px }
+    [data-community-stream] .stream-date img { aspect-ratio:2.35 }
+    [data-community-stream] .person-follow button[aria-pressed=false] { background:#e6ede2; color:#1b4b35 }
+    [data-community-stream] .person-follow button[aria-pressed=true] { background:#214c37; color:white }
+}
+@media (max-width:1000px) {
+    [data-community-stream] .stream-heading h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+}
+[data-community-stream] .stream-circles { border-bottom:1px solid var(--mb-line); padding-bottom:12px; margin-bottom:12px }
+[data-community-stream] .stream-circle { display:flex; align-items:center; gap:10px; min-height:54px; font-size:14px; color:#22412d }
+[data-community-stream] .stream-circle svg { flex:none; width:40px; height:40px; padding:9px; border-radius:12px; background:#e9eee4 }
+[data-community-stream] .stream-circle span { margin-left:auto; padding:8px 12px; background:#e6ede2; border-radius:24px; font-size:13px; font-weight:600 }
+[data-community-stream] .stories-shoppers:not([data-nearby-shoppers]) h2 {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+[data-community-stream] #feed .stories-shoppers:not([data-nearby-shoppers]) { grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:8px }
+[data-community-stream] #feed .stories-shoppers:not([data-nearby-shoppers]) .friend-invite { grid-column:auto }
+html[data-basket-preview] [data-community-stream] #feed > :is(.craft-post,.community-entry) {
+    border:0; border-bottom:1px solid var(--mb-line); border-radius:0; background:transparent; box-shadow:none; padding-bottom:12px; margin-bottom:13px;
+}
+[data-community-stream] #feed > article > :is(.story-byline,.community-byline) { padding-left:0 }
+[data-community-stream] #feed > article > :is(.post-copy,.community-actions) { padding-inline:0; border-top:0 }
+[data-community-stream] #feed > article > :is(.preserve-lines,.story-find) { margin-inline:0 }
+[data-community-stream] #feed > article :is(.community-picture,.post-media,.post-clip,.founder-welcome) { border-radius:16px; overflow:hidden }
+[data-community-stream] #feed .story-find { background:#ecf1e7; padding:9px 12px }
+[data-community-stream] #feed .story-find-link img { width:44px; height:44px }
+[data-community-stream] #feed .story-find-view {
+    flex:none; margin-left:auto; padding:9px 14px; border-radius:22px; background:#214631; color:white;
+    font:600 13px/1.2 var(--mb-sans);
+}
+[data-community-stream] #feed .story-find button.story-find-save { color:#214631; background:transparent; border-color:#c5d1c0; border-radius:24px }
+@media(max-width:700px) {
+    [data-community-stream] #feed .story-find-view { display:none }
+}
+
+[data-community-stream] #feed .story-video .video-social .video-chat { padding-right:0 }
+[data-community-stream] #feed .craft-post .story-preview { margin:0; text-align:left }
+[data-community-stream] #feed .craft-post .story-preview > a {
+    background:transparent; padding:8px 0; border-radius:0;
+    border-top:1px solid var(--mb-line); text-align:left;
+}

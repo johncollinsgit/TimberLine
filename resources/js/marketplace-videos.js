@@ -5,6 +5,7 @@ import {mountFilm} from './marketplace-film.js';
 import {mountTranscript} from './marketplace-transcript.js';
 import '../css/marketplace-videos.css';
 import '../css/marketplace-theater.css';
+import '../css/marketplace-watch-header.css';
 import {attachSocialImporter} from './marketplace-social-import.js';
 import {attachStudioImporter} from './marketplace-studio-package.js';
 import {attachVideoUpload} from './marketplace-video-upload.js';

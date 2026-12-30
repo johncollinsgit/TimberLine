@@ -93,12 +93,33 @@ export function attachPlayer(stage, video, detail, visited = null) {
     const panel = find('.mm-settings'), rate = find('[data-mm-rate]'), quality = find('[data-mm-quality]');
     const textTracks = [...video.textTracks].filter(t=>['subtitles','captions'].includes(t.kind));
     const title = video.getAttribute('aria-label') || 'Maker video';
-    const feature = detail?.closest('.watch-channel');
+    const lead = stage.closest('[data-watch-lead]');
+    const feature = (detail || lead)?.closest('.watch-channel');
+    const frame = detail || lead?.closest('.cinema-lineup');
+    const queueSwitch = lead && feature?.querySelector('[data-queue-auto]');
+    const emblem = stage.querySelector('.cinema-tent');
+    let tent;
+    if (emblem) {
+        tent = document.createElement('button');
+        tent.type = 'button';
+        tent.className = 'cinema-resume';
+        tent.setAttribute('aria-label', 'Play ' + title);
+        tent.append(emblem.cloneNode(true));
+        tent.onclick = () => {
+            stage.focus({preventScroll:true});
+            play(video);
+        };
+        bar.append(tent);
+    }
     const clip = stage.closest('[data-clip]');
-    const address = clip?.dataset.shareUrl || host?.querySelector('[data-share-post] input[type="url"]')?.value || location.href;
+    const address = clip?.dataset.shareUrl || (lead || host)?.querySelector('[data-share-post] input[type="url"]')?.value || location.href;
     if (clip && !clip.dataset.shareUrl) action('share').hidden = true;
     const next = (automatic = false) => {
         if (!feature) return null;
+        if (lead) {
+            const link = feature.querySelector('.cinema-up-next .cinema-meta h2 a');
+            return nextFilm(location, link, [], automatic && !feature.querySelector('.cinema-up-next .cinema-video:first-of-type [data-watch-actions][data-external="0"]')) ? link : null;
+        }
         const queue = feature.querySelector('[data-watch-next]');
         if (queue && queue.dataset.queue !== 'empty') {
             const link = !queue.hidden && queue.querySelector('[data-watch-next-link][href]');
@@ -124,7 +145,7 @@ export function attachPlayer(stage, video, detail, visited = null) {
     const canPip = document.pictureInPictureEnabled && !!video.requestPictureInPicture;
     action('pip').hidden = !canPip;
     action('fullscreen').hidden = !stage.requestFullscreen && !video.webkitEnterFullscreen;
-    action('theater').hidden = !detail;
+    action('theater').hidden = !frame;
     action('captions').hidden = find('.mm-sub-size').hidden = !textTracks.length;
     action('mini').hidden = !detail;
     action('settings').setAttribute('aria-expanded','false');
@@ -135,6 +156,23 @@ export function attachPlayer(stage, video, detail, visited = null) {
         find('.mm-auto').hidden = !next(true);
     };
     nextAvailable();
+    if (queueSwitch && next(true)) {
+        const checkbox = queueSwitch.querySelector('input');
+        const autoplay = action('autoplay');
+        queueSwitch.hidden = false;
+        checkbox.checked = autoplay.checked;
+        checkbox.onchange = () => { autoplay.checked = checkbox.checked; };
+        autoplay.onchange = () => { checkbox.checked = autoplay.checked; };
+    }
+    if (lead) {
+        const buttons = find('.mm-buttons');
+        if (next()) {
+            action('next').replaceChildren(icon('next'));
+            action('toggle').after(action('next'));
+        }
+        action('theater').replaceChildren(icon('theater'));
+        buttons.insertBefore(action('theater'), action('fullscreen'));
+    }
     if (feature?.querySelector('[data-watch-next]')) {
         new MutationObserver(nextAvailable).observe(feature.querySelector('[data-watch-next]'),{attributes:true,subtree:true});
     }
@@ -254,13 +292,14 @@ export function attachPlayer(stage, video, detail, visited = null) {
     function sync(){
         clearTimeout(waitingTimer);
         stage.classList.remove('mm-loading');
+        if (tent) tent.hidden = !video.paused;
         setIcon('toggle',video.paused?'toggle':'pause',video.paused?'Play (K)':'Pause (K)');
         reveal();paint();
     }
     function theater(){
-        if(!detail)return;
+        if(!frame)return;
         if(floating)floating();
-        const wide=detail.classList.toggle('mm-theater');
+        const wide=frame.classList.toggle('mm-theater');
         action('theater').setAttribute('aria-pressed',String(wide));
         if (wide) stage.scrollIntoView({block:'center'});
     }
@@ -301,7 +340,7 @@ export function attachPlayer(stage, video, detail, visited = null) {
         if (action('autoplay').checked && target === next(true)) {
             const scope = feature.querySelector('[data-watch-tools]')?.dataset.scope;
             let sent = false;
-            try { sent = sendNext(sessionStorage, scope, location, url, visited || []); }
+            try { sent = sendNext(sessionStorage, scope, location, url, visited || [], lead?.querySelector('[data-watch-actions]')?.dataset.id); }
             catch { /* Access to session storage may be restricted. */ }
             if (!sent && automatic) { flash('Press Next to continue'); return; }
         }
@@ -393,8 +432,9 @@ export function attachPlayer(stage, video, detail, visited = null) {
         if(floating===undock)undock();
         stage.classList.remove('mm-ready','mm-loading','mm-sleep');
         bar.hidden=true;
+        if (queueSwitch) queueSwitch.hidden = true;
         if(document.fullscreenElement===stage)document.exitFullscreen().catch(()=>{});
-        detail?.classList.remove('mm-theater');
+        frame?.classList.remove('mm-theater');
         const cover = stage.querySelector('[data-load-film]');
         cover.hidden=false;
         cover.setAttribute('aria-label','Open original video');
@@ -458,7 +498,7 @@ export function attachPlayer(stage, video, detail, visited = null) {
             if(!panel.hidden && !more.hidden)menuPage(false);
             else if(!panel.hidden){settings(false);action('settings').focus();}
             else if(floating===undock)undock();
-            else if(detail?.classList.contains('mm-theater'))theater();
+            else if(frame?.classList.contains('mm-theater'))theater();
             return;
         }
         if(e.target.matches('input,select,textarea,summary') || (e.target.closest('button') && [' ','Enter'].includes(e.key)))return;

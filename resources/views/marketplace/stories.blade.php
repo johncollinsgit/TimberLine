@@ -25,7 +25,7 @@
     @include('marketplace.partials.community-menu')
     <div class="stories-main">
         @if($basketPreview ?? false)
-            <h1 class="sr-only" id="feed-title">Community</h1>
+            <div class="stream-heading"><h1 id="feed-title">Community</h1>
         @else
         <header class="stories-heading"><div><h1 id="feed-title">Real Local Stories</h1><p>Only good news.</p></div>
             <details class="stories-options"><summary>Explore</summary><nav aria-label="More stories">
@@ -44,6 +44,7 @@
                 <a class="stories-people-tab" aria-label="Find people" href="{{ route('marketplace.public.community.people') }}">People</a>
             @endif
         </nav>
+        @if($basketPreview ?? false)</div>@endif
         @if(($basketPreview ?? false) && !$identity && !$following && $firstPage)
             <aside class="stream-join">
                 <span>Follow local makers and join the conversation.</span>
