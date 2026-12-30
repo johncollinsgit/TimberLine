@@ -55,6 +55,11 @@
         <button aria-label="Submit search">@include('marketplace.videos.theater-icon', ['icon' => 'search'])</button>
     </form>
     <nav aria-label="Watch">
+        @if(($basketPreview ?? false) && !($backToWatch ?? false) && $studio)
+            <a class="cinema-round cinema-upload" aria-label="{{ $studioLabel }}" title="{{ $studioLabel }}" href="{{ route('marketplace.public.maker.videos', $studio->id) }}">
+                @include('marketplace.partials.maker-glyph', ['glyph' => 'plus'])
+            </a>
+        @endif
         <details class="cinema-find" name="watch-menu">
             <summary class="cinema-round" aria-label="Search">@include('marketplace.videos.theater-icon', ['icon' => 'search'])</summary>
             <form action="{{ route('marketplace.public.watch') }}" class="cinema-drawer" role="search">
@@ -69,9 +74,6 @@
                     <nav aria-label="Video channels" class="cinema-browse cinema-library-channels">
                         <a href="{{ route('marketplace.public.watch.clips') }}">Clips</a>
                         <a href="{{ route('marketplace.public.watch.live') }}">Watch live</a>
-                        @if($studio)
-                            <a href="{{ route('marketplace.public.maker.videos', $studio->id) }}">{{ $studioLabel }}</a>
-                        @endif
                     </nav>
                 @endif
                 @include('marketplace.videos.library')

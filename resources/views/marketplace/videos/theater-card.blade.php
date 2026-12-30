@@ -14,7 +14,7 @@
         @endif
     </div>
     @if($featured)
-        <h2 class="cinema-title"><a href="{{ $openUrl }}">{{ \App\Services\Marketplace\WatchTitle::display($video) }}</a></h2>
+        <h2 class="cinema-title"><a href="{{ $openUrl }}" title="{{ $video->format === 'short' ? 'Open Clips' : 'Full video' }}"><span class="sr-only">{{ $video->format === 'short' ? 'Open Clips' : 'Full video' }}: </span>{{ \App\Services\Marketplace\WatchTitle::display($video) }}</a></h2>
         <div class="cinema-byline">
             <a class="cinema-maker" href="{{ route('marketplace.public.maker', $video->maker->slug) }}">
                 @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])

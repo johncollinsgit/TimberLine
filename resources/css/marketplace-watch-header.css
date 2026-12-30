@@ -1,6 +1,8 @@
+.cinema-bar .cinema-upload,
 .cinema-bar > nav.cinema-primary,
 .cinema-bar .cinema-library .cinema-library-channels { display:none }
 @media(min-width:981px) {
+    .cinema-bar .cinema-upload { display:inline-flex }
     .cinema-bar:has(.cinema-primary) {
         display:grid;
         grid-template-columns:minmax(176px,1fr) auto minmax(176px,1fr);
