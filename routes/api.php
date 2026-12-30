@@ -1,5 +1,9 @@
 <?php
 
+// Anonymous engagement only. Never load or write an account session during navigation.
+\Illuminate\Support\Facades\Route::post('/marketplace/engagement', \App\Http\Controllers\Marketplace\PageClickController::class)
+    ->middleware(['throttle:150,1,mm-click', 'signed:relative'])->name('marketplace.measure');
+
 \Illuminate\Support\Facades\Route::post('/pos/square/webhook', \App\Http\Controllers\PosSquareWebhookController::class)
     ->middleware('throttle:300,1')->name('pos.square.webhook');
 

@@ -334,7 +334,7 @@
                 <div class="board-heading"><h2>Your makers</h2><a href="{{ route('marketplace.public.stories', ['feed' => 'following']) }}">Open following feed</a></div>
                 @forelse($followed as $maker)<a class="board-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">@include('marketplace.partials.craft-avatar')<span><strong>{{ $maker->name }}</strong><small>{{ $maker->city }}</small></span></a>
                     <a class="text-link" href="{{ route('marketplace.public.account.maker-messages', $maker->id) }}">Message {{ $maker->name }} or manage follower privacy</a>
-                @empty<p>Follow a maker from a post or their shop to see them here.</p><a class="text-link" href="{{ route('marketplace.public.stories') }}#feed">Browse the maker feed</a>@endforelse
+                @empty<p>Follow makers from posts or shop pages.</p><a class="text-link" href="{{ route('marketplace.public.stories') }}#feed">Browse the maker feed</a>@endforelse
                 {{ $followed->links('marketplace.partials.pagination') }}
             </details>
             <details id="ac-passport">

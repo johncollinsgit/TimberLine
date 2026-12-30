@@ -1204,6 +1204,51 @@ test('export current maker product workspace browser fixture', function () {
         ->assertOk()->assertSee('mm-watch-studio')->getContent());
 });
 
+test('quick maker signup only suggests a matching public town and preserves corrections without replaying the promise', function () {
+    marketAdminFixture();
+    $initialMakers = Maker::count();
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    $seller = Identity::create(['email' => 'river@example.test', 'active' => true]);
+    $other = Identity::create(['email' => 'neighbour@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $seller->id]);
+    $url = 'https://marketsandmakers.test/sell?start=quick';
+    DB::table('marketplace_customer_profiles')->insert(['identity_id' => $seller->id, 'town' => 'Private home town']);
+    DB::table('marketplace_social_people')->insert([
+        ['identity_id' => $seller->id, 'public_name' => 'River', 'discoverable' => false, 'showcase' => json_encode(['town' => 'Greer'])],
+        ['identity_id' => $other->id, 'public_name' => 'Sky', 'discoverable' => true, 'showcase' => json_encode(['town' => 'Easley'])],
+    ]);
+    $profile = DB::table('marketplace_social_people')->where('identity_id', $seller->id);
+    $this->get($url)->assertOk()->assertSee('name="city" value=""', false)->assertDontSee('Private home town');
+    $profile->update(['discoverable' => true, 'showcase' => json_encode(['town' => 'Saluda'])]);
+    $this->get($url)->assertSee('name="city" value=""', false)
+        ->assertSee('value="Saluda, NC"', false)->assertSee('value="Saluda, SC"', false);
+    $profile->update(['showcase' => json_encode(['town' => 'greer, South Carolina'])]);
+    $this->get($url)->assertSee('name="city" value="Greer, SC"', false)
+        ->assertSee('name="name" value=""', false)->assertDontSee('Private home town');
+    $this->from($url)->post('https://marketsandmakers.test/sell', [
+        'quick_maker' => '1', 'name' => 'Clay House', 'city' => 'Another town', 'story' => '', 'maker_promise' => '1',
+    ])->assertSessionHasErrors('story');
+    $retry = $this->get($url)->assertOk()->assertSee('name="name" value="Clay House"', false)
+        ->assertSee('name="city" value="Another town"', false);
+    expect($retry->getContent())->not->toMatch('/name="maker_promise"[^>]*checked/');
+    expect(Maker::count())->toBe($initialMakers);
+});
+
+test('maker email handoff uses fixed inbox shortcuts and never forwards the address or the sign-in token', function () {
+    marketAdminFixture();
+    \Illuminate\Support\Facades\Mail::fake();
+    $host = 'https://marketsandmakers.test';
+    $payload = ['maker_guide' => '1', 'quick_maker' => '1'];
+    $this->post($host.'/join/maker', $payload + ['email' => 'ceramics+fixture@gmail.com'])->assertRedirect($host.'/sell');
+    $this->get($host.'/sell')->assertOk()->assertSee('href="https://mail.google.com/mail/" target="_blank" rel="noopener noreferrer"', false)
+        ->assertSee('Open Gmail')->assertSeeText('Confirm sign-in')->assertSeeText('15 minutes')
+        ->assertDontSee('/account/verify/')->assertSeeText('Use a different email');
+    $this->post($host.'/join/maker', $payload + ['email' => 'other@gmail.com.example.test'])->assertRedirect($host.'/sell');
+    $this->get($host.'/sell')->assertOk()->assertDontSee('mail.google.com')->assertDontSee('gmail.com.example.test/')
+        ->assertSeeText('Send another link')->assertSeeText('Use a different email');
+    \Illuminate\Support\Facades\Mail::assertSentCount(2);
+});
+
 test('export maker Shopify onboarding browser fixtures', function () {
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES') !== '1') {
         $this->markTestSkipped('Synthetic browser fixtures are opt-in.');
@@ -1231,6 +1276,10 @@ test('export maker Shopify onboarding browser fixtures', function () {
         'revision' => \App\Services\Marketplace\MakerWelcome::REVISION, 'source_type' => 'video/mp4', 'source_path' => 'original.mp4', 'render_path' => 'welcome.mp4']);
     $record('join', '/join/maker');
     $record('welcome', '/sell');
+    \Illuminate\Support\Facades\Mail::fake();
+    $this->post($host.'/join/maker', ['email' => 'ceramics+fixture@gmail.com', 'quick_maker' => '1', 'maker_guide' => '1'])
+        ->assertRedirect($host.'/sell');
+    $record('sent', '/sell');
     $owner = Identity::create(['email' => 'new@market.example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $owner->id]);
     $record('sell', '/sell');

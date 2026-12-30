@@ -19,11 +19,11 @@
         </div>
         <h1>{{ $picking ? 'Where will you be?' : ($saved ? 'Your market dates' : 'Review your dates') }}</h1>
         @if($picking)
-            <p>Check the dates you plan to sell. Only organizer-confirmed dates appear on your public page.</p>
+            <p>Only dates confirmed by the organizer appear on your public page.</p>
         @elseif($review)
             <p>Saving your private plan won’t submit applications, reserve booths or change confirmed dates.</p>
         @else
-            <p>Use the links below to follow up with organizers. Your plan stays private.</p>
+            <p>Your plan stays private.</p>
         @endif
     </header>
     <form action="{{ route('marketplace.public.maker.market-plan.save', $maker->id) }}" method="post">

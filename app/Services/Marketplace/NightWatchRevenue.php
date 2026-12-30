@@ -43,6 +43,9 @@ final class NightWatchRevenue
             $firstSales = DB::table('marketplace_order_lines as l')
                 ->join('marketplace_orders as o', 'o.id', '=', 'l.order_id')
                 ->join('marketplace_checkouts as c', 'c.id', '=', 'o.checkout_id')
+                ->whereIntegerNotInRaw('l.maker_id', config('marketplace_watch.test_maker_ids', []))
+                ->whereColumn('l.quantity', '>', 'l.refunded_quantity')
+                ->whereRaw('l.unit_price_cents * l.quantity > l.discount_cents')
                 ->whereIntegerInRaw('o.id', array_keys($rows))->groupBy('l.maker_id')
                 ->selectRaw('min(c.paid_at) as first_payment')->get();
             foreach ($firstSales as $first) {
@@ -193,7 +196,8 @@ final class NightWatchRevenue
     {
         foreach ($this->receipts->forReport($window->to) as $invoice) {
             $date = $invoice['date'];
-            unset($invoice['date']);
+            $window->recordPaidPlus($invoice['maker_id'], $date, $invoice['checkout_at']);
+            unset($invoice['date'], $invoice['maker_id'], $invoice['checkout_at']);
             $window->add($date, ['subscriptions' => 1, 'missing_costs' => 1, 'revenue_cents' => $invoice['plus_cents'], ...$invoice]);
         }
     }

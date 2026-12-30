@@ -31,8 +31,8 @@ final class NightWatchController extends Controller
     {
         $days = (int) ($request->validate(['days' => 'sometimes|integer|in:1,7,30,90'])['days'] ?? 30);
 
-        return Cache::remember('mm:watch:'.$this->owner($request).':nightfall:'.$days, 45, function () use ($days) {
-            $snapshot = $this->metrics->snapshot($days);
+        return Cache::remember('mm:watch:'.$this->owner($request).':growth:'.$days, 45, function () use ($days) {
+            $snapshot = $this->metrics->snapshot($days, ownerGrowth: true);
             $snapshot['signups'] = app(SignupAttribution::class)->report($days, CarbonImmutable::parse($snapshot['generated_at']));
             unset($snapshot['topics']);
 

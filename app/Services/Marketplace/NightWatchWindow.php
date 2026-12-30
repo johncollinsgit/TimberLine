@@ -45,8 +45,15 @@ final class NightWatchWindow
 
     private array $sellers = [];
 
+    private array $makerSales = [];
+
+    private array $paidPlus = [];
+
+    private readonly array $testMakers;
+
     public function __construct(public readonly int $days, CarbonImmutable $asOf)
     {
+        $this->testMakers = array_fill_keys(config('marketplace_watch.test_maker_ids', []), true);
         $this->to = $asOf->setTimezone(config('marketplace.timezone', 'America/New_York'));
         $this->from = $this->to->startOfDay()->subDays($days - 1);
         $this->priorFrom = $this->from->subDays($days);
@@ -93,6 +100,25 @@ final class NightWatchWindow
         return $at >= $this->from ? $date : null;
     }
 
+    /** Internal only. One timestamp per verified order per shop, even for multiple variants. */
+    public function makerSaleTimes(): array
+    {
+        return $this->makerSales;
+    }
+
+    public function recordPaidPlus(int $makerId, CarbonImmutable $at, ?CarbonImmutable $checkout): void
+    {
+        if ($this->includes($at) && ! isset($this->testMakers[$makerId])) {
+            $this->paidPlus[$makerId][] = ['paid' => $at->timestamp, 'checkout' => $checkout?->timestamp];
+        }
+    }
+
+    /** Like the sale times, these do not go into the browser payload. */
+    public function paidPlusTimes(int $makerId): array
+    {
+        return $this->paidPlus[$makerId] ?? [];
+    }
+
     /** Each paid order contributes once per channel. A split order's cents still add up to one receipt. */
     public function recordSale(CarbonImmutable $at, iterable $lines, ?string $group): void
     {
@@ -103,10 +129,14 @@ final class NightWatchWindow
         $period = $at < $this->from ? 'previous' : 'current';
         $counts = [];
         $seen = [];
+        $paidMakers = [];
         foreach ($lines as $line) {
             $units = $line->quantity - $line->refunded_quantity;
             if ($units <= 0 || ($net = $line->netMerchandiseCents()) <= 0) {
                 continue;
+            }
+            if ($line->maker_id && ! isset($this->testMakers[$line->maker_id])) {
+                $paidMakers[$line->maker_id] = true;
             }
             $pickup = $line->eventPickup;
             $method = match (true) {
@@ -146,6 +176,9 @@ final class NightWatchWindow
                     $this->sellers[$type][$id][$prefix.'sales_cents'] += $net;
                 }
             }
+        }
+        foreach (array_keys($paidMakers) as $makerId) {
+            $this->makerSales[$makerId][] = $at->timestamp;
         }
         $this->add($at, $counts);
     }

@@ -14,6 +14,24 @@ final class NightWatchTraffic
 {
     private const KIND = 'mm_watch_day';
 
+    public static function eligible(Request $request): bool
+    {
+        return config('marketplace_watch.measure') && $request->hasSession()
+            && $request->routeIs('marketplace.public.*') && ! $request->routeIs('marketplace.public.studio.*')
+            && ! $request->user() && (! $request->session()->has('marketplace_identity')
+                || (int) $request->session()->get('marketplace_identity') !== (int) config('marketplace_watch.member_id'))
+            && ! $request->hasAny(['preview', 'test', 'fixture']) && ! $request->attributes->has('studio_maker')
+            && self::browser($request);
+    }
+
+    public static function browser(Request $request): bool
+    {
+        return $request->header('Sec-GPC') !== '1' && $request->header('DNT') !== '1'
+            && ! str_contains(strtolower($request->header('Sec-Purpose', '').$request->header('Purpose', '')), 'prefetch')
+            && $request->userAgent()
+            && ! preg_match('/bot|crawler|spider|slurp|headless|preview|lighthouse|facebookexternalhit|curl|monitor|probe|wget/i', $request->userAgent());
+    }
+
     public function observe(Request $request, Response $response): void
     {
         $bag = $request->attributes->get('marketplace_bag_added') === true;
@@ -21,13 +39,7 @@ final class NightWatchTraffic
             || ! str_contains((string) $response->headers->get('Content-Type'), 'text/html'))) {
             return;
         }
-        if (! $request->routeIs('marketplace.public.*') || $request->routeIs('marketplace.public.studio.*')
-            || $request->user() || ($request->session()->has('marketplace_identity')
-                && (int) $request->session()->get('marketplace_identity') === (int) config('marketplace_watch.member_id'))
-            || $request->hasAny(['preview', 'test', 'fixture']) || $request->attributes->has('studio_maker')
-            || $request->header('Sec-GPC') === '1' || $request->header('DNT') === '1'
-            || str_contains(strtolower($request->header('Sec-Purpose', '').$request->header('Purpose', '')), 'prefetch')
-            || ! $request->userAgent() || preg_match('/bot|crawler|spider|slurp|headless|preview|lighthouse|facebookexternalhit|curl|monitor|probe|wget/i', $request->userAgent())) {
+        if (! self::eligible($request)) {
             return;
         }
 
@@ -42,14 +54,23 @@ final class NightWatchTraffic
         });
         $date = $now->toDateString();
         $new = Cache::add('mm:watch:seen:'.$date.':'.$id, true, $now->addDay()->startOfDay());
-        if ($new || $bag) {
-            $this->save($now, function ($row) use ($new, $bag) {
+        $page = $bag ? null : NightWatchPages::page($request);
+        if ($new || $bag || $page) {
+            $this->save($now, function ($row) use ($new, $bag, $page) {
                 $row['visits'] += (int) $new;
                 $row['bags'] += (int) $bag;
+                if ($page) {
+                    $row = NightWatchPages::add($row, $page, 'views');
+                }
 
                 return $row;
             });
         }
+    }
+
+    public function click(string $page, string $kind): void
+    {
+        $this->save(CarbonImmutable::now(config('marketplace.timezone')), fn ($row) => NightWatchPages::add($row, $page, $kind));
     }
 
     public function active(): int
@@ -104,10 +125,14 @@ final class NightWatchTraffic
             ->where('subject_id', '>=', (int) $now->subDays(max(2, 2 * $days - 1))->format('Ymd'))->orderBy('subject_id')->get();
         $history = [];
         $times = [];
+        $start = (int) $now->subDays($days - 1)->format('Ymd');
         foreach ($daily as $day) {
             $row = $day->payload;
             $date = CarbonImmutable::createFromFormat('!Ymd', (string) $day->subject_id, $now->tz)->toDateString();
             $history[$date] = ['visits' => $row['visits'], 'bags' => $row['bags']];
+            if ($day->subject_id >= $start) {
+                $history[$date]['pages'] = $row['pages'] ?? null;
+            }
             if ($day->subject_id >= (int) $now->subDays(2)->format('Ymd')) {
                 $times[$date] = $row['minutes'];
             }

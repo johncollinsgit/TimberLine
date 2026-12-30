@@ -8,6 +8,9 @@
     <title>Night Watch · Markets &amp; Makers HQ</title>
     <link rel="icon" href="/images/marketplace/tent/mark.svg">
     <link rel="stylesheet" href="/images/marketplace/night/watch.css?v={{ substr(hash_file('sha256', public_path('images/marketplace/night/watch.css')), 0, 16) }}">
+    <link rel="stylesheet" href="/images/marketplace/night/growth.css?v={{ substr(hash_file('sha256', public_path('images/marketplace/night/growth.css')), 0, 16) }}">
+    <script defer src="/images/marketplace/night/network.js?v={{ substr(hash_file('sha256', public_path('images/marketplace/night/network.js')), 0, 16) }}"></script>
+    <script defer src="/images/marketplace/night/growth.js?v={{ substr(hash_file('sha256', public_path('images/marketplace/night/growth.js')), 0, 16) }}"></script>
     <script defer src="/images/marketplace/night/watch.js?v={{ substr(hash_file('sha256', public_path('images/marketplace/night/watch.js')), 0, 16) }}"></script>
 </head>
 <body>
@@ -20,6 +23,7 @@
             </div>
             <nav class="switch" aria-label="Dashboard">
                 <button data-tab="overview" aria-pressed="true">Overview</button>
+                <button data-tab="growth" aria-pressed="false">Growth</button>
                 <button data-tab="map">Map</button>
                 <button data-tab="missions">Missions <span class="count"></span></button>
                 <a class="back" href="{{ route('marketplace.operator.hq') }}">Sales HQ</a>
@@ -55,6 +59,7 @@
     </div>
     <div id="notice" role="status" hidden></div>
     <section data-page="overview" class="deck">
+        <div class="nw-summaries" id="nw-overview" role="group" aria-label="Explore site traffic"></div>
         <div class="overview">
             <section id="trends" aria-label="Trends">
                 <div class="chart-head">
@@ -173,6 +178,7 @@
         <p id="answer"></p>
         <div id="explain" aria-live="polite"></div>
     </dialog>
+    @include('marketplace.partials.night-watch-growth')
     <section data-page="map" hidden>
         <div class="field">
             <div class="terrain">

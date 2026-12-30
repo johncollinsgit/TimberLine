@@ -41,6 +41,8 @@ test('email-first signup explains the offer and fees without losing the address'
     await open('join');
     const form = page.locator('#community-access');
     await expect(form).toHaveAttribute('action', /\/join\/maker$/);
+    await expect(form.getByRole('textbox')).toHaveAttribute('autocomplete', 'email');
+    await expect(form.getByRole('textbox')).toHaveAttribute('enterkeyhint', 'go');
     await expect(page.locator('.maker-login')).toHaveCount(0);
     const fees = page.getByText('No listing fees. Pay when you sell.');
     await expect(fees).toBeVisible();
@@ -69,6 +71,23 @@ test('email-first signup explains the offer and fees without losing the address'
     expect(errors).toEqual([]);
 });
 
+test('maker email handoff separates opening an inbox from resending a link', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('sent');
+    const sent = page.locator('[data-guide-step="sent"]');
+    const inbox = sent.getByRole('link', {name: 'Open Gmail'});
+    await expect(inbox).toHaveAttribute('href', 'https://mail.google.com/mail/');
+    await expect(inbox).toHaveAttribute('rel', 'noopener noreferrer');
+    await expect(inbox).toBeInViewport();
+    await expect(sent.getByRole('button', {name: 'Send another link'})).toBeVisible();
+    await expect(sent.locator('[name=quick_maker]')).toHaveValue('1');
+    await sent.getByRole('link', {name: 'Use a different email'}).click();
+    const edit = page.locator('[data-guide-step="email"]');
+    await expect(edit.getByLabel('Email address')).toHaveValue('ceramics+fixture@gmail.com');
+    await expect(edit.locator('[name=quick_maker]')).toHaveValue('1');
+    expect(errors).toEqual([]);
+});
+
 test('adding a shop skips the second picker and keeps the way back', async ({page, baseURL}) => {
     const {open, errors} = await onboarding(page, baseURL!);
     await open('another');
@@ -89,9 +108,20 @@ test('a new maker can apply from one screen or choose the import path', async ({
     await open('express');
     const form = page.locator('.maker-quick-start form');
     await expect(page.getByRole('link', {name: /Import from website or Shopify/})).toHaveAttribute('href', /\/sell$/);
-    await form.getByLabel('Business or maker name').fill('River Glass');
-    await form.getByLabel('Town or city').fill('Easley');
-    await form.getByLabel('What do you make?').fill('Blown glass');
+    const name = form.getByLabel('Business or maker name');
+    const town = form.getByLabel('Town or city');
+    const story = form.getByLabel('What do you make?');
+    await expect(name).toHaveAttribute('autocomplete', 'organization');
+    await expect(town).toHaveAttribute('autocomplete', 'address-level2');
+    await expect(town).toHaveAttribute('list', 'maker-towns');
+    await expect(form.locator('datalist option[value="Easley, SC"]')).toHaveCount(1);
+    await name.fill('River Glass');
+    await name.press('Enter');
+    await expect(town).toBeFocused();
+    await town.fill('Other town');
+    await town.press('Enter');
+    await expect(story).toBeFocused();
+    await story.fill('Blown glass');
     const submit = form.getByRole('button', {name: 'Submit application'});
     await expect(submit).toBeVisible();
     await expect(form.locator('[name="after_signup"]')).toHaveCount(0);

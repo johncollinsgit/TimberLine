@@ -1,3 +1,9 @@
+## Markets & Makers / Personal Maker Plus preview and Night Watch growth
+
+Maker signup offers inbox shortcuts and suggests a town only from the maker’s public profile. The Plus preview shows matches near the shop and the answers a maker can reuse. The shop’s review status sits next to its name. The monthly price appears once above the Stripe button.
+
+Night Watch opens visits, clicks, purchases and top pages from Overview. Growth adds a searchable maker and market network, activity replay, traffic by page and four new-shop milestones. The regional map stays separate. The network supports reduced motion, touch, keyboard navigation and a directory.
+
 ## Markets & Makers / Joining and reviewing the monthly price
 
 Desktop signup starts with the email form on the left and the market illustration and welcome film on the right. On phones the selling terms sit above the email field. Add another shop opens setup directly. The Plus offer explains tax beside the price. Unfinished checkouts say “Finish setting up Maker Plus” and new Stripe sessions identify the shop beside the final button.

@@ -200,12 +200,13 @@ class MakerPlusController
             || (! $trial && in_array($billing['status'], [null, 'expired', 'canceled'], true)));
         $planner = $eligible && ! in_array($tool, ['booth', 'kit'], true)
             ? app(MakerPlusPlanner::class)->workspace($maker) : null;
+        $preview = $showOffer || $firstLook ? app(MakerPlusPreview::class)->nearby($maker, $owner->id, $planner) : null;
 
         return response()->view('marketplace.plus.workspace', [
             ...compact('maker', 'trial', 'events', 'featured', 'saves', 'counts', 'eligible', 'billing', 'policy'),
             ...compact('planner', 'tool', 'activeTrial', 'paid', 'showOffer', 'confirming', 'firstLook'),
-            'marketPreview' => $showOffer || $firstLook
-                ? app(MakerPlusPreview::class)->nearby($maker, $owner->id, $planner) : [],
+            'marketPreview' => $preview['picks'] ?? [],
+            'previewArea' => $showOffer ? Arr::only($preview, ['town', 'radius', 'total']) : null,
             'applicationPreview' => $showOffer && config('marketplace.applications') && $billing['can_checkout']
                 ? Arr::only(app(ApplicationForm::class)->defaults($maker, $owner->id), ['name', 'city', 'statement']) : [],
             'noteDates' => $planner ? app(MakerMarketNotes::class)->links($owner,

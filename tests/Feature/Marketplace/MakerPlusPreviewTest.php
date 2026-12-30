@@ -63,10 +63,51 @@ it('offers up to two distinct nearby options with one public closing time and no
     $this->shop->update(['city' => 'eAsLey, South Carolina']);
     $rows = ($this->preview)();
     expect($rows)->toHaveCount(2)
-        ->and($rows[0])->toBe(['id' => $first->id, 'name' => 'North', 'city' => 'Greenville, SC', 'date' => 'Sat, Jan 16', 'deadline' => 'Jan 8, 5:00 pm EST'])
+        ->and($rows[0])->toBe(['id' => $first->id, 'name' => 'North', 'city' => 'Greenville, SC', 'slug' => 'north',
+            'date' => 'Sat, Jan 16', 'deadline' => 'Jan 8, 5:00 pm EST', 'category' => null])
         ->and($rows[1]['name'])->toBe('South')
         ->and($rows[1]['deadline'])->toBeNull();
+    $this->get($this->workspace)->assertOk()->assertSee('data-plus-markets', false)
+        ->assertSeeText('3 markets near Easley, SC')->assertSeeText('Within 25 miles · Next 4 months')
+        ->assertSee('href="'.route('marketplace.public.markets.show', 'north').'"', false)
+        ->assertSee('href="'.route('marketplace.public.markets.show', 'south').'"', false)
+        ->assertDontSee('Terms for vendors')->assertDontSee('data-plus-area-empty', false);
     $this->withSession(['marketplace_identity' => $this->host->id])->get($this->workspace)->assertNotFound();
+    Http::assertNothingSent();
+});
+
+it('prioritizes an exact hosted category for this owner without guessing from shop prose or another owner', function () {
+    $near = ($this->hosted)('neighborhood', 'Depot, Easley, SC');
+    MarketCall::findOrFail($near->id)->update(['details' => ['categories' => 'Glass, Ceramics']]);
+    ($this->hosted)('paper');
+    $this->shop->update(['story' => 'Paper', 'private_details' => ['application_details' => [
+        8300 => ['category' => 'Paper'],
+    ]]]);
+    $this->get($this->workspace)->assertOk()->assertViewHas('marketPreview.0.name', 'Neighborhood')
+        ->assertViewHas('marketPreview.1.category', null)->assertDontSeeText('· Paper');
+    $this->shop->update(['private_details' => ['application_details' => [$this->owner->id => ['category' => 'paper']]]]);
+    $this->get($this->workspace)->assertOk()->assertViewHas('marketPreview.0.name', 'Paper')
+        ->assertViewHas('marketPreview.0.category', 'Paper')->assertSeeText('· Greenville, SC · Paper')
+        ->assertDontSee('Terms for vendors')->assertDontSee('Ceramics');
+    Http::assertNothingSent();
+});
+
+it('keeps unopened vendor calls and dates beyond the four-month window out of the preview', function () {
+    $this->shop->update(['city' => 'Greer, SC']);
+    ($this->hosted)('distant')->update(['starts_at' => '2027-09-10 13:00:00', 'ends_at' => '2027-09-10 18:00:00']);
+    $source = json_decode(file_get_contents(resource_path('data/marketplace/southeast-2027-spring.json')), true, flags: JSON_THROW_ON_ERROR);
+    $date = collect($source['events'])->firstWhere('source_key', 'greer-core:2027-04-18');
+    $market = Market::create(['name' => $date['name'], 'slug' => 'greer', 'created_by' => $this->staff->id,
+        'address' => $date['address'], 'timezone' => $date['timezone'], 'status' => 'published',
+        'starts_at' => Carbon::parse($date['starts_at'], $date['timezone'])->utc(), 'ends_at' => Carbon::parse($date['ends_at'], $date['timezone'])->utc()]);
+    MarketSource::create(['market_id' => $market->id, 'source_key' => $date['source_key'], 'source_url' => $date['source_url'],
+        'content_hash' => hash('sha256', 'greer'), 'verified_on' => $date['verified_on'], 'latitude' => $date['latitude'], 'longitude' => $date['longitude']]);
+    $this->get($this->workspace)->assertOk()->assertViewHas('marketPreview', [])->assertViewHas('previewArea.total', 0)
+        ->assertSee('data-plus-area-empty', false)->assertSeeText('No new matches within 25 miles of Greer, SC')
+        ->assertSeeText('Browse all markets')->assertDontSee('Distant')->assertDontSee($date['name']);
+    $this->travelTo(Carbon::parse('2027-01-29 12:00:00 UTC'));
+    $this->get($this->workspace)->assertOk()->assertViewHas('previewArea.total', 1)
+        ->assertSeeText('1 market near Greer, SC')->assertSee($date['name'])->assertDontSee('Distant');
     Http::assertNothingSent();
 });
 
@@ -86,6 +127,9 @@ it('omits uncertain locations, distant venues, canceled dates, expired calls and
     foreach (['', 'Salem', 'Greenville, TX'] as $town) {
         $this->shop->update(['city' => $town]);
         expect(($this->preview)())->toBe([]);
+        $this->get($this->workspace)->assertOk()->assertViewHas('previewArea.town', null)
+            ->assertSeeText('We couldn’t match your town')->assertSeeText('Browse all markets')
+            ->assertDontSee('data-plus-markets', false);
     }
 });
 
@@ -97,7 +141,8 @@ it('keeps reviewed guide deadlines gated and only points to matches on the activ
         'starts_at' => Carbon::parse($date['starts_at'], $date['timezone'])->utc(), 'ends_at' => Carbon::parse($date['ends_at'], $date['timezone'])->utc()]);
     MarketSource::create(['market_id' => $market->id, 'source_key' => $date['source_key'], 'source_url' => $date['source_url'],
         'content_hash' => hash('sha256', 'jubilee'), 'verified_on' => $date['verified_on'], 'latitude' => $date['latitude'], 'longitude' => $date['longitude']]);
-    expect(($this->preview)())->toBe([['id' => $market->id, 'name' => $date['name'], 'city' => 'Pendleton, SC', 'date' => 'Sat, Apr 3', 'deadline' => null]]);
+    expect(($this->preview)())->toBe([['id' => $market->id, 'name' => $date['name'], 'city' => 'Pendleton, SC', 'slug' => 'jubilee',
+        'date' => 'Sat, Apr 3', 'deadline' => null, 'category' => null]]);
 
     $return = $this->workspace.'?checkout=return';
     $this->get($return)->assertOk()->assertHeader('X-Maker-Plus-Ready', '0')->assertDontSee('Dec 31');

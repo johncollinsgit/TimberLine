@@ -8,13 +8,38 @@ See the [Maker Plus design and value review](maker-plus-value-plan.md) for the u
 
 ## Joining from the homepage
 
-Count navigation and confirmation actions separately from entering details. For a new shop using email, the six actions are **Start a shop**, **Continue with email**, open the emailed link, confirm sign-in, accept the community promise and **Submit & preview Maker Plus**. The standard **Submit application** button goes to setup where **Explore Maker Plus** adds one action. Both applications are free. The offer does not start checkout automatically.
+Use the same counting rule on phone and desktop. The six-plus-three target counts navigation and confirmations on the [first-shop email path](maker-workspace.md#first-shop-by-email). Record typing, field focus, switching to a mailbox, opening the message and any retries separately. An optional **Open Gmail** tap belongs in that separate count.
 
-On the tested card path the remaining actions are **Continue to Stripe**, **Card** and **Subscribe**. Payment options, saving details and bank authentication can change that count. Returning to the workspace cannot grant access. Only a verified payment unlocks the planner. If the webhook is late, the return screen checks status up to three times, then leaves a manual refresh link. Keep automatic tax on in the application and verify the private planner, selling gate, duplicate attempts and canceled return separately.
+| Stage | Actions in order | Result |
+| --- | --- | --- |
+| Join | 1. **Start a shop** · 2. **Continue with email** · 3. Open the emailed link · 4. **Confirm sign-in** | Verified member session |
+| Apply | 5. Accept the community promise · 6. **Submit & preview Maker Plus** | Free application and private offer for that shop |
+| Choose payment | 7. **Continue to Stripe** · 8. **Card** if prompted | Review the final total with tax |
+| Purchase | 9. **Subscribe** | Stop before this action in a live rehearsal. Payment still needs verification. |
 
-Count **Subscribe** as the final, unpressed action when rehearsing live. A remembered payment method can skip **Card**. The offer shows the monthly base and explains that tax depends on the billing address. New Checkout sessions include the shop name and monthly base beside Stripe’s button. A retry keeps the original request, including any earlier label. Use **Resume checkout** to finish an open session. An open session alone confers no Plus access.
+The standard **Submit application** path goes to setup. **Explore Maker Plus** adds one action. Expanding the sample and opening markets are optional. A saved method can skip **Card**. Other payment options, saving details or bank authentication may add steps. Record the actual path and last completed action separately for each device. Never report an unpressed button as a completed purchase.
 
 For existing owners **Add another shop** goes directly to the import and manual setup choices. Back returns to the shop list. This route keeps the first-shop duplicate guard and existing store handoffs separate.
+
+## Personalized preview
+
+**Benefits** opens in the price panel. **Continue free setup** takes a pending shop straight to onboarding. The welcome film and setup screen skip the repeat Plus offer on this visit. The ordinary setup link keeps the planning shortcut.
+
+The public `/maker-plus` page describes the offer. The private shop workspace uses the submitted shop town. Match an unambiguous regional town center to venue coordinates or a known venue town center. Show a count of distinct markets within 25 miles over the next four months, with links to at most two public listings. Repeated dates under the same market name count once. Skip closed, unopened, canceled or already tracked opportunities. Show **Browse all markets** when the town cannot be matched or there are no new nearby options.
+
+An exact match between the maker’s explicit category and a hosted application category takes priority. Otherwise rank by visible deadline, distance and event date. The first card can show a public hosted deadline. External guide deadlines, private notes and booth fees stay gated. The offer cannot promise a booth or eligibility.
+
+When applications and checkout are available, **Preview** expands a sample using only this owner’s available shop name, town and description. Show the number of populated fields. Opening the sample sends no application or payment request. A verified pending owner can buy private planning access while the shop still awaits approval to sell.
+
+## Payment handoff and verification
+
+Check the shop name and **$8 per shop per month plus applicable tax**, with no trial, before leaving the workspace. New Checkout sessions include the shop name and monthly base beside Stripe’s button. A retry keeps the original request, including any earlier label. Use **Resume checkout** for an open session. Returning to the workspace cannot grant paid access. If the webhook is late, the return screen checks status up to three times, then leaves **Check status** available.
+
+After verified payment, **Your planner is ready** can link to a market on the current planner page, respecting saved filters. With no local match, check **Start a draft** or **Find markets**. For a pending shop, confirm the review notice remains and selling stays blocked.
+
+Run `MakerPlusPreviewTest` for ranking, radius, dates and gated details. Run `MakerPlusBillingTest` for answer isolation, pending-owner access, consent, duplicate attempts and payment confirmation using simulated Stripe responses. Test the actual provider handoff and signed callbacks separately in the dedicated sandbox. Public page checks alone cannot verify the owner preview, a charge or planner access.
+
+Compare [Night Watch](night-watch.md) against verified records. Viewing the offer never counts as starting checkout. A resumed live checkout counts once for that shop. Only linked, verified payments count toward checkout conversion. Keep test activity and live outcomes separate.
 
 ## Before changing the offer
 

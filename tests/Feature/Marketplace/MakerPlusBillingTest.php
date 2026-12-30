@@ -80,6 +80,7 @@ beforeEach(function () {
 afterEach(fn () => Carbon::setTestNow());
 
 it('lets a first shop choose the offer on submit with no billing consent and a free route back', function () {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
     $new = Identity::create(['email' => 'new-shop@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $new->id, 'marketplace_authenticated_at' => now()->timestamp]);
     $sell = 'https://marketsandmakers.test/sell';
@@ -92,9 +93,18 @@ it('lets a first shop choose the offer on submit with no billing consent and a f
     $shop = Maker::where('name', 'River Glass')->sole();
     $workspace = route('marketplace.public.plus.workspace', $shop->id);
     $response->assertRedirect($workspace);
-    $this->get($workspace)->assertOk()->assertSee('Application received. Plus is optional.')
+    $this->get($workspace)->assertOk()->assertSeeText('In review')
+        ->assertDontSeeText('Application received. Plus is optional.')->assertDontSeeText('Selling still requires shop approval')
+        ->assertDontSeeText('Renews monthly')->assertDontSeeText('You review and submit.')
+        ->assertDontSeeText('Browse free events')->assertSeeTextInOrder(['Benefits', '$8 per shop', 'Continue to Stripe', 'Continue free setup'])
         ->assertSee('Continue free setup')->assertSee('value="monthly-v2"', false)
+        ->assertSeeTextInOrder(['Your next application', '3 answers ready to reuse', 'Maker Plus for River Glass', '$8 per shop per month', 'Continue to Stripe'])
+        ->assertSee('data-plus-area-empty', false)->assertSeeText('Browse all markets')
         ->assertSee('data-plus-sample', false)->assertSeeText('Blown glass')->assertDontSee('Oak Paper');
+    $launch = route('marketplace.public.maker.setup', $shop->id);
+    $this->get($launch.'?setup=free')->assertOk()->assertSee('data-arrival-enter', false)->assertDontSee('data-arrival-plus', false)
+        ->assertDontSee('aria-label="Market planning"', false)->assertSeeText('Add a product');
+    $this->get($launch)->assertOk()->assertSee('data-arrival-plus', false)->assertSee('aria-label="Market planning"', false);
     $this->post($sell, $details)->assertSessionHasErrors('name');
     expect($shop->status)->toBe('pending')->and(Maker::where('name', 'River Glass')->count())->toBe(1);
     $this->assertDatabaseCount('maker_plus_subscriptions', 0);
@@ -113,6 +123,9 @@ it('previews only this owner’s reusable shop answers without saving or sending
         ->assertSee('data-plus-sample', false)->assertSee('Printed &lt;by hand&gt;', false)
         ->assertDontSee('Printed <by hand>', false)->assertDontSee('Private technique')->assertDontSee('Other owner answers');
     expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    $this->shop->update(['city' => '']);
+    $this->get($workspace)->assertOk()->assertSeeText('2 answers ready to reuse')
+        ->assertSee('data-plus-sample', false)->assertDontSeeText('3 answers ready to reuse');
     config(['marketplace.applications' => false]);
     $this->get($workspace)->assertOk()->assertViewHas('applicationPreview', [])
         ->assertDontSee('data-plus-sample', false)->assertDontSee('Printed &lt;by hand&gt;', false);
@@ -239,7 +252,7 @@ it('unlocks only private planning after verified payment while the owner awaits 
     $this->shop->update(['status' => 'pending']);
     $workspace = route('marketplace.public.plus.workspace', $this->shop->id);
     $this->get(route('marketplace.public.plus.entry'))->assertRedirect($workspace);
-    $this->get($workspace)->assertOk()->assertSee('Continue to Stripe')->assertSee('Selling still requires shop approval');
+    $this->get($workspace)->assertOk()->assertSeeTextInOrder(['In review', 'Continue to Stripe', 'Continue free setup']);
     $return = $workspace.'?checkout=return';
     $this->get($return)->assertOk()->assertHeader('X-Maker-Plus-Ready', '0')->assertSee('Continue to Stripe')
         ->assertDontSee('data-plus-confirming', false)->assertDontSee('data-plus-ready', false);
@@ -329,6 +342,8 @@ it('identifies the pending shop with plain text beside the Stripe button', funct
         ->toBe('Maker Plus for Café & Clay Studio · $8/month plus applicable tax. Your total includes any tax due.');
     $this->get(route('marketplace.public.plus.workspace', $this->shop->id))
         ->assertOk()->assertSee('Finish setting up Maker Plus')->assertSee('Resume checkout')
+        ->assertSeeText('3 answers ready to reuse')->assertSee('data-plus-billed-shop', false)
+        ->assertSeeText('Maker Plus for Café & Clay')->assertSeeText('$8 per shop per month')
         ->assertSee('Continue free setup')->assertDontSee('Keep your market tools.');
     expect(($this->active)())->toBeFalse();
 });
@@ -337,9 +352,10 @@ it('starts the first month directly for a new shop, freezes the request and neve
     config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
     DB::table('maker_plus_trials')->delete();
     $this->get(route('marketplace.public.plus.workspace', $this->shop->id))->assertOk()
-        ->assertSee('Continue to Stripe')->assertSee('Renews monthly')->assertSee('plus applicable tax')->assertSee('value="monthly-v2"', false)
+        ->assertSee('Continue to Stripe')->assertSeeTextInOrder(['per shop per month', 'plus applicable tax', 'Cancel anytime.'])->assertSee('value="monthly-v2"', false)
         ->assertSeeText('No trial.')->assertSeeText('AI application assistant')->assertSeeText('public market calendar and saved answers stay free')
-        ->assertSee('tax for your billing address')->assertDontSee('Finish setting up Maker Plus')
+        ->assertSeeText('No trial. Cancel anytime.')->assertDontSeeText('tax for your billing address')
+        ->assertDontSee('Finish setting up Maker Plus')
         ->assertDontSee('days free')->assertDontSee('No card')->assertDontSee('plus/start');
     $this->assertDatabaseCount('maker_plus_trials', 0);
     $this->stripe->fail = '/v1/checkout/sessions';
@@ -418,7 +434,8 @@ it('shows no payment references in the workspace and a fabricated return cannot 
     $workspace = route('marketplace.public.plus.workspace', $this->shop->id);
     $this->get($notes)->assertRedirect($workspace);
     $this->get($workspace.'?session_id=cs_test_fake&success=1')->assertOk()
-        ->assertSee('name="billing_consent"', false)->assertSee('Continue to Stripe')->assertSeeText('Renews monthly after you confirm on Stripe.')
+        ->assertSee('name="billing_consent"', false)->assertSeeTextInOrder(['per shop per month', 'Cancel anytime.', 'Continue to Stripe'])
+        ->assertDontSeeText('Renews monthly after you confirm on Stripe.')
         ->assertSeeText('$8 per shop per month, plus applicable tax')->assertDontSee('Manage billing</button>', false);
     Http::assertNothingSent();
     ($this->start)();

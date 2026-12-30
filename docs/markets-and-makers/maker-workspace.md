@@ -6,6 +6,13 @@ Maker signup starts with email. Keep `MARKETPLACE_MAKER_PROVIDER_SIGNUP` off unt
 
 Website import reads public product data with the existing address checks and bounded same-site discovery. A Shopify collection stays scoped to that collection. A public website import is a snapshot. Inventory sync still needs the authenticated channel and permissions. Every import starts in the maker’s private catalog. Website previews use a short-lived, identity-bound reference. Refresh the results, open a second preview and confirm each selection still resolves to the original source. A missing or expired preview should ask the maker to retry.
 
+## First shop by email
+
+1. **Start a shop** opens `/join/maker`. Keep the email form on the left on desktop and reachable in the first phone screen. **Continue with email** sends a single-use link. Open the email within 15 minutes and choose **Confirm sign-in**. Opening the URL alone leaves the link unused.
+2. A recognized Gmail, Outlook, Yahoo Mail or iCloud address gets an inbox shortcut such as **Open Gmail**. It opens a fixed webmail address in another tab without sharing the address, sign-in link or referrer. Every address gets **Send another link** and **Use a different email**. A maker returning to an event application gets a reminder to use the same browser in place of the inbox shortcut.
+3. On **Start your shop**, enter the business name, town and what the shop makes. Enter advances through the first two fields. The town accepts free text. An unambiguous town from this member’s discoverable public profile can be suggested. Private addresses, search preferences and other members’ profiles stay out. A validation error keeps the submitted fields and requires a fresh promise.
+4. **Submit application** continues to shop setup. Eligible first-time owners can choose **Submit & preview Maker Plus** instead. Both are free. Imports and market applications keep their own destinations. See [how to count the actions and check the paid handoff](maker-plus-billing.md#joining-from-the-homepage).
+
 ## Welcome and workspace
 
 - An eligible pending owner gets a full-screen invitation on first arrival. The Enter button starts the animated opening and existing guitar from the same gesture. Sound is switchable before entering and during playback. Reduced motion and data saving use still chapters. Deep links, errors and direct product edits keep their original destination. Replay is available from the workspace. Motion and data preferences are respected. The film uses the active brand’s static mark, existing local footage and the shop's own details.
@@ -32,6 +39,8 @@ Website import reads public product data with the existing address checks and bo
 - Conversation lists show recent activity first. Inside a thread, the newest reply sits at the bottom. Search filters the loaded page. Direct messages, market questions and order contact keep their own access checks. Order summaries use recent shared correspondence only. Private notes stay out. Older messages remain available through order details.
 
 ## Verification
+
+Use `MarketManagementTest`, `CommunityLoginTest` and `BasketEventApplicationTest` to check the one-use link, resend, correction, application return and town suggestion. Include a lookalike email domain, a hidden town and a town shared by two states. After building the front end, run the “export maker Shopify onboarding browser fixtures” test with `MARKETPLACE_CONSOLE_FIXTURES=1`. Run `tests/e2e/marketplace/shopify-onboarding.spec.ts` with `playwright.marketplace.config.ts` on desktop Chromium and phone WebKit. The local pages replay synthetic responses. The handoff check inspects the inbox destination without opening a real mailbox.
 
 Exercise MakerShopifyLoginTest, BringShopTest, MarketManagementTest, MemberHomeTest and the marketplace Shopify onboarding, member home and management browser suites. Include a private shop, two roles, large collections, a real phone-sized WebKit viewport, interrupted setup, reduced motion and a draft reply edited by the maker. A real Shopify owner must still complete the provider handoff to verify live permissions. Do not send messages to customers during verification.
 
