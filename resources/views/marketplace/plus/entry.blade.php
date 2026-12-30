@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus')
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=3">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=4">
 @endpush
 @section('content')
 <div class="page-shell mplus">
@@ -16,6 +16,7 @@
                     <a class="mplus-choice" href="{{ route('marketplace.public.plus.workspace', $shop->id) }}">
                         <div>
                             <strong>{{ $shop->name }}</strong>
+                            @if($shop->status === 'suspended')<small>Billing only</small>@endif
                             @if($shop->city)<small>{{ $shop->city }}</small>@endif
                         </div>
                         <span class="sr-only">Open Maker Plus</span>
@@ -29,14 +30,15 @@
                         @csrf
                         <button class="button" type="submit">Sign in as a maker</button>
                     </form>
+                    <div class="mplus-links"><a href="{{ url('/join/maker') }}">Start a free shop</a></div>
                 @elseif($pending)
                     <a class="button mplus-start" href="{{ route('marketplace.public.sell') }}">Review shop setup</a>
-                    <p class="mplus-hint">You can subscribe once your shop is approved.</p>
+                    <p class="mplus-hint">Sign in again to verify your account and use Plus during review.</p>
                 @else
                     <a class="button mplus-start" href="{{ route('marketplace.public.sell') }}">Open a free shop</a>
                 @endif
                 @unless($pending)
-                    <p class="mplus-hint">Optional for approved shops. Cancel anytime.</p>
+                    <p class="mplus-hint">Optional. Start before shop approval. Cancel anytime.</p>
                 @endunless
             @endif
         </div>

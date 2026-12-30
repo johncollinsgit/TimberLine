@@ -360,7 +360,9 @@ test('supporter recognition includes verified channel purchases while protecting
 
 test('customer community navigation exposes only opted in profile and friend links', function () {
     $url = $this->network.'/profiles/person/';
-    $this->get($this->network)->assertOk()->assertSee('Join the community');
+    $this->get($this->network)->assertOk()->assertSee('Join the community')
+        ->assertSeeText('Join free')->assertSee('/join/shopper')->assertSeeText('Find your local crowd')
+        ->assertSeeText('Explore market updates')->assertDontSee('data-start-circle');
     $this->withSession(['marketplace_identity' => $this->fan->id])->get($this->network)->assertOk()
         ->assertSee('Set up my community profile')->assertDontSee('View my community profile');
     foreach ([$this->fan, $this->owner] as $person) {
@@ -483,6 +485,8 @@ test('connects a shopper to their circles, friends and ranked makers', function 
         }
     };
 
+    config(['marketplace.profile' => 'markets']);
+    $capture('guest', $this->get($this->network)->assertOk());
     DB::table('marketplace_social_people')->insert([
         ['identity_id' => $this->fan->id, 'public_name' => 'Jess Harper', 'discoverable' => true],
         ['identity_id' => $this->owner->id, 'public_name' => 'Mara Kim', 'discoverable' => true],

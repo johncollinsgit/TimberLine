@@ -64,7 +64,15 @@
             <a class="button" href="{{ $nextStep[2] }}">{{ $nextStep[1] }}</a>
         </section>
     @endif
-    @if($maker->status==='pending')<p>Profile in review</p>@endif
+    @if($maker->status==='pending')
+        <p>Profile in review</p>
+        @if(\App\Services\Marketplace\MakerPlusAccess::verifiedSession(request()))
+            <section class="panel setup-first-product" aria-label="Market planning">
+                <div><strong>Find your next market</strong><small>Track deadlines and draft applications during review.</small></div>
+                <a class="button secondary" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Maker Plus</a>
+            </section>
+        @endif
+    @endif
     @if($firstProduct)
         <section class="panel setup-first-product" aria-label="First product">
             <div><strong>Start with a product</strong><small>Save a photo and details while we review your shop.</small></div>

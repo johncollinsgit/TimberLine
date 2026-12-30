@@ -9,7 +9,7 @@ const origin = 'https://circle.test';
 const hub = origin+'/community/network';
 const fixture = name => readFileSync('storage/framework/testing/basket-review/social-hub-'+name+'.html','utf8');
 const pages = Object.fromEntries(
-    ['initial','invite','member','accepted','updated','top-eight'].map(name => [name,fixture(name)]),
+    ['guest','initial','invite','member','accepted','updated','top-eight'].map(name => [name,fixture(name)]),
 );
 
 for (const [engine,width] of [[webkit,320],[webkit,390],[chromium,1440]]) {
@@ -31,6 +31,7 @@ for (const [engine,width] of [[webkit,320],[webkit,390],[chromium,1440]]) {
                 return route.fulfill({contentType:'text/html',body:pages.accepted});
             }
             if (request.method() !== 'GET') return route.abort();
+            if (url.href === hub+'?guest') return route.fulfill({contentType:'text/html',body:pages.guest});
             if (url.href === hub) return route.fulfill({contentType:'text/html',body:accepted ? pages.updated : pages.initial});
             if (url.pathname === invitePath || url.pathname === memberPath || url.pathname === '/account/favorites') {
                 const name = url.pathname === invitePath ? 'invite' : url.pathname === memberPath ? 'member' : 'top-eight';
@@ -47,6 +48,15 @@ for (const [engine,width] of [[webkit,320],[webkit,390],[chromium,1440]]) {
                 await page.screenshot({path:process.env.SOCIAL_HUB_CAPTURE+'-'+name+'-'+width+'.png',animations:'disabled'});
             }
         };
+        await page.goto(hub+'?guest');
+        const join = page.getByRole('link',{name:'Join the community',exact:true});
+        await expect(join).toHaveText('Join free');
+        await expect(join).toHaveAttribute('href', /\/join\/shopper$/);
+        await expect(join).toHaveCSS('color','rgb(255, 255, 255)');
+        await expect(join).toHaveCSS('background-color','rgb(20, 59, 48)');
+        assert.ok((await join.boundingBox()).height >= 44);
+        await expect(page.getByRole('link',{name:'Explore market updates'})).toBeVisible();
+        await shot('guest');
         await page.goto(hub);
         const nav = page.getByRole('navigation',{name:'Community pages'});
         await expect(nav.getByRole('link',{name:/Friends/})).toHaveAttribute('aria-current','page');

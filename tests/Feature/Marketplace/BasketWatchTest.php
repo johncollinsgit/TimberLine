@@ -56,8 +56,10 @@ it('opens a player before the Clips shelf and links the same films from Communit
         ->assertSee('id="watch-card-'.$short->id.'"', false)->assertDontSee('private/raw.mp4');
     $watch->assertSeeInOrder(['aria-label="Video channels"', '/watch"', 'aria-current="page"', '/watch/clips', '/watch/live', 'class="cinema-search"'], false);
     $watch->assertSee('Join as a maker')->assertSee('Explore Community');
+    config(['marketplace.profile' => 'markets']);
     $live = $this->get($this->origin.'/watch/live')->assertOk()->assertSee('aria-label="Video channels"', false)
         ->assertSeeInOrder(['aria-label="Video channels"', '/watch/live"', 'aria-current="page"'], false)->assertSee('data-watch-tools')->assertDontSee('class="site-header"', false);
+    $live->assertSeeText('Featured replay')->assertSeeText($long->title)->assertSeeText('Browse videos');
     $full = $this->get($this->origin.'/watch/'.$long->id)->assertOk()->assertSee('data-watch-back')->assertDontSee('cinema-destinations')
         ->assertSee('data-film-stage')->assertDontSee('data-clips')
         ->assertSee('aria-label="Clips by Field Notes"', false)

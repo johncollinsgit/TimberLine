@@ -1,0 +1,48 @@
+.account-entry .join-film-open:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin: 12px 0;
+    padding: 6px 10px 6px 6px;
+    background: #f6f4eb;
+    color: #1e4232;
+    border: 1px solid #dfded1;
+    border-radius: 16px;
+    text-align: left;
+    font: 600 1rem/1.25 system-ui, sans-serif;
+    cursor: pointer;
+}
+.account-entry .join-film-open[hidden] { display: none; }
+.account-entry .join-film-open img { width: clamp(48px, 14vw, 68px); height: 52px; object-fit: cover; border-radius: 11px; }
+.account-entry .join-film-open small { display: block; font-size: .81rem; font-weight: 400; margin-top: 3px; color: #465a4d; }
+dialog.join-film {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #0c130e;
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    overflow: hidden;
+}
+dialog.join-film video { width: 100%; height: 100%; object-fit: contain; }
+dialog.join-film button {
+    position: absolute;
+    top: calc(12px + env(safe-area-inset-top));
+    right: calc(14px + env(safe-area-inset-right));
+    min-height: 44px;
+    width: auto;
+    background: #10241ee0;
+    color: white;
+    border: 1px solid #ffffff63;
+    border-radius: 32px;
+    padding: 0 16px;
+    font: 600 .9rem system-ui, sans-serif;
+    cursor: pointer;
+}
+body:has(.join-film[open]) { overflow: hidden; }

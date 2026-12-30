@@ -98,8 +98,12 @@
         @else
             <div class="store-preview-note">
                 <small>Preview only · Checkout unavailable</small>
-                @if($viewer)
-                    <a class="button secondary" href="{{ route('marketplace.public.account.favorites', ['view'=>'saved']) }}">View saved items</a>
+                @if(!$viewer && $row->maker->memberships()->where('active', true)->where('role', 'owner')->whereHas('identity', fn ($member) => $member->where('active', true))->exists())
+                    <a class="button" href="{{ route('marketplace.public.account', ['role'=>'customer', 'return_store'=>$row->id]) }}">Sign in to ask about availability</a>
+                @endif
+                <a class="button secondary" href="{{ route('marketplace.public.maker', $row->maker->slug) }}">Visit {{ $row->maker->name }}</a>
+                @if($viewer && $saved)
+                    <a class="text-link" href="{{ route('marketplace.public.account.favorites', ['view'=>'saved']) }}">View saved items</a>
                 @endif
             </div>
         @endif

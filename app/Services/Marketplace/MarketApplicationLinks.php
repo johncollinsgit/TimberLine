@@ -105,7 +105,12 @@ class MarketApplicationLinks
             return $actions;
         }
 
-        return collect([$this->guides->listing($reviewed, (bool) app(MakerPlusAccess::class)->activeIds($ids->all()))]);
+        $plus = (bool) app(MakerPlusAccess::class)->activeIds($ids->all());
+        if (! $plus && $shops->contains('status', 'pending') && CommunityPublishing::verified(request(), $member)) {
+            $plus = app(MakerPlusBilling::class)->paid()->whereIn('maker_id', $shops->where('status', 'pending')->pluck('id'))->exists();
+        }
+
+        return collect([$this->guides->listing($reviewed, $plus)]);
     }
 
     private function publicAction(Market $market, ?array $option, ?Maker $shop = null): ?array

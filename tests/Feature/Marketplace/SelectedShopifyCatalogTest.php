@@ -317,7 +317,17 @@ test('owners share individual variants with source price, inventory, photos and 
     $row->update(['snapshot' => $snapshot]);
     $this->get($this->host.'/shop?q=unrelated')->assertOk()->assertDontSee('Handmade bowl');
     $this->get($this->host.'/makers/selected-goods')->assertOk()->assertSee('/shop/store/'.$row->id)->assertSee('Handmade bowl');
-    $this->get($this->host.'/shop/store/'.$row->id)->assertOk()->assertSeeText('Preview only · Checkout unavailable')->assertDontSee('https://maker.example.test/products/bowl?variant=172');
+    $this->flushSession();
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+        config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
+        $folder = storage_path('framework/testing/marketplace-console');
+        Illuminate\Support\Facades\File::ensureDirectoryExists($folder);
+        file_put_contents($folder.'/selection-preview.html', $this->get($this->host.'/shop/store/'.$row->id)->assertOk()->getContent());
+    }
+    $this->get($this->host.'/shop/store/'.$row->id)->assertOk()->assertSeeText('Preview only · Checkout unavailable')
+        ->assertSeeText('Visit '.$this->maker->name)->assertSee('/makers/selected-goods')->assertDontSee('https://maker.example.test/products/bowl?variant=172');
+    $this->withSession(['marketplace_identity' => $this->owner->id]);
     $other = Tenant::create(['name' => 'Independent shop', 'slug' => 'independent-shop']);
     expect(fn () => $row->sourceReference(new Maker(['id' => $this->maker->id + 1])))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
     $this->shop->update(['tenant_id' => $other->id]);

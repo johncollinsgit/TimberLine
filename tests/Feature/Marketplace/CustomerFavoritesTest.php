@@ -54,7 +54,7 @@ test('an empty bag leads the signed-in shopper back to their current saves and m
     $fixture = getenv('EMPTY_BAG_FIXTURES');
     if ($fixture) {
         $this->withVite();
-        config(['marketplace.basket_design_preview' => true]);
+        config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
     }
     $capture = function (string $stage, $response) use ($fixture): void {
         if ($fixture) {
@@ -124,6 +124,7 @@ test('an empty bag leads the signed-in shopper back to their current saves and m
         ->get($this->market.'/cart')->assertOk()->assertDontSeeText('Saved for later')->assertDontSeeText('Shop Juniper Studio again');
     $this->flushSession();
     $capture('guest', $this->get($this->market.'/cart')->assertOk()->assertSeeText('Explore the goods')
+        ->assertSee('/shop/category/candles')->assertSeeText('Pottery')
         ->assertDontSeeText('Saved for later')->assertDontSeeText('Juniper Studio'));
     $this->withSession(['marketplace_identity' => $other->id])->get($this->market.'/cart')->assertOk()
         ->assertDontSeeText('Blue stoneware mug')->assertDontSeeText('Shop Juniper Studio again');

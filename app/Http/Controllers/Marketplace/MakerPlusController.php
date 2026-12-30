@@ -172,9 +172,13 @@ class MakerPlusController
     {
         abort_if($request->attributes->has('studio_maker'), 403);
         $owner = $this->member($request);
-        $maker = $this->plus->ownedShops($owner)->findOrFail($id);
+        $maker = $this->plus->workspaceShops($owner, includeBillingOnly: true)->findOrFail($id);
         $billing = $subscriptions->summary($id, $owner->id);
-        $eligible = $access->active($id);
+        if ($maker->status === 'suspended') {
+            return response()->view('marketplace.plus.billing-only', compact('maker', 'billing'))
+                ->header('Cache-Control', 'private, no-store');
+        }
+        $eligible = $access->planningActive($maker);
         $policy = PilotPolicy::current();
         $trial = DB::table('maker_plus_trials')->where('maker_id', $id)->first();
         $events = $this->plus->appearances()->where('maker.id', $id)->get();
@@ -191,8 +195,8 @@ class MakerPlusController
             'noteDates' => $planner ? app(MakerMarketNotes::class)->links($owner,
                 $planner['tracking']->concat($planner['matches']->items())->pluck('market'), true) : [],
             'digestReady' => $this->plus->digestReady(),
-            'activeTrial' => $trial && now()->gte($trial->started_at) && now()->lt($trial->ends_at),
-            'hasFilms' => (bool) $library->catalog(),
+            'activeTrial' => $maker->status === 'approved' && $trial && now()->gte($trial->started_at) && now()->lt($trial->ends_at),
+            'hasFilms' => $maker->status === 'approved' && (bool) $library->catalog(),
             'requested' => ! $eligible && ! $trial && $this->plus->invitations()->where('shop.id', $id)->exists(),
         ])->header('Cache-Control', 'private, no-store');
     }

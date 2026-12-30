@@ -1,7 +1,8 @@
 @extends('marketplace.layout')
 @section('title', 'Confirm sign-in')
 @section('content')
-@php($signup = request()->boolean('remember_workspace') && request()->boolean('password_setup') && !$followMaker && !$socialLogin)
+@php($quickMaker = $role === 'maker' && request()->boolean('quick_maker') && !request()->boolean('password_setup'))
+@php($signup = request()->boolean('remember_workspace') && ($quickMaker || request()->boolean('password_setup')) && !$followMaker && !$socialLogin)
 @if($signup)
     @push('head') @vite('resources/js/marketplace-account.js') @endpush
 @endif
@@ -9,7 +10,7 @@
     @if($signup)
     <span class="craft-kicker">{{ match ($role) { 'maker' => 'Maker signup', 'market' => 'Organizer signup', default => 'Market account' } }}</span>
     <h1>Confirm your email</h1>
-    <p>Confirm to sign in to {{ $marketBrand::name() }} and set your password.</p>
+    <p>Confirm to sign in to {{ $marketBrand::name() }}{{ $quickMaker ? ' and continue to your shop.' : ' and set your password.' }}</p>
     @else
     <span class="craft-kicker">Market account</span><h1>One more click.</h1>
     <p>@if($followMaker)Confirm to sign in and follow <strong>{{ $followMaker->name }}</strong>.@else Confirm here to sign in to {{ $marketBrand::name() }}.@endif</p>
@@ -18,6 +19,7 @@
     @endif
     <form method="post" action="/account/verify/{{ $token }}">@csrf <input type="hidden" name="role" value="{{ $role }}">
         @if(request()->boolean('password_setup'))<input type="hidden" name="password_setup" value="1">@endif
+        @if($quickMaker)<input type="hidden" name="quick_maker" value="1">@endif
         @if(request()->boolean('remember_workspace'))<input type="hidden" name="remember_workspace" value="1">@endif
         @foreach(Arr::except(\App\Services\Marketplace\MemberSession::makerClaimIntent(request()->only('role', 'claim_maker')), 'role') as $key => $value)
             <input type="hidden" name="{{ $key }}" value="{{ $value }}">

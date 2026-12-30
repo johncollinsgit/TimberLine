@@ -467,6 +467,10 @@ class MemberSession
                 }
             }
 
+            if ($shops->isEmpty() && ! empty($destination['quick_maker'])) {
+                return redirect()->route('marketplace.public.sell', ['start' => 'quick']);
+            }
+
             return redirect()->to(app(MakerWorkspaces::class)->home($shops, $home->shop, $destination['maker'] ?? null));
         }
         if ($destination['role'] === 'customer' && ($marketId = self::marketIntent($destination)['market'] ?? null)) {

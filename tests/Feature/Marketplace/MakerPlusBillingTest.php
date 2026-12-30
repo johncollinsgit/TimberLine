@@ -192,7 +192,45 @@ it('never lets a later closed attempt hide an active subscription or permit anot
     expect($this->stripe->starts)->toHaveCount(1);
 });
 
-it('requires an active approved owner, no unexpired legacy access, explicit consent and the isolated platform before Checkout', function () {
+it('unlocks only private planning after verified payment while the owner awaits review', function () {
+    DB::table('maker_plus_trials')->delete();
+    $this->shop->update(['status' => 'pending']);
+    $workspace = route('marketplace.public.plus.workspace', $this->shop->id);
+    $this->get(route('marketplace.public.plus.entry'))->assertRedirect($workspace);
+    $this->get($workspace)->assertOk()->assertSee('Continue to Stripe')->assertSee('Selling still requires shop approval');
+    $this->membership->update(['role' => 'staff']);
+    $this->get($workspace)->assertNotFound();
+    $this->post($this->checkout, $this->consent)->assertForbidden();
+    $this->membership->update(['role' => 'owner']);
+    ($this->start)();
+    $access = app(MakerPlusAccess::class);
+    expect($access->planningActive($this->shop))->toBeFalse();
+    ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
+    expect($access->planningActive($this->shop))->toBeTrue()
+        ->and($access->active($this->shop->id))->toBeFalse()
+        ->and($this->shop->fresh()->status)->toBe('pending');
+    $page = $this->get($workspace)->assertOk()->assertSee('Maker Plus tools')->assertSee('Manage billing');
+    $this->post(route('marketplace.public.plus.planner.preferences', $this->shop->id), [
+        'revision' => $page->viewData('planner')['revision'], 'zip' => '29601', 'radius' => 25,
+    ])->assertSessionHasNoErrors()->assertRedirect();
+    $assistant = route('marketplace.public.assistant.index', $this->shop->id);
+    $this->get($assistant)->assertOk()->assertSee('Add application');
+    $this->post($assistant, ['name' => 'Spring fair', 'url' => 'https://example.org/apply'])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get($assistant)->assertOk()->assertSee('Spring fair');
+    $this->get(route('marketplace.public.plus.notes', $this->shop->id))->assertOk();
+    $this->postJson($this->checkout, $this->consent)->assertConflict();
+    $this->shop->update(['status' => 'suspended']);
+    $this->get(route('marketplace.public.plus.entry'))->assertRedirect($workspace);
+    $this->get($workspace)->assertOk()->assertSee('Manage billing')->assertDontSee('Maker Plus tools')->assertDontSee('Continue to Stripe');
+    $this->get($assistant)->assertNotFound();
+    $this->post($this->portal)->assertRedirect('https://billing.stripe.com/p/fixture');
+    $this->post($this->checkout, $this->consent)->assertNotFound();
+    $this->shop->update(['status' => 'approved']);
+    expect($access->active($this->shop->id))->toBeTrue();
+    $this->assertDatabaseCount('maker_plus_subscriptions', 1);
+});
+
+it('requires an active owner with proof for pending shops, no unexpired legacy access, explicit consent and the isolated platform before Checkout', function () {
     $this->post($this->checkout)->assertSessionHasErrors('billing_consent');
     $this->post($this->checkout, ['billing_consent' => 'no'])->assertSessionHasErrors('billing_consent');
     $this->post($this->portal)->assertForbidden();
@@ -200,6 +238,9 @@ it('requires an active approved owner, no unexpired legacy access, explicit cons
     $this->post($this->checkout, $this->consent)->assertForbidden();
     $this->membership->update(['active' => true]);
     $this->shop->update(['status' => 'pending']);
+    $this->withSession(['marketplace_authenticated_at' => null])->post($this->checkout, $this->consent)->assertNotFound();
+    $this->withSession(['marketplace_authenticated_at' => now()->timestamp]);
+    $this->shop->update(['status' => 'suspended']);
     $this->post($this->checkout, $this->consent)->assertNotFound();
     $this->shop->update(['status' => 'approved']);
     DB::table('maker_plus_trials')->update(['ends_at' => now()->addSecond()]);

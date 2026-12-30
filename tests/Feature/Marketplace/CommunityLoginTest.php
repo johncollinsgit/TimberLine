@@ -495,6 +495,46 @@ test('a passwordless member can reset by email and an unknown address gets the s
     $this->post($this->site.'/account/set-password', ['password' => 'ignored'])->assertRedirect($this->site.'/account?access=reset');
 });
 
+test('a maker can apply from the homepage with a single use link and an explicit community promise', function () {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true, 'marketplace.maker_provider_signup' => false]);
+    $join = $this->site.'/join/maker';
+    $sell = $this->site.'/sell';
+    $this->get($this->site.'/')->assertOk()->assertSee('class="mb-start-shop"', false);
+    $this->get($join)->assertOk()->assertSee('name="quick_maker" value="1"', false)->assertSee('No password required.');
+    $payload = ['email' => 'quick@example.test', 'maker_guide' => '1', 'quick_maker' => '1'];
+    $this->post($join, $payload)->assertRedirect($sell);
+    $this->get($sell)->assertOk()->assertDontSee('set your password')->assertSee('name="quick_maker"', false);
+    $url = Mail::sent(MarketplaceSignInMail::class)->sole()->signInUrl;
+    expect($url)->toContain('quick_maker=1')->not->toContain('password_setup');
+    $this->get($url)->assertOk()->assertSee('Confirm sign-in')->assertSee('name="quick_maker"', false);
+    expect(LoginLink::sole()->consumed_at)->toBeNull();
+    $this->post(strtok($url, '?'), ['role' => 'maker', 'quick_maker' => '1', 'remember_workspace' => '1'])
+        ->assertRedirect($sell.'?start=quick')->assertSessionHas('marketplace_authenticated_at');
+    $this->get($sell.'?start=quick')->assertOk()->assertSee('Import')->assertSee('Submit application')
+        ->assertSee('name="maker_promise"', false)->assertDontSee('Review my page');
+    $details = ['name' => 'River Glass', 'story' => 'Blown glass', 'city' => 'Easley', 'quick_maker' => '1'];
+    $this->post($sell, $details)->assertSessionHasErrors('maker_promise');
+    $this->assertDatabaseMissing('marketplace_makers', ['name' => 'River Glass']);
+    $details['maker_promise'] = '1';
+    $response = $this->post($sell, $details)->assertSessionHasNoErrors();
+    $shop = \App\Models\Marketplace\Maker::where('name', 'River Glass')->sole();
+    $response->assertRedirect($this->site.'/maker/'.$shop->id.'/launch');
+    expect($shop->status)->toBe('pending');
+    $this->post($sell, $details)->assertSessionHasErrors('name');
+    expect(\App\Models\Marketplace\Maker::where('name', 'River Glass')->count())->toBe(1);
+    $this->post($url)->assertNotFound();
+
+    $this->flushSession();
+    $this->post($this->site.'/account/link', ['email' => $payload['email'], 'entry' => 'signin'])->assertRedirect();
+    $returnLink = Mail::sent(MarketplaceSignInMail::class)->last()->signInUrl;
+    $this->post($returnLink)->assertRedirect($this->site.'/maker/'.$shop->id);
+    $this->flushSession();
+    $this->post($join, $payload)->assertRedirect($sell);
+    $this->post(Mail::sent(MarketplaceSignInMail::class)->last()->signInUrl)
+        ->assertRedirect($this->site.'/maker/'.$shop->id);
+    expect(Identity::count())->toBe(1);
+});
+
 test('guided sign up keeps the maker role through email verification and returns to the same guide', function () {
     $sell = $this->site.'/sell';
     $this->get($sell)->assertSee('data-maker-guide="welcome"', false)->assertSee('Become a Maker');
@@ -511,6 +551,25 @@ test('guided sign up keeps the maker role through email verification and returns
     $this->get($sell)->assertSeeText('Check your email.');
     $this->get($sell)->assertDontSee($data['email'])->assertSee('data-maker-guide="welcome"', false);
 });
+
+test('signup offers an optional role-specific welcome film without autoplay', function (string $path) {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $this->withVite();
+    }
+    $response = $this->get($this->site.'/join/'.$path)->assertOk()
+        ->assertSee('data-join-film-open')->assertSee('data-film-src="/images/marketplace/films/welcome-'.$path.'"', false)
+        ->assertSee('Back to signup')->assertSee('playsinline controls preload="none"', false);
+    foreach (['', '-portrait'] as $format) {
+        expect(filesize(public_path("images/marketplace/films/welcome-{$path}{$format}-v1.mp4")))->toBeGreaterThan(10000);
+    }
+    $this->get($this->site.'/account')->assertDontSee('data-join-film-open');
+    if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
+        $folder = storage_path('framework/testing/marketplace-console');
+        Illuminate\Support\Facades\File::ensureDirectoryExists($folder);
+        file_put_contents($folder.'/join-film-'.$path.'.html', $response->getContent());
+    }
+})->with(['shopper', 'organizer']);
 
 test('each signup URL binds its role and link previews use the branded landscape card', function () {
     config(['marketplace.maker_provider_signup' => true]);

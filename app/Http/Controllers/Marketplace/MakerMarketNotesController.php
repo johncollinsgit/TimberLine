@@ -23,11 +23,12 @@ final class MakerMarketNotesController
         private MarketNotices $notices,
     ) {}
 
-    private function owner(Request $request, int $id, bool $writing = false): array
+    private function owner(Request $request, int $id, bool $writing = false, bool $library = false): array
     {
         $member = $this->access->identity($request);
         abort_unless($member && ! $request->attributes->has('studio_maker'), 403);
-        $shop = $this->plus->ownedShops($member)->when($writing, fn ($q) => $q->lockForUpdate())->findOrFail($id);
+        $shops = $library ? $this->plus->workspaceShops($member) : $this->plus->ownedShops($member);
+        $shop = $shops->when($writing, fn ($q) => $q->lockForUpdate())->findOrFail($id);
         if ($writing) {
             abort_unless($shop->memberships()->where('identity_id', $member->id)
                 ->where('role', 'owner')->where('active', true)->lockForUpdate()->first(), 403);
@@ -45,8 +46,8 @@ final class MakerMarketNotesController
 
     public function index(Request $request, int $id, MakerPlusAccess $access): Response|RedirectResponse
     {
-        [$maker, $member] = $this->owner($request, $id);
-        if (! $access->active($id)) {
+        [$maker, $member] = $this->owner($request, $id, library: true);
+        if (! $access->planningActive($maker)) {
             return to_route('marketplace.public.plus.workspace', $id)->header('Cache-Control', 'private, no-store');
         }
 
@@ -63,7 +64,7 @@ final class MakerMarketNotesController
         }
 
         return $this->page($event && $request->ajax() ? 'notes-detail' : 'notes',
-            compact('maker', 'event', 'entries') + ['hasPast' => $this->notes->past($maker, $member)->exists()]);
+            compact('maker', 'event', 'entries') + ['hasPast' => $maker->status === 'approved' && $this->notes->past($maker, $member)->exists()]);
     }
 
     public function mine(Request $request, int $id): Response

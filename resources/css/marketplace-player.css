@@ -10,6 +10,10 @@
     overflow:hidden;
     font:500 14px/1.3 "Segoe UI",system-ui,sans-serif;
 }
+.market-film-stage.mm-ready .film-first-frame { position:absolute; inset:0; width:100%; height:100%; margin:0; object-fit:contain; pointer-events:none; z-index:1; border-radius:0 }
+@media(min-aspect-ratio:1/2) {
+    .clip-screen .market-film-stage.mm-ready.is-vertical .film-first-frame { object-fit:cover }
+}
 .mm-ready:focus-visible {outline:3px solid #b35d2b;outline-offset:3px}
 .mm-ready video[data-watch-player] {display:block;position:relative;width:100%;height:auto;max-height:76svh;aspect-ratio:var(--mm-ratio,1.7778);margin:0 auto;object-fit:contain;cursor:pointer;touch-action:manipulation;border-radius:0}
 .mm-ready.mm-portrait-film video[data-watch-player]{height:min(75svh,145cqw);aspect-ratio:auto}

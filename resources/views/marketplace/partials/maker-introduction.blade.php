@@ -41,7 +41,7 @@
             @else
                 <p>Find vendor openings, plan your next markets and keep track of deadlines.</p>
             @endif
-            <small>Optional · Per approved shop, plus applicable tax</small>
+            <small>Optional · Per shop, plus applicable tax. Available during review.</small>
             <a href="{{ route('marketplace.public.plus.entry') }}">Explore Maker Plus
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
             </a>

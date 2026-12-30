@@ -1,6 +1,7 @@
 @php
     $base = route('marketplace.public.maker.dashboard', $maker->id);
     $approved = $maker->status === 'approved';
+    $canUsePendingPlus = $canPlanMarkets && $maker->status === 'pending' && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request());
     $groups = [
         'Quick access' => [
             'Products' => $base.'?tab=products',
@@ -17,7 +18,7 @@
             'Shopify' => $approved ? route('marketplace.public.selected-catalog', $maker->id) : null,
         ],
         'Profile & markets' => [
-            'Maker Plus' => $approved && $canPlanMarkets ? route('marketplace.public.plus.workspace', $maker->id) : null,
+            'Maker Plus' => $canPlanMarkets && ($approved || $canUsePendingPlus) ? route('marketplace.public.plus.workspace', $maker->id) : null,
             'Choose market dates' => $canPlanMarkets ? route('marketplace.public.maker.market-plan', $maker->id) : null,
             'Community' => session('marketplace_identity') ? route('marketplace.public.stories') : null,
             'My booth QR sign' => $approved ? route('marketplace.public.booth', $maker->id) : null,

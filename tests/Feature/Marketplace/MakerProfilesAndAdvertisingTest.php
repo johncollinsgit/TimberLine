@@ -548,7 +548,8 @@ test('the shop owner can send one free inquiry at the displayed placement price 
     $version = \App\Services\Marketplace\PilotPolicy::current()['version'];
     $quote = \App\Services\Marketplace\MarketplaceAdvertising::prices()['home'];
     $form = $this->withSession($me)->get($this->host.'/advertising?maker='.$this->maker->id)
-        ->assertOk()->assertSee('Send free inquiry')->assertSee('No payment or subscription');
+        ->assertOk()->assertSee('Send free inquiry')->assertSee('No payment or subscription')
+        ->assertSeeText('Example · Local Ad')->assertSeeText('One region · One month');
     expect(substr_count($form->getContent(), 'form="placement-request" name="placement"'))->toBe(6);
     $url = $this->host.'/maker/'.$this->maker->id.'/advertising';
     $inquiry = ['placement' => 'home', 'title' => 'Spring stoneware', 'brief' => 'A new bowl glaze', 'desired_start' => today()->addDay()->toDateString(), 'budget' => '', 'use_listed_price' => '1'];

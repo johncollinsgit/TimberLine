@@ -57,6 +57,23 @@ test('email-first signup explains the offer and fees without losing the address'
     expect(errors).toEqual([]);
 });
 
+test('a new maker can apply from one screen or choose the import path', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('express');
+    const form = page.locator('.maker-quick-start form');
+    await expect(page.getByRole('link', {name: /Import from website or Shopify/})).toHaveAttribute('href', /\/sell$/);
+    await form.getByLabel('Business or maker name').fill('River Glass');
+    await form.getByLabel('Town or city').fill('Easley');
+    await form.getByLabel('What do you make?').fill('Blown glass');
+    const submit = form.getByRole('button', {name: 'Submit application'});
+    await expect(submit).toBeVisible();
+    expect(await form.evaluate((el: HTMLFormElement) => el.checkValidity())).toBe(false);
+    await form.getByText('I will describe', {exact:false}).click();
+    await expect(form.getByRole('checkbox')).toBeChecked();
+    expect(await form.evaluate((el: HTMLFormElement) => el.checkValidity())).toBe(true);
+    expect(errors).toEqual([]);
+});
+
 test('a large import can be refreshed and selected by product or variant', async ({page, baseURL}) => {
     const {open, errors} = await onboarding(page, baseURL!);
     await open('catalog');

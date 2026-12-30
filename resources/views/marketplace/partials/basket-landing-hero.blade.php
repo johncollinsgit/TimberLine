@@ -25,6 +25,7 @@
         <div class="mb-feature-actions">
             <a href="{{ route('marketplace.public.shop') }}" data-home-path="shop">Shop handmade</a>
             <a href="{{ route('marketplace.public.markets') }}" data-home-path="markets">Find a market</a>
+            <a href="{{ route('marketplace.public.join.path', 'maker') }}" class="mb-start-shop">Start a shop</a>
         </div>
     </div>
     <div class="mb-film-controls" role="group" aria-label="Market films" hidden>

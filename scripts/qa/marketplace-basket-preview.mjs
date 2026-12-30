@@ -97,7 +97,15 @@ async function check(engine) {
                     const dots = page.locator('.mb-film-dot');
                     const next = dots.nth(1);
                     const ctas = page.locator('.mb-feature-actions a');
-                    assert.equal(await ctas.count(), 2);
+                    assert.equal(await ctas.count(), 3);
+                    const start = page.locator('.mb-feature-actions .mb-start-shop');
+                    assert.equal(await start.innerText(), 'Start a shop');
+                    assert.equal(await start.evaluate(a => new URL(a.href).pathname), '/join/maker');
+                    assert.ok(await start.evaluate(a => {
+                        const rect = a.getBoundingClientRect();
+                        return rect.height >= 44 && rect.top >= 0 && rect.bottom <= innerHeight
+                            && rect.left >= 0 && rect.right <= innerWidth;
+                    }), message + ' maker signup should be visible without scrolling');
                     const buttons = await ctas.evaluateAll(links => links.map(a => a.getBoundingClientRect().top));
                     assert.equal(buttons[0], buttons[1], message + ' wrapped homepage links');
                     assert.equal(await page.locator('.mb-feature-copy p').count(), 0);

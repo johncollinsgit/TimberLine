@@ -6,6 +6,8 @@
     $returning = $memberships->isNotEmpty();
     $canConnectShopify = app(\App\Services\Marketplace\EvergroveChannelInstallation::class)->canStartInstall();
     $canConnectSquarespace = app(\App\Services\Marketplace\SquarespaceConnection::class)->ready();
+    $quickStart = $identity && !$returning && !$preview && !$previewMissing && empty($shopifyDomain)
+        && (request()->query('start') === 'quick' || old('quick_maker') === '1');
     $quickLink = !empty($shopifyDomain) && !$hasShops && !$preview;
     $first = match (true) {
         !$identity && session('maker_link_sent') => 'sent',
@@ -22,6 +24,9 @@
         default => 'website',
     };
 @endphp
+@if($quickStart)
+    @include('marketplace.partials.maker-quick-start')
+@else
 <div class="maker-guide" data-maker-guide="{{ $first }}">
     @unless($identity)
         @php($marketReturn = \App\Services\Marketplace\MemberSession::marketIntent(['market' => old('market')]))
@@ -54,6 +59,7 @@
                 <input type="hidden" name="role" value="maker">
                 <input type="hidden" name="maker_guide" value="1">
                 @if($marketReturn)<input type="hidden" name="market" value="{{ $marketReturn['market'] }}">@endif
+                <input type="hidden" name="quick_maker" value="1">
                 <label>Email address<input type="email" name="email" placeholder="you@example.com" autocomplete="email" value="{{ old('email') }}" required maxlength="254"></label>
                 <button class="guide-primary" type="submit">Email me a link</button>
 
@@ -63,7 +69,7 @@
         @if(session('maker_link_sent'))
             <section data-guide-step="sent">
                 <h1>Check your email.</h1>
-                <p>Open the link sent to <strong>{{ old('email') }}</strong> within 15 minutes to set your password.</p>
+                <p>Open the link sent to <strong>{{ old('email') }}</strong> within 15 minutes {{ session('quick_maker') ? 'to sign in.' : 'to set your password.' }}</p>
                 @if($marketReturn)
                     <p>Use this browser to return to your market application.</p>
                 @else
@@ -73,6 +79,7 @@
                     @csrf
                     @if($marketReturn)<input type="hidden" name="market" value="{{ $marketReturn['market'] }}">@endif
                     <input type="hidden" name="maker_guide" value="1">
+                    @if(session('quick_maker'))<input type="hidden" name="quick_maker" value="1">@endif
                     <input type="hidden" name="email" value="{{ old('email') }}">
                     <button class="guide-primary" type="submit">Send another link</button>
                 </form>
@@ -193,9 +200,7 @@
                     </div>
                 @endif
                 <div class="guide-profile-fields">
-                <label>{{ !empty($preview['items']) ? 'Shop name' : 'Business or maker name' }}<input name="name" value="{{ $fields['name'] ?? '' }}" required maxlength="160" autocomplete="organization"></label>
-                <label>Town or city<input name="city" value="{{ $fields['city'] ?? '' }}" required maxlength="100" autocomplete="address-level2"></label>
-                <label>What do you make?<textarea name="story" required rows="2" maxlength="5000" placeholder="One sentence is enough.">{{ $fields['story'] ?? '' }}</textarea></label>
+                @include('marketplace.partials.maker-basic-fields')
                 </div>
                 <details data-import-category @if($quickLink) hidden @endif @if(!empty($fields['category']) || $errors->has('category')) open @endif>
                     <summary>Default product category (optional)</summary>
@@ -243,4 +248,5 @@
         <a class="guide-link" href="{{ route('marketplace.public.fees') }}" target="_blank" rel="noopener">Full fee details</a>
     </section>
 </div>
+@endif
 @endsection

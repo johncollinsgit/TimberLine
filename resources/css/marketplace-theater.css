@@ -277,11 +277,25 @@ html[data-basket-preview] .cinema [data-watch-card] { scroll-margin-top:14px; }
 .cinema-destinations a[aria-current] { color:var(--leaf); background:#f4c67616 }
 .cinema-destinations a:hover { background:#ffffff16; color:var(--ink) }
 .cinema-bar:has(.cinema-destinations) .cinema-search { min-width:0 }
+body.cinema-page:has(.cinema-broadcast) { display:flex; flex-direction:column; min-height:100svh }
+body.cinema-page:has(.cinema-broadcast) #main { flex:1; display:flex; flex-direction:column }
+.cinema:has(.cinema-broadcast) { flex:1; display:flex; flex-direction:column }
+.cinema:has(.cinema-broadcast) .cinema-bar { margin-block:0 }
 .cinema-broadcast { max-width:1050px; padding:16px }
 .cinema-broadcast .cinema-empty { margin:0 auto 24px }
 .cinema-broadcast .cinema-empty h2 { font-size:16px; line-height:1.5; font-weight:500; margin:8px 0 20px; color:var(--muted) }
-.cinema-broadcast .recent-film { max-width:680px; margin:16px auto; text-align:left }
-.cinema-broadcast .recent-film h3 { font-size:20px; margin:0 }
+.cinema-broadcast .recent-film { margin:16px auto 24px; max-width:960px; text-align:left; background:#171c19; border:1px solid #ffffff18; border-radius:20px; overflow:hidden }
+.cinema-broadcast .recent-info { padding:20px; min-width:0 }
+.cinema-broadcast .recent-info > small { color:var(--leaf); font-size:14px; font-weight:600 }
+.cinema-broadcast .recent-film h3 { font-size:clamp(22px,3vw,34px); line-height:1.18; margin:8px 0; color:var(--ink); text-wrap:balance; overflow-wrap:anywhere }
+.cinema-broadcast .recent-film .market-film { margin:0; min-width:0 }
+.cinema-broadcast .recent-film .film-links { padding-inline:14px }
+.cinema-broadcast .recent-film .market-film-stage { border-radius:0 }
+@media(min-width:760px) {
+    .cinema-broadcast .recent-film { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); align-items:center }
+    .cinema-broadcast .recent-film .market-film { grid-column:1; grid-row:1 }
+    .cinema-broadcast .recent-info { padding:clamp(20px,3vw,36px) }
+}
 .cinema-broadcast .recent-film p { font-size:14px; margin:4px 0 12px }
 .cinema-broadcast .recent-film a { text-decoration:underline; text-underline-offset:3px }
 .cinema-broadcast .cinema-more-films {

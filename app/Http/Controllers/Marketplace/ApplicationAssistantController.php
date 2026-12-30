@@ -35,12 +35,13 @@ final class ApplicationAssistantController
     private function owner(Request $request, int $id, bool $write = false, bool $lock = false): array
     {
         abort_if($request->attributes->has('studio_maker'), 403);
-        $owner = $this->access->identity($request)?->id;
-        abort_unless($owner, 403);
-        $maker = Maker::where('status', 'approved')->when($lock, fn ($q) => $q->lockForUpdate())->findOrFail($id);
+        $member = $this->access->identity($request);
+        abort_unless($member, 403);
+        $owner = $member->id;
+        $maker = Maker::whereIn('status', MakerPlusAccess::workspaceStatuses($request, $member))->when($lock, fn ($q) => $q->lockForUpdate())->findOrFail($id);
         abort_unless($maker->memberships()->where('identity_id', $owner)->where('active', true)->where('role', 'owner')
             ->when($lock, fn ($q) => $q->lockForUpdate())->first(), 403);
-        $active = config('marketplace.applications') && $this->plus->active($id);
+        $active = config('marketplace.applications') && $this->plus->planningActive($maker);
         abort_if($write && ! $active, 403);
 
         return [$maker, $owner, $active];

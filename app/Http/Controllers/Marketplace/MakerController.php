@@ -126,6 +126,13 @@ class MakerController extends Controller
             && cache()->has('mm-shopify-handoff:'.hash('sha256', $handle));
         $destination = null;
         $maker = DB::transaction(function () use ($catalog, $identity, $data, $intake, $preview, $selected, $quick, $handle, $request, &$destination) {
+            if ($request->boolean('quick_maker')) {
+                // The first-shop form may be replayed by a double tap or a browser retry.
+                $identity->newQuery()->whereKey($identity->id)->lockForUpdate()->firstOrFail();
+                if ($identity->memberships()->where('active', true)->where('role', 'owner')->exists()) {
+                    throw ValidationException::withMessages(['name' => 'You already have a maker page. Open it below or choose Add another maker page.']);
+                }
+            }
             $maker = $catalog->apply($identity, $data);
             app(MakerPromise::class)->sign($identity, $maker);
             if ($quick) {

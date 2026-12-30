@@ -30,6 +30,24 @@
     margin: 12px 0 0; padding: 10px 16px; border: 0; border-radius: 12px; color: #fffef7; background: #173f30;
     font: 600 17px/1.25 var(--sans); box-shadow: 0 3px 6px #18382b12; cursor: pointer; text-decoration: none;
 }
+.maker-guide.maker-quick-start {
+    width: min(100%, 34rem); padding: clamp(16px, 3vw, 30px);
+    background: #fffefa; border: 1px solid #dedccc; border-radius: 20px;
+}
+.maker-quick-start .guide-primary { border-radius: 28px; font-size: 16px; text-align: center; }
+@media (max-width: 480px) {
+    .maker-quick-start .guide-primary.guide-website { font-size: 14px; padding-inline: 10px; gap: 8px; }
+}
+.maker-quick-start .guide-cost { text-align: center; margin: 0; }
+.maker-quick-start .maker-promise label.form-choice {
+    display: flex; align-items: flex-start; gap: 10px; margin-bottom: 0; padding: 11px;
+    font-size: 14px; background: #f0f3e9; border-radius: 14px; cursor: pointer;
+}
+.maker-quick-start .maker-promise input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+@media (min-width: 660px) {
+    .maker-quick-start .guide-profile-fields { display:grid; grid-template-columns:1fr 1fr; column-gap: 14px; }
+    .maker-quick-start .guide-profile-fields label:last-child { grid-column: 1 / -1; }
+}
 .maker-guide .guide-sync { display: block; text-align: center; margin-top: .5rem; }
 .maker-guide .guide-divider { display: flex; align-items: center; gap: 12px; color: #556a60; margin: 14px 0; }
 .maker-guide .guide-divider::before, .maker-guide .guide-divider::after { content: ""; height: 1px; background: #d7dfd3; flex: 1; }

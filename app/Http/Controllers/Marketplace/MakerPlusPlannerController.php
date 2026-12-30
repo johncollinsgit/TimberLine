@@ -26,9 +26,9 @@ final class MakerPlusPlannerController
     {
         $member = $this->access->identity($request);
         abort_unless($member && ! $request->attributes->has('studio_maker'), 403);
-        $shop = Maker::where('status', 'approved')->when($writing, fn ($query) => $query->lockForUpdate())->findOrFail($id);
+        $shop = Maker::whereIn('status', MakerPlusAccess::workspaceStatuses($request, $member))->when($writing, fn ($query) => $query->lockForUpdate())->findOrFail($id);
         abort_unless($shop->memberships()->where('identity_id', $member->id)->where('role', 'owner')->where('active', true)
-            ->when($writing, fn ($query) => $query->lockForUpdate())->first() && $this->plus->active($id), 403);
+            ->when($writing, fn ($query) => $query->lockForUpdate())->first() && $this->plus->planningActive($shop), 403);
 
         return [$shop, $member->id];
     }
