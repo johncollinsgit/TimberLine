@@ -79,6 +79,47 @@ beforeEach(function () {
 
 afterEach(fn () => Carbon::setTestNow());
 
+it('lets a first shop choose the offer on submit with no billing consent and a free route back', function () {
+    $new = Identity::create(['email' => 'new-shop@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $new->id, 'marketplace_authenticated_at' => now()->timestamp]);
+    $sell = 'https://marketsandmakers.test/sell';
+    $this->get($sell.'?start=quick')->assertOk()->assertSeeInOrder(['Submit application', 'value="preview_plus"'], false)
+        ->assertDontSee('billing_consent');
+    $details = ['name' => 'River Glass', 'story' => 'Blown glass', 'city' => 'Easley', 'quick_maker' => '1', 'after_signup' => 'preview_plus'];
+    $this->post($sell, $details)->assertSessionHasErrors('maker_promise');
+    $details['maker_promise'] = '1';
+    $response = $this->post($sell, $details)->assertSessionHasNoErrors();
+    $shop = Maker::where('name', 'River Glass')->sole();
+    $workspace = route('marketplace.public.plus.workspace', $shop->id);
+    $response->assertRedirect($workspace);
+    $this->get($workspace)->assertOk()->assertSee('Application received. Plus is optional.')
+        ->assertSee('Continue free setup')->assertSee('value="monthly-v2"', false)
+        ->assertSee('data-plus-sample', false)->assertSeeText('Blown glass')->assertDontSee('Oak Paper');
+    $this->post($sell, $details)->assertSessionHasErrors('name');
+    expect($shop->status)->toBe('pending')->and(Maker::where('name', 'River Glass')->count())->toBe(1);
+    $this->assertDatabaseCount('maker_plus_subscriptions', 0);
+    Http::assertNothingSent();
+});
+
+it('previews only this owner’s reusable shop answers without saving or sending them', function () {
+    DB::table('maker_plus_trials')->delete();
+    $this->shop->update(['status' => 'pending', 'private_details' => ['application_details' => [
+        $this->owner->id => ['statement' => 'Printed <by hand>', 'answers' => ['process' => 'Private technique']],
+        992 => ['statement' => 'Other owner answers'],
+    ]]]);
+    $workspace = route('marketplace.public.plus.workspace', $this->shop->id);
+    $response = $this->get($workspace)->assertOk()
+        ->assertViewHas('applicationPreview', ['name' => 'Oak Paper', 'city' => 'Easley', 'statement' => 'Printed <by hand>'])
+        ->assertSee('data-plus-sample', false)->assertSee('Printed &lt;by hand&gt;', false)
+        ->assertDontSee('Printed <by hand>', false)->assertDontSee('Private technique')->assertDontSee('Other owner answers');
+    expect($response->headers->get('Cache-Control'))->toContain('private', 'no-store');
+    config(['marketplace.applications' => false]);
+    $this->get($workspace)->assertOk()->assertViewHas('applicationPreview', [])
+        ->assertDontSee('data-plus-sample', false)->assertDontSee('Printed &lt;by hand&gt;', false);
+    $this->assertDatabaseCount('maker_plus_subscriptions', 0);
+    Http::assertNothingSent();
+});
+
 it('shows My applications for current and previous access only when the assistant is enabled', function () {
     if (! Route::has('marketplace.public.assistant.index')) {
         Route::domain(config('marketplace.host'))->get('/test-assistant/{id}', fn () => abort(404))
@@ -198,17 +239,29 @@ it('unlocks only private planning after verified payment while the owner awaits 
     $workspace = route('marketplace.public.plus.workspace', $this->shop->id);
     $this->get(route('marketplace.public.plus.entry'))->assertRedirect($workspace);
     $this->get($workspace)->assertOk()->assertSee('Continue to Stripe')->assertSee('Selling still requires shop approval');
+    $return = $workspace.'?checkout=return';
+    $this->get($return)->assertOk()->assertHeader('X-Maker-Plus-Ready', '0')->assertSee('Continue to Stripe')
+        ->assertDontSee('data-plus-confirming', false)->assertDontSee('data-plus-ready', false);
     $this->membership->update(['role' => 'staff']);
     $this->get($workspace)->assertNotFound();
+    $this->get($return)->assertNotFound();
     $this->post($this->checkout, $this->consent)->assertForbidden();
     $this->membership->update(['role' => 'owner']);
     ($this->start)();
     $access = app(MakerPlusAccess::class);
+    $this->get($return)->assertOk()->assertHeader('X-Maker-Plus-Ready', '0')->assertSee('data-plus-confirming', false)
+        ->assertSee('href="'.$return.'">Check status', false)
+        ->assertDontSee('Maker Plus tools')->assertDontSee('billing_consent', false)->assertDontSee('data-plus-ready', false);
+    $this->call('HEAD', $return)->assertOk()->assertHeader('X-Maker-Plus-Ready', '0');
+    $this->get($workspace)->assertOk()->assertSee('Resume checkout')->assertDontSee('data-plus-confirming', false);
     expect($access->planningActive($this->shop))->toBeFalse();
     ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
     expect($access->planningActive($this->shop))->toBeTrue()
         ->and($access->active($this->shop->id))->toBeFalse()
         ->and($this->shop->fresh()->status)->toBe('pending');
+    $this->call('HEAD', $return)->assertOk()->assertHeader('X-Maker-Plus-Ready', '1');
+    $this->get($return)->assertOk()->assertHeader('X-Maker-Plus-Ready', '1')->assertSee('data-plus-ready', false)->assertSee('Maker Plus tools')
+        ->assertDontSee('data-plus-confirming', false)->assertDontSee('billing_consent', false);
     $page = $this->get($workspace)->assertOk()->assertSee('Maker Plus tools')->assertSee('Manage billing');
     $this->post(route('marketplace.public.plus.planner.preferences', $this->shop->id), [
         'revision' => $page->viewData('planner')['revision'], 'zip' => '29601', 'radius' => 25,
@@ -266,6 +319,7 @@ it('requires an active owner with proof for pending shops, no unexpired legacy a
 });
 
 it('starts the first month directly for a new shop, freezes the request and never grants from the browser', function () {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
     DB::table('maker_plus_trials')->delete();
     $this->get(route('marketplace.public.plus.workspace', $this->shop->id))->assertOk()
         ->assertSee('Continue to Stripe')->assertSee('Renews monthly')->assertSee('plus applicable tax')->assertSee('value="monthly-v2"', false)
@@ -275,6 +329,7 @@ it('starts the first month directly for a new shop, freezes the request and neve
     $this->stripe->fail = '/v1/checkout/sessions';
     $this->postJson($this->checkout, $this->consent)->assertStatus(503);
     $this->stripe->fail = null;
+    config(['marketplace.profile' => 'basket']);
     $this->post($this->checkout, $this->consent + ['price' => 'price_free', 'customer' => 'cus_other', 'maker_id' => 88])
         ->assertRedirect('https://checkout.stripe.com/c/pay/fixture');
     $this->post($this->checkout, $this->consent)->assertRedirect('https://checkout.stripe.com/c/pay/fixture');
@@ -288,9 +343,16 @@ it('starts the first month directly for a new shop, freezes the request and neve
     expect($body['mode'])->toBe('subscription')->and($body['line_items'][0]['price'])->toBe('price_plus')
         ->and((int) $body['line_items'][0]['quantity'])->toBe(1)
         ->and($body['subscription_data'])->toBe(['metadata' => ['maker_plus' => $row->uuid, 'maker_id' => (string) $this->shop->id, 'maker_plus_offer' => 'monthly-v2']])
-        ->and($body['success_url'])->toBe('https://marketsandmakers.test/maker/'.$this->shop->id.'/upcoming-markets')
+        ->and($body['branding_settings'])->toEqual([
+            'display_name' => 'Markets & Makers', 'background_color' => '#fffef9',
+            'button_color' => '#214a37', 'border_style' => 'pill',
+        ])
+        ->and($body['success_url'])->toBe('https://marketsandmakers.test/maker/'.$this->shop->id.'/upcoming-markets?checkout=return')
+        ->and($body['cancel_url'])->toBe('https://marketsandmakers.test/maker/'.$this->shop->id.'/upcoming-markets')
         ->and($body['automatic_tax']['enabled'])->toBe('true')
-        ->and($body)->not->toHaveKeys(['customer', 'customer_email', 'payment_method_types']);
+        ->and($body['billing_address_collection'])->toBe('required')
+        ->and($body)->not->toHaveKeys(['customer', 'customer_email', 'payment_method_types', 'allowed_payment_method_types',
+            'excluded_payment_method_types', 'payment_method_configuration', 'wallet_options']);
     $this->stripe->session['status'] = 'complete';
     $this->post($this->checkout, $this->consent)->assertRedirect(route('marketplace.public.plus.workspace', $this->shop->id));
     expect(($this->active)())->toBeFalse()->and(($this->summary)()['status'])->toBe('pending');

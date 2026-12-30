@@ -1,14 +1,12 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus')
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=4">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=5">
 @endpush
 @section('content')
 <div class="page-shell mplus">
     <section class="mplus-offer" aria-labelledby="plus-title">
-        <div class="mplus-photo"><img src="/images/marketplace/welcome/market.webp" alt="" fetchpriority="high">
-            <span class="mplus-badge">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus</span>
-        </div>
+        @include('marketplace.plus.market-preview')
         <div class="mplus-copy">
             @if($shops->isNotEmpty())
                 <h1 id="plus-title">Choose your shop</h1>

@@ -16,6 +16,7 @@ use App\Services\Marketplace\EventPacking;
 use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerFinances;
 use App\Services\Marketplace\MakerHome;
+use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MakerPlusDashboard;
 use App\Services\Marketplace\MakerProfile;
 use App\Services\Marketplace\MakerPromise;
@@ -188,6 +189,13 @@ class MakerController extends Controller
         if ($request->filled('website') || ! empty($preview['items'])) {
             return redirect()->route('marketplace.public.bring', $maker->id)
                 ->with('status', 'Application received. Choose what to bring while we review it.');
+        }
+
+        // Only the destination changes. Billing consent always belongs to the separate offer.
+        if ($request->boolean('quick_maker') && $request->input('after_signup') === 'preview_plus'
+            && MakerPlusAccess::verifiedSession($request) && ! $request->attributes->has('studio_maker')) {
+            return redirect()->route('marketplace.public.plus.workspace', $maker->id)
+                ->with('plus_shop_received', $maker->id);
         }
 
         return redirect()->route('marketplace.public.maker.setup', $maker->id)->with('status', 'Application received.');

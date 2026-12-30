@@ -1,3 +1,7 @@
+## Markets & Makers / Maker Plus at signup
+
+Verified makers can submit a free application and preview Maker Plus in the same step. The main button still opens free setup. The welcome film and workspace also offer a direct route to Plus. The offer shows nearby dates when available and lets owners preview which answers they can reuse. After Stripe confirms payment, the planner points to a market or the first private application. A delayed confirmation keeps the owner on a payment status screen.
+
 ## Markets & Makers / First shop and welcome films
 
 Start a shop opens a passwordless email signup with a short manual application and the existing import route. A verified owner can subscribe to private Maker Plus tools during review. Approval still controls selling and public shop visibility. Shopper and organizer signup include optional 19-second films with the existing guitar track, inline controls and a return to the form.

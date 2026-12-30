@@ -3,6 +3,7 @@
 @php
     $sellingPaths = \App\Services\Marketplace\SellerLaunch::PATHS;
     $sellingPaths['marketplace'] = \App\Services\Marketplace\MarketplaceBrand::name();
+    $showPlanning = $maker->status === 'pending' && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request());
 @endphp
 @push('head')
 <style>
@@ -13,9 +14,15 @@
 .setup-guide .shop-title img{width:34px;height:34px;object-fit:cover;border-radius:50%}
 .setup-guide .shop-title a{margin-left:auto;flex:none;line-height:44px;font-size:14px}
 .mm-console .setup-guide .panel{padding:0 14px;margin:5px 0}
-.mm-console .setup-guide .panel.setup-first-product{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 14px;margin-bottom:10px}
-.setup-first-product .button{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
-@media(max-width:480px){.setup-first-product .button{width:100%}}
+.mm-console .setup-guide .panel.setup-first-product{display:grid;grid-template-columns:minmax(0,1fr) 164px;align-items:center;gap:10px 12px;padding:14px;margin-bottom:10px}
+.mm-console .setup-guide .setup-first-product .button{font-size:14px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:99px}
+.setup-guide .setup-first-product .mh-icon{width:18px;height:18px}
+.mm-console .setup-guide .panel.setup-planning{background:#edf3e9;border-color:#cbdcc9}
+.setup-planning .button .mh-icon{color:#f6d89e}
+.setup-guide .setup-status{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0;min-height:44px}
+.setup-guide button[data-welcome-replay]:not([hidden]){font:600 14px var(--sans,system-ui);background:none;color:#244d39;border:0;padding:0;min-height:44px;cursor:pointer}
+@media(min-width:1080px){.setup-guide button[data-welcome-replay]{display:none}}
+@media(max-width:540px){.mm-console .setup-guide .panel.setup-first-product{grid-template-columns:minmax(0,1fr)}}
 .setup-guide summary,.setup-guide .step{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;line-height:1.22;cursor:pointer;font-size:15px;text-decoration:none}
 .setup-guide summary span,.setup-guide .step span,.setup-guide .step:hover b{font-size:14px;color:#29563e;text-align:right;text-decoration:underline;text-underline-offset:3px}
 .setup-guide summary:after,.setup-guide summary::-webkit-details-marker{display:none}
@@ -65,18 +72,25 @@
         </section>
     @endif
     @if($maker->status==='pending')
-        <p>Profile in review</p>
-        @if(\App\Services\Marketplace\MakerPlusAccess::verifiedSession(request()))
-            <section class="panel setup-first-product" aria-label="Market planning">
-                <div><strong>Find your next market</strong><small>Track deadlines and draft applications during review.</small></div>
-                <a class="button secondary" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">Maker Plus</a>
+        <div class="setup-status">
+            Profile in review
+            <button type="button" data-welcome-replay hidden>Replay welcome</button>
+        </div>
+        @if($showPlanning)
+            <section class="panel setup-first-product setup-planning" aria-label="Market planning">
+                <div><strong>Find your next market</strong><small>See dates and track application deadlines.</small></div>
+                <a class="button" href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">
+                    @include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus
+                </a>
             </section>
         @endif
     @endif
     @if($firstProduct)
         <section class="panel setup-first-product" aria-label="First product">
             <div><strong>Start with a product</strong><small>Save a photo and details while we review your shop.</small></div>
-            <a class="button" href="{{ route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>'products','new'=>1]) }}#new-product">Add a product</a>
+            <a @class(['button', 'secondary' => $showPlanning]) href="{{ route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>'products','new'=>1]) }}#new-product">
+                @include('marketplace.partials.maker-glyph', ['glyph'=>'plus']) Add a product
+            </a>
         </section>
     @endif
     <section class="panel">

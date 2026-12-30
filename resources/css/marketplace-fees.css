@@ -35,6 +35,11 @@
     background: #fffefa; border: 1px solid #dedccc; border-radius: 20px;
 }
 .maker-quick-start .guide-primary { border-radius: 28px; font-size: 16px; text-align: center; }
+.maker-quick-start .guide-primary.guide-preview-plus {
+    background:#edf2e7; color:#173f30; gap:7px; padding-inline:10px; margin-top:8px; box-shadow:none;
+}
+.maker-quick-start .guide-primary.guide-preview-plus:is(:hover,:focus-visible) { background:#e1ebd8; }
+.maker-quick-start .guide-preview-plus svg { flex:none; width:18px; height:18px; fill:#ecc587; stroke:#754923; }
 @media (max-width: 480px) {
     .maker-quick-start .guide-primary.guide-website { font-size: 14px; padding-inline: 10px; gap: 8px; }
 }
