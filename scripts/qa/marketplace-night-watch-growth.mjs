@@ -112,6 +112,32 @@ for (const [name,engine,width,height] of [['desktop',chromium,1440,930],['phone'
                 await fit();
             }
         }
+        // Reproduce a crowded network. Each visible dot must win over adjacent hit areas.
+        const nodes = data.growth.network.nodes;
+        for (let i=nodes.length; i<105; i++) {
+            nodes.push({key:'dense-'+i,type:'market',name:'Test Market '+i,events:{},dates:[]});
+        }
+        await click('[data-panel=network]');
+        await click('#nw-refresh');
+        await q('.nw-point[data-key="dense-104"]').waitFor();
+        for (const w of name==='phone' ? [320,390,430] : [390,1440]) {
+            await page.setViewportSize({width:w,height});
+            await q('.nw-viewport').evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
+            const misses = await q('.nw-point').evaluateAll(buttons => buttons.filter(b => {
+                const r = b.getBoundingClientRect();
+                const hit = document.elementFromPoint(Math.round(r.x+r.width/2),Math.round(r.y+r.height/2));
+                return !b.contains(hit);
+            }).length);
+            assert.equal(misses,0,`${name} at ${w}px: ${misses} node centers missed`);
+            const dot = q('.nw-point[data-key="dense-100"]');
+            const box = await dot.boundingBox();
+            const point = [box.x+box.width/2,box.y+box.height/2];
+            if (name==='phone') await page.touchscreen.tap(...point);
+            else await page.mouse.click(...point);
+            assert.equal(await q('#nw-selection h3').textContent(),'Test Market 100');
+            await q('.nw-point[data-key="dense-101"]').press('Enter');
+            assert.equal(await q('#nw-selection h3').textContent(),'Test Market 101');
+        }
         expired = true;
         await click('#nw-refresh');
         await q('text=Access expired. Sign in again.').waitFor();
