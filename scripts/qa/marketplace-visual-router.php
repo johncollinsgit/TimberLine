@@ -58,7 +58,7 @@ if ($path === '/qa/guide' || $path === '/qa/video' || $moreShorts) {
     $name = match (true) {
         $path === '/qa/guide' => isset($_GET['clips']) ? 'video-clips' : 'video-player',
         $moreShorts => 'video-shorts-next',
-        in_array($fixture, ['editor', 'player', 'youtube', 'inline', 'shorts'], true) => 'video-'.$fixture,
+        in_array($fixture, ['editor', 'player', 'youtube', 'navigation', 'inline', 'shorts'], true) => 'video-'.$fixture,
         default => null,
     };
     if (! $name) {

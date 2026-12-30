@@ -4,7 +4,9 @@
     $basketArt = $marketBrand::art($basketInk);
 @endphp
 <picture @class(['basket-lockup', 'watch-tent' => $inClips ?? false]) @if($tent) data-tent-logo="{{ $basketArt }}" @endif>
-    @if($basketInk === 'ink' && !($compactLogo ?? false))
+    @if($tent && ($wideWatchLogo ?? false))
+        <source type="image/svg+xml" media="(min-width: 981px)" srcset="{{ $basketArt }}-wide.svg" width="539" height="120">
+    @elseif($basketInk === 'ink' && !($compactLogo ?? false))
         @unless($tent)
             <source type="image/svg+xml" media="(min-width: 941px) and (prefers-reduced-motion: no-preference)" srcset="{{ $basketArt }}-motion-wide.svg" width="539" height="120">
         @endunless

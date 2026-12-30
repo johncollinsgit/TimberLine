@@ -1,5 +1,7 @@
 @php
     $memberHome = \App\Services\Marketplace\MemberHome::current();
+    $studio = $memberHome?->shop?->status === 'approved' && !request()->attributes->has('studio_maker') ? $memberHome->shop : null;
+    $studioLabel = $studio && \App\Models\Marketplace\MakerVideo::invited($studio->id) ? 'Upload' : 'Studio';
     $homeHref = $memberHome?->homeLink ?? route('marketplace.public.home');
 @endphp
 <header class="cinema-bar">
@@ -10,7 +12,7 @@
         @endif
         <a href="{{ $homeHref }}" aria-label="{{ $marketBrand::spoken().' home' }}" data-member-home>
             @if($basketPreview ?? false)
-                @include('marketplace.partials.basket-wordmark', ['onDark' => true, 'inClips' => false])
+                @include('marketplace.partials.basket-wordmark', ['onDark' => true, 'inClips' => false, 'wideWatchLogo' => true])
             @else
             <picture>
                 <source type="image/webp" media="(prefers-reduced-motion: no-preference)" srcset="/images/marketplace/tent-opening.webp">
@@ -22,17 +24,28 @@
             <a href="{{ route('marketplace.public.watch') }}" class="cinema-label">Watch</a>
         @endif
     </div>
+    @if($basketPreview ?? false)
+        <nav class="cinema-primary" aria-label="Main navigation">
+            @foreach(['home' => 'Home', 'markets' => 'Markets', 'shop' => 'Shop', 'watch' => 'Watch', 'stories' => 'Community'] as $page => $title)
+                <a href="{{ $page === 'home' ? $homeHref : route('marketplace.public.'.$page) }}"
+                    @if($page === 'home') data-member-home @elseif($page === 'watch') aria-current="page" @endif>
+                    @include('marketplace.partials.header-icon', ['icon' => $page])
+                    {{ $title }}
+                </a>
+            @endforeach
+        </nav>
+    @endif
     @unless($backToWatch ?? false)
         <nav class="cinema-destinations" aria-label="Video channels">
             @foreach(['watch' => ['watch', 'Watch'], 'watch.clips' => ['shorts', 'Clips'], 'watch.live' => ['broadcast', 'Live']] as $destination => [$symbol, $label])
-                <a href="{{ route('marketplace.public.'.$destination) }}" @if(request()->routeIs('marketplace.public.'.$destination)) aria-current="page" @endif>
+                <a title="{{ $label }}" href="{{ route('marketplace.public.'.$destination) }}" @if(request()->routeIs('marketplace.public.'.$destination)) aria-current="page" @endif>
                     @include('marketplace.videos.theater-icon', ['icon' => $symbol]) {{ $label }}
                 </a>
             @endforeach
-            @if($memberHome?->shop?->status === 'approved' && !request()->attributes->has('studio_maker'))
-                <a class="mm-watch-studio" href="{{ route('marketplace.public.maker.videos', $memberHome->shop->id) }}">
+            @if($studio)
+                <a class="mm-watch-studio" title="Video studio" href="{{ route('marketplace.public.maker.videos', $studio->id) }}">
                     @include('marketplace.partials.maker-glyph', ['glyph' => 'plus'])
-                    {{ \App\Models\Marketplace\MakerVideo::invited($memberHome->shop->id) ? 'Upload' : 'Studio' }}
+                    {{ $studioLabel }}
                 </a>
             @endif
         </nav>
@@ -42,6 +55,11 @@
         <button aria-label="Submit search">@include('marketplace.videos.theater-icon', ['icon' => 'search'])</button>
     </form>
     <nav aria-label="Watch">
+        @if(($basketPreview ?? false) && !($backToWatch ?? false) && $studio)
+            <a class="cinema-round cinema-upload" aria-label="{{ $studioLabel }}" title="{{ $studioLabel }}" href="{{ route('marketplace.public.maker.videos', $studio->id) }}">
+                @include('marketplace.partials.maker-glyph', ['glyph' => 'plus'])
+            </a>
+        @endif
         <details class="cinema-find" name="watch-menu">
             <summary class="cinema-round" aria-label="Search">@include('marketplace.videos.theater-icon', ['icon' => 'search'])</summary>
             <form action="{{ route('marketplace.public.watch') }}" class="cinema-drawer" role="search">
@@ -52,6 +70,12 @@
         <details class="cinema-library" name="watch-menu">
             <summary aria-label="Library">@include('marketplace.videos.theater-icon', ['icon' => 'library']) <span>Library</span><strong data-library-count aria-hidden="true" hidden></strong></summary>
             <div class="cinema-drawer">
+                @if(($basketPreview ?? false) && !($backToWatch ?? false))
+                    <nav aria-label="Video channels" class="cinema-browse cinema-library-channels">
+                        <a href="{{ route('marketplace.public.watch.clips') }}">Clips</a>
+                        <a href="{{ route('marketplace.public.watch.live') }}">Watch live</a>
+                    </nav>
+                @endif
                 @include('marketplace.videos.library')
                 <nav aria-label="Browse videos" class="cinema-browse">
                     @if($memberHome?->shops->isNotEmpty())

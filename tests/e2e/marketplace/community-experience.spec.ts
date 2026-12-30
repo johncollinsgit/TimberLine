@@ -27,6 +27,10 @@ async function community(page: Page, role: 'member' | 'guest' | 'author') {
 test('Community fits from a narrow screen to desktop, with readable controls and no streams in reduced motion', async ({page}) => {
     await community(page, 'member');
     await expect(page.locator('#feed video')).toHaveCount(0);
+    const count = page.locator('.story-video .video-views');
+    await expect(count).toHaveText('125 views');
+    await expect(count).toHaveCSS('opacity', '1');
+    await expect(count).toHaveCSS('font-size', '15px');
     await expect(page.locator('.story-video .post-title a')).toHaveCSS('color', 'rgb(31, 55, 43)');
     await expect(page.locator('.story-video .post-clip')).toHaveAttribute('href', /\/watch\/\d+$/);
     await page.locator('#feed header .post-author strong').first().evaluate(el => el.textContent = 'South Carolina woodworkers and stoneware artists collective');
@@ -40,6 +44,10 @@ test('Community fits from a narrow screen to desktop, with readable controls and
                 size(card.querySelector('.post-author')!).right > size(card.querySelector('.follow-action')!).left + 1);
             return {overflow:document.documentElement.scrollWidth > innerWidth+1, small:small.map(el=>el.className), overlaps};
         }), String(width)).toEqual({overflow:false,small:[],overlaps:false});
+        const edges = await page.locator('#feed .story-video').first().evaluate(card =>
+            ['.post-clip', '.post-title h2', '.video-views', '.story-preview small'].map(selector =>
+                card.querySelector(selector)!.getBoundingClientRect().left));
+        expect(Math.max(...edges) - Math.min(...edges), 'Feed alignment at ' + width + ' ' + edges.join(',')).toBeLessThanOrEqual(1);
         await expect(page.locator('[data-friend-widget]:visible')).toHaveCount(1);
     }
     await expect(page.locator('#feed')).toHaveCSS('width', '700px');
@@ -143,6 +151,25 @@ test('a maker chooses a posting identity, adds or removes a photo and keeps thei
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     await expect(trigger).toHaveCSS('outline-color', 'rgb(53, 98, 75)');
+});
+
+test('Desktop Community shortcut opens the same draft and gives focus back on dismissal', async ({page}) => {
+    await page.setViewportSize({width:1440,height:900});
+    await community(page, 'member');
+    const heading = page.locator('.stream-heading h1');
+    const shortcut = page.locator('[data-stream-create]');
+    const editor = page.locator('dialog.story-editor');
+    await expect(heading).toBeVisible();
+    await shortcut.click();
+    await editor.locator('textarea').fill('See you at the pottery booth!');
+    await page.keyboard.press('Escape');
+    await expect(shortcut).toBeFocused();
+    await page.locator('.story-compose > summary').click();
+    await expect(editor.locator('textarea')).toHaveValue('See you at the pottery booth!');
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width:390,height:844});
+    await expect(shortcut).toBeHidden();
+    await expect(page.locator('.story-compose > summary')).toBeVisible();
 });
 
 test('Community opens on the feed with one set of navigation and a direct photo action', async ({page}) => {

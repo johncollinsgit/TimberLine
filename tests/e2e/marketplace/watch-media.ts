@@ -1,6 +1,6 @@
 import {expect, type Locator, type Page} from '@playwright/test';
 
-export type WatchFixture = 'editor' | 'player' | 'youtube' | 'inline' | 'shorts';
+export type WatchFixture = 'editor' | 'player' | 'youtube' | 'navigation' | 'inline' | 'shorts';
 
 // Request browser-compatible sources from the loopback server. Media loaders
 // can run outside Playwright's routing process, especially in WebKit.

@@ -16,6 +16,9 @@
             $rail = $shorts->reject(fn ($item) => $lead?->is($item))->values();
         }
         $more = $videos->getCollection()->reject(fn ($item) => $lead && $lead->is($item));
+        $lineup = ($basketPreview ?? false) && $lead;
+        $upNext = $lineup ? $more->take(5) : collect();
+        $more = $more->slice($upNext->count());
         $extraClips = collect();
         if (($basketPreview ?? false) && $rail->count() > 6) {
             $extraClips = $rail->slice(6);
@@ -38,10 +41,21 @@
             </nav>
         @endif
         @if($lead || $shorts->isNotEmpty())
-            <div class="cinema-top">
+            <div class="{{ $lineup ? 'cinema-lineup' : 'cinema-top' }}">
                 @if($lead) @include('marketplace.videos.theater-card', ['video'=>$lead, 'spotlight'=>true]) @endif
                 @if($rail->isNotEmpty())
                     @include('marketplace.videos.theater-rail', ['items'=>$rail])
+                @endif
+                @if($upNext->isNotEmpty())
+                    <section class="cinema-up-next" aria-label="Up next">
+                        <div class="cinema-row">
+                            <h2>Up next @if($personalized)<span class="sr-only">More for you</span>@endif</h2>
+                            <label hidden data-queue-auto>Autoplay <input type="checkbox" role="switch"></label>
+                        </div>
+                        @foreach($upNext as $video)
+                            @include('marketplace.videos.theater-card', ['spotlight'=>false])
+                        @endforeach
+                    </section>
                 @endif
             </div>
         @endif

@@ -1,8 +1,9 @@
 import '../css/marketplace-story-playback.css';
 import {shortsPlayback} from './marketplace-shorts-playback.js';
 
+import {returnKey} from './marketplace-story-position.js';
+
 const selector = 'a.post-clip[data-story-video], a.founder-welcome[data-film]';
-const returnKey = 'mm.story.return.v1';
 const icons = {
     play: 'M6 4v16l13-8Z',
     pause: 'M8 5v14M16 5v14',
@@ -116,7 +117,13 @@ export function mountStoryPlayback(feed, recordPlay) {
             });
         }
         video.addEventListener('loadedmetadata', () => {
-            if (item.time > 0 && item.time < video.duration) video.currentTime = item.time;
+            const start = item.time;
+            if (!(start > 0 && start < video.duration)) return;
+            // Mobile WebKit may acknowledge a seek and still present frame zero.
+            video.addEventListener('seeked', () => {
+                if (item.video === video && start > .15 && video.currentTime < .1) video.currentTime = start;
+            }, {once:true});
+            video.currentTime = start;
         }, {once:true});
         video.addEventListener('play', () => {
             // A resumed clip can be buffering before its next playing event.
@@ -264,6 +271,11 @@ export function mountStoryPlayback(feed, recordPlay) {
             const progress = document.createElement('div');
             progress.className = 'feed-progress';
             controls.append(cue, progress);
+            const watch = document.createElement('a');
+            watch.className = 'feed-watch';
+            watch.href = link.href;
+            watch.textContent = 'Open in Watch';
+            controls.append(watch);
             frame.append(controls);
             const id = link.dataset.storyId ?? link.pathname;
             const edition = link.dataset.storyRevision ?? new URL(link.href).searchParams.get('story_revision');
@@ -276,6 +288,15 @@ export function mountStoryPlayback(feed, recordPlay) {
             play.addEventListener('click', () => {
                 if (item.video && !item.video.paused) stop(item);
                 else start(item, true);
+            });
+            // On the social feed the picture toggles playback. Keyboard activation,
+            // the linked title and unplayable posters keep their original destination.
+            link.addEventListener('click', event => {
+                if (!feed.closest('[data-community-stream]') || !event.detail || event.defaultPrevented ||
+                    event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+                    !frame.classList.contains('seen') || (founder && !target.contains(event.target))) return;
+                event.preventDefault();
+                play.click();
             });
             audio.addEventListener('click', () => {
                 if (!item.video) return;
@@ -306,7 +327,8 @@ export function mountStoryPlayback(feed, recordPlay) {
         const {card, id, edition, stopped} = item;
         try {
             sessionStorage.setItem(returnKey, JSON.stringify({
-                card, id, edition, stopped, scope:feed.dataset.feedScope, until:Date.now() + 600_000,
+                card, id, edition, stopped, scope: feed.dataset.feedScope, until: Date.now() + 600_000,
+                target: link.href === item.link.href ? link.pathname + link.search : null,
                 time:item.video?.currentTime ?? item.time ?? 0, sound:!playback.isMuted(),
             }));
         } catch { /* Native Back still works. */ }
@@ -326,7 +348,22 @@ export function mountStoryPlayback(feed, recordPlay) {
     new MutationObserver(choose).observe(document.body, {subtree:true, attributes:true, attributeFilter:['open']});
     document.addEventListener('visibilitychange', choose);
     window.addEventListener('pagehide', () => { leaving = true; choose(); });
-    window.addEventListener('pageshow', () => { leaving = false; choose(); });
+    window.addEventListener('pageshow', event => {
+        leaving = false;
+        if (event.persisted) {
+            const returned = takeReturn(feed);
+            const card = returned && document.getElementById(returned.card);
+            const item = registered.get(card?.querySelector(selector));
+            if (item && item.edition && item.edition === returned.edition && item.id === returned.id) {
+                release();
+                item.time = returned.time;
+                item.stopped = returned.stopped;
+                item.frame.classList.toggle('stopped', item.stopped);
+                update(item);
+            }
+        }
+        choose();
+    });
     window.addEventListener('scroll', schedule, {passive:true});
     window.addEventListener('resize', schedule);
     window.addEventListener('offline', refresh);

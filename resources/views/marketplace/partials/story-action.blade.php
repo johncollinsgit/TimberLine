@@ -31,6 +31,9 @@
                     @endif
                 </span>
             @endif
+            @if(!$isDate && empty($storyAction['listing']))
+                <span class="story-find-view">View product</span>
+            @endif
         </a>
         @if($identity)
             @unless($storyAction['saved'])
