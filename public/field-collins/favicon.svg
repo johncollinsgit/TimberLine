@@ -1,8 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
-  <title id="title">Everbranch</title>
-  <desc id="desc">Everbranch leaf app icon.</desc>
-  <rect width="128" height="128" rx="30" fill="#f4f7f5"/>
-  <rect x="10" y="10" width="108" height="108" rx="24" fill="#ffffff"/>
-  <path d="M92 25C61.8 29.4 39.2 47 31.6 72.1c-4.8 15.9-.3 27.8-.1 28.3 13.9-27.7 33.6-43.8 50.8-51.9-18.8 13.3-31.9 30.3-40.5 50.1 22.8-2.3 41.8-17.1 48.7-39.2C94.2 47.6 94 35.7 92 25Z" fill="#0f1c1f"/>
-  <path d="M43.2 92.5c13.9-20.4 29.8-32.2 46.7-39.2" fill="none" stroke="#f4f7f5" stroke-width="5.5" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.3" y2="1">
+      <stop stop-color="#15366b"/><stop offset="1" stop-color="#061632"/>
+    </linearGradient>
+    <linearGradient id="bolt" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#8edfff"/><stop offset="1" stop-color="#1680ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="320" height="320" fill="url(#sky)"/>
+  <g transform="translate(45 40)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M137 48 220 166H10L72 74l27 36 38-62Z" stroke="#fff" stroke-width="12"/>
+    <path d="m125 50-23 66h28l-17 50 49-70h-29l19-46h-27Z" fill="url(#bolt)" stroke="#fff" stroke-width="3"/>
+    <path d="M0 190c56-13 150-13 230 0" stroke="#368cff" stroke-width="6"/>
+  </g>
 </svg>

@@ -60,6 +60,7 @@ class EverbranchMobileAuthorizationController extends Controller
                 'fingerprint' => $fingerprint,
                 'state' => $validated['state'],
                 'auth_method' => $validated['auth_method'],
+                'collins_field' => $validated['redirect_uri'] === CollinsField::REDIRECT,
                 'field_web' => in_array($validated['redirect_uri'], ['https://app.theeverbranch.com/field/', CollinsField::REDIRECT], true),
                 'expires_at' => now()->addMinutes(10)->timestamp,
             ]);

@@ -25,9 +25,15 @@ final class CollinsField
 
     public static function assertMember(User $user): void
     {
+        abort_unless(self::allows($user), 403, 'An active Collins Field account is required.');
+    }
+
+    public static function allows(User $user): bool
+    {
         $tenant = $user->tenants()->wherePivot('membership_active', true)->where('tenants.slug', self::SLUG)->first();
-        abort_unless($user->is_active && $user->hasVerifiedEmail() && $tenant instanceof Tenant && filled($tenant->pivot->role)
-            && app(TenantModuleAccessResolver::class)->canAccess((int) $tenant->id, 'field_service'), 403, 'An active Collins Field account is required.');
+
+        return $user->is_active && $user->hasVerifiedEmail() && $tenant instanceof Tenant && filled($tenant->pivot->role)
+            && app(TenantModuleAccessResolver::class)->canAccess((int) $tenant->id, 'field_service');
     }
 
     public static function dashboardUrl(Tenant $tenant): string

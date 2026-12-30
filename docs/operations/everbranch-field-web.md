@@ -1,5 +1,13 @@
 # Everbranch Field installable web application
 
+## Collins Field web 2.3.30-web.19
+
+The Collins client comes from Everbranch Mobile PR 74 at `79c399d7d16de7eb3f99b9963daeed53b13c3623`, fingerprint `b18bccb4339ea6cd`. Deploy the company shell and Google return handling together. Keep the previous fingerprinted assets and the separate shared Field build. This change needs no schema or provider configuration update.
+
+Use the company link in regular Safari, select the account invited to Collins and verify Today loads. Check a wrong account and a canceled attempt return to the same sign-in screen with a recoverable message. No user should be created, linked or signed in for an unrelated Google account. The company callback requires the matching temporary proof in the same browser profile. The server still checks membership and the registered redirect at code issuance and exchange.
+
+Verify the dismissible install prompt floats above the Today tabs. Dismiss it and reload, then open Account to find Add to Home Screen. Install the mountain and bolt icon and reopen it to check session recovery and phone alerts. Confirm the company worker caches 37 public assets and the shared build still matches the previous release. Roll back the paired changes through the protected release workflow if necessary.
+
 ## Collins Field web 2.3.30-web.18
 
 The Collins dashboard opens `https://app.theeverbranch.com/field-collins/`. The paired client comes from Everbranch Mobile PR 73, source `b6ff9393c4a733e93afe3ea45d26fc90d114678c`, built with `npm run build:web:collins` and fingerprint `baa92b00955cc3db`. It reads the workspace logo. Keep both the shared `public/field` installation and the existing native clients in place.

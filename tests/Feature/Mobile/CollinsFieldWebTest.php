@@ -1,11 +1,14 @@
 <?php
 
+use App\Models\MobileAuthorizationCode;
 use App\Models\Tenant;
 use App\Models\TenantAccessProfile;
 use App\Models\TenantModuleEntitlement;
 use App\Models\User;
 use App\Support\Auth\CollinsField;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Socialite\Facades\Socialite;
+use Laravel\Socialite\Two\User as GoogleUser;
 
 beforeEach(function () {
     $this->crew = Tenant::create(['name' => 'Test crew', 'slug' => 'collins-electric']);
@@ -63,3 +66,77 @@ it('binds the sign-in code to the company callback, app and active membership', 
     $this->member->tenants()->detach($this->crew->id);
     $this->get($url)->assertForbidden();
 });
+
+function collinsGoogleStart(): array
+{
+    config([
+        'services.google.enabled' => true,
+        'services.google.client_id' => 'test',
+        'services.google.client_secret' => 'test',
+        'services.google.redirect' => 'http://localhost/auth/google/callback',
+    ]);
+
+    return [
+        'client_id' => 'everbranch-mobile',
+        'redirect_uri' => CollinsField::REDIRECT,
+        'code_challenge' => rtrim(strtr(base64_encode(hash('sha256', str_repeat('a', 64), true)), '+/', '-_'), '='),
+        'code_challenge_method' => 'S256',
+        'state' => str_repeat('s', 32),
+        'auth_method' => 'google',
+    ];
+}
+
+it('offers the Google account chooser and exchanges a verified Collins member in the same flow', function () {
+    $intent = collinsGoogleStart();
+    $this->get('/mobile/authorize?'.http_build_query($intent))->assertRedirect(route('auth.google.redirect'));
+    $google = (new GoogleUser)->setRaw(['email_verified' => true])->map(['id' => 'collins-user', 'email' => $this->member->email]);
+    $provider = Mockery::mock();
+    $provider->shouldReceive('scopes')->once()->with(['openid', 'profile', 'email'])->andReturnSelf();
+    $provider->shouldReceive('with')->once()->with(['prompt' => 'select_account'])->andReturnSelf();
+    $provider->shouldReceive('redirect')->once()->andReturn(redirect('https://accounts.google.com/'));
+    $provider->shouldReceive('user')->once()->andReturn($google);
+    Socialite::shouldReceive('driver')->twice()->with('google')->andReturn($provider);
+    $this->get('/auth/google/redirect')->assertRedirect('https://accounts.google.com/');
+    $callback = $this->get('/auth/google/callback')->assertRedirectContains('/mobile/authorize');
+    $authorized = $this->get($callback->headers->get('Location'))->assertRedirectContains(CollinsField::REDIRECT.'?code=');
+    parse_str(parse_url($authorized->headers->get('Location'), PHP_URL_QUERY), $query);
+    expect($query['state'])->toBe($intent['state']);
+    $this->postJson('/api/mobile/v1/auth/exchange', [
+        'client_id' => $intent['client_id'], 'redirect_uri' => $intent['redirect_uri'],
+        'code' => $query['code'], 'code_verifier' => str_repeat('a', 64),
+    ])->assertOk()->assertJsonPath('access_token', 'field-cookie-session');
+});
+
+it('returns a wrong Google account to Collins without creating, linking or signing in a user', function ($kind) {
+    $intent = collinsGoogleStart();
+    $this->get('/mobile/authorize?'.http_build_query($intent))->assertRedirect(route('auth.google.redirect'));
+    if ($kind === 'unrelated') {
+        $this->member->tenants()->detach($this->crew->id);
+    }
+    if ($kind === 'linked') {
+        $this->member->forceFill(['google_id' => 'already-linked'])->save();
+    }
+    $google = (new GoogleUser)->setRaw(['email_verified' => $kind !== 'unverified'])->map([
+        'id' => 'new-google-id', 'email' => $kind === 'unknown' ? 'unknown@example.test' : $this->member->email,
+    ]);
+    $provider = Mockery::mock();
+    $provider->shouldReceive('user')->once()->andReturn($google);
+    Socialite::shouldReceive('driver')->with('google')->andReturn($provider);
+    $this->get('/auth/google/callback')->assertRedirect(CollinsField::REDIRECT.'#sign-in=account&state='.$intent['state'])
+        ->assertSessionMissing('everbranch.mobile.authorization_intent')->assertSessionMissing('url.intended');
+    $this->assertGuest();
+    expect(User::count())->toBe(1)->and($this->member->fresh()->google_id)->toBe($this->member->google_id)
+        ->and(MobileAuthorizationCode::count())->toBe(0);
+})->with(['unknown', 'unrelated', 'unverified', 'linked']);
+
+it('keeps Google cancellation and service errors inside the registered Collins return path', function ($case, $reason) {
+    $intent = collinsGoogleStart();
+    $this->get('/mobile/authorize?'.http_build_query($intent))->assertRedirect();
+    if ($case === 'unavailable') {
+        config(['services.google.enabled' => false]);
+    }
+    $response = $this->get('/auth/google/callback?error='.$case.'&error_description=ignored&state=ignored');
+    $response->assertRedirect(CollinsField::REDIRECT.'#sign-in='.$reason.'&state='.$intent['state'])
+        ->assertSessionMissing('everbranch.mobile.authorization_intent')->assertSessionMissing('url.intended');
+    $this->assertGuest();
+})->with([['access_denied', 'cancelled'], ['service_error', 'failed'], ['unavailable', 'unavailable']]);
