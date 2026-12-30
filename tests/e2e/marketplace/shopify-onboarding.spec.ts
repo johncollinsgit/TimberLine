@@ -67,10 +67,37 @@ test('a new maker can apply from one screen or choose the import path', async ({
     await form.getByLabel('What do you make?').fill('Blown glass');
     const submit = form.getByRole('button', {name: 'Submit application'});
     await expect(submit).toBeVisible();
+    await expect(form.locator('[name="after_signup"]')).toHaveCount(0);
     expect(await form.evaluate((el: HTMLFormElement) => el.checkValidity())).toBe(false);
     await form.getByText('I will describe', {exact:false}).click();
     await expect(form.getByRole('checkbox')).toBeChecked();
     expect(await form.evaluate((el: HTMLFormElement) => el.checkValidity())).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('verified applicants can preview Plus at submission without agreeing to a charge', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('expressplus');
+    const form = page.locator('.maker-quick-start form');
+    await form.getByLabel('Business or maker name').fill('River Glass');
+    await form.getByLabel('Town or city').fill('Easley');
+    await form.getByLabel('What do you make?').fill('Blown glass');
+    const preview = form.getByRole('button', {name: 'Submit & preview Maker Plus'});
+    await expect(preview).toBeVisible();
+    await form.evaluate((el: HTMLFormElement) => el.addEventListener('submit', event => {
+        event.preventDefault();
+        const data = new FormData(el, event.submitter);
+        el.dataset.destination = String(data.get('after_signup') ?? 'setup');
+        el.dataset.consent = String(data.has('billing_consent'));
+    }));
+    await preview.click();
+    await expect(form).not.toHaveAttribute('data-destination');
+    await form.getByText('I will describe', {exact: false}).click();
+    await preview.click();
+    await expect(form).toHaveAttribute('data-destination', 'preview_plus');
+    await expect(form).toHaveAttribute('data-consent', 'false');
+    await form.getByRole('button', {name: 'Submit application'}).click();
+    await expect(form).toHaveAttribute('data-destination', 'setup');
     expect(errors).toEqual([]);
 });
 

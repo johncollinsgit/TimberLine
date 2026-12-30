@@ -1235,6 +1235,9 @@ test('export maker Shopify onboarding browser fixtures', function () {
     $this->withSession(['marketplace_identity' => $owner->id]);
     $record('sell', '/sell');
     $record('express', '/sell?start=quick');
+    $this->withSession(['marketplace_authenticated_at' => now()->timestamp]);
+    $record('expressplus', '/sell?start=quick');
+    $this->withSession(['marketplace_authenticated_at' => null]);
     $items = [];
     $files = app(\App\Services\Marketplace\ShopImportFile::class);
     foreach (['Clay cup' => 'ceramics', 'Fir candle' => 'candles', 'Woven napkin' => 'handwoven', 'Garden print' => 'art-prints',

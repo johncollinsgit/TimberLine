@@ -5,18 +5,21 @@ namespace App\Http\Controllers\Marketplace;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Market;
+use App\Services\Marketplace\ApplicationForm;
 use App\Services\Marketplace\MakerMarketNotes;
 use App\Services\Marketplace\MakerPlus;
 use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MakerPlusBilling;
 use App\Services\Marketplace\MakerPlusFilms;
 use App\Services\Marketplace\MakerPlusPlanner;
+use App\Services\Marketplace\MakerPlusPreview;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAlertTransport;
 use App\Services\Marketplace\MarketRoleTexts;
 use App\Services\Marketplace\PilotPolicy;
 use App\Services\Marketplace\ReminderChoices;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -186,19 +189,32 @@ class MakerPlusController
         $saves = DB::table('marketplace_saved_events')->whereIn('market_id', $events->pluck('market_id'))->groupBy('market_id')->selectRaw('market_id, count(*) as total')->pluck('total', 'market_id');
         $counts = DB::table('marketplace_alert_deliveries')->whereJsonContains('maker_ids', $id)->groupBy('state')->selectRaw('state, count(*) as total')->pluck('total', 'state');
 
-        $planner = $eligible && ! in_array($request->query('tool'), ['booth', 'kit'], true)
+        $activeTrial = $maker->status === 'approved' && $trial && now()->gte($trial->started_at) && now()->lt($trial->ends_at);
+        $paid = $eligible && ! $activeTrial;
+        $tool = in_array($request->query('tool'), ['tracker', 'booth', 'kit'], true) ? $request->query('tool') : 'markets';
+        // A checkout return selects presentation only. Access always comes from the verified plan.
+        $returning = $request->query('checkout') === 'return';
+        $confirming = $returning && ! $eligible && in_array($billing['status'], ['checkout', 'pending'], true);
+        $firstLook = $returning && $paid && $tool === 'markets' && $billing['status'] === 'active';
+        $showOffer = ! $eligible && ! $confirming && ($billing['can_checkout']
+            || (! $trial && in_array($billing['status'], [null, 'expired', 'canceled'], true)));
+        $planner = $eligible && ! in_array($tool, ['booth', 'kit'], true)
             ? app(MakerPlusPlanner::class)->workspace($maker) : null;
 
         return response()->view('marketplace.plus.workspace', [
             ...compact('maker', 'trial', 'events', 'featured', 'saves', 'counts', 'eligible', 'billing', 'policy'),
-            'planner' => $planner,
+            ...compact('planner', 'tool', 'activeTrial', 'paid', 'showOffer', 'confirming', 'firstLook'),
+            'marketPreview' => $showOffer || $firstLook
+                ? app(MakerPlusPreview::class)->nearby($maker, $owner->id, $planner) : [],
+            'applicationPreview' => $showOffer && config('marketplace.applications') && $billing['can_checkout']
+                ? Arr::only(app(ApplicationForm::class)->defaults($maker, $owner->id), ['name', 'city', 'statement']) : [],
             'noteDates' => $planner ? app(MakerMarketNotes::class)->links($owner,
                 $planner['tracking']->concat($planner['matches']->items())->pluck('market'), true) : [],
             'digestReady' => $this->plus->digestReady(),
-            'activeTrial' => $maker->status === 'approved' && $trial && now()->gte($trial->started_at) && now()->lt($trial->ends_at),
             'hasFilms' => $maker->status === 'approved' && (bool) $library->catalog(),
             'requested' => ! $eligible && ! $trial && $this->plus->invitations()->where('shop.id', $id)->exists(),
-        ])->header('Cache-Control', 'private, no-store');
+        ])->header('Cache-Control', 'private, no-store')
+            ->header('X-Maker-Plus-Ready', $firstLook ? '1' : '0');
     }
 
     public function feature(Request $request, int $id, int $market)

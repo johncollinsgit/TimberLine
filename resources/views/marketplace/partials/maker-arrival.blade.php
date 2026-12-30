@@ -23,10 +23,17 @@
     <section class="ma-gate" data-arrival-gate hidden>
         <div>
             <h2>Your market is waiting.</h2>
-            <button type="button" data-arrival-enter>
-                <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.9a1.5 1.5 0 0 1 2.25-1.3l12 7.1a1.5 1.5 0 0 1 0 2.6l-12 7.1A1.5 1.5 0 0 1 6 19.1Z"/></svg>
-                Enter {{ $marketBrand::name() }}
-            </button>
+            <div class="ma-choices">
+                <button type="button" data-arrival-enter>
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.9a1.5 1.5 0 0 1 2.25-1.3l12 7.1a1.5 1.5 0 0 1 0 2.6l-12 7.1A1.5 1.5 0 0 1 6 19.1Z"/></svg>
+                    Enter {{ $marketBrand::name() }}
+                </button>
+                @if($arrival && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request()))
+                    <a data-arrival-plus href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">
+                        @include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Explore Maker Plus
+                    </a>
+                @endif
+            </div>
             <button type="button" data-gate-sound aria-pressed="true">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" aria-hidden="true">
                     <path d="M3 9h4l5-4v14l-5-4H3z"/>

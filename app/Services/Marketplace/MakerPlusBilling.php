@@ -166,7 +166,12 @@ final class MakerPlusBilling
             'mode' => 'subscription', 'line_items' => [['price' => $verified->price_id, 'quantity' => 1]],
             'automatic_tax' => ['enabled' => 'true'], 'billing_address_collection' => 'required',
             'adaptive_pricing' => ['enabled' => 'false'],
-            'success_url' => $workspace, 'cancel_url' => $workspace,
+            // Let hosted Checkout select eligible wallets. Freeze the branding with the first request.
+            'branding_settings' => [
+                'display_name' => MarketplaceBrand::name(), 'background_color' => '#fffef9',
+                'button_color' => '#214a37', 'border_style' => 'pill',
+            ],
+            'success_url' => $workspace.'?checkout=return', 'cancel_url' => $workspace,
             'client_reference_id' => $uuid, 'metadata' => $metadata, 'subscription_data' => ['metadata' => $metadata],
             'integration_identifier' => 'maker_plus_'.Str::password(8, numbers: false, symbols: false),
         ];

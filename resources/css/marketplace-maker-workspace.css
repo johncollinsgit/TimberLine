@@ -370,17 +370,27 @@ body.mm-console button.ma-stop:not([hidden]) {
         linear-gradient(#10221a17,#10221aa8), url('/images/marketplace/films/travelers-rest.webp') center 55%/cover;
 }
 .ma-gate > div { display:grid; justify-items:center; gap:10px; }
+.ma-choices { display:grid; gap:12px; min-width:0; }
 html[data-basket-preview] body.mm-console .maker-arrival .ma-gate h2 {
     max-width:14ch; font-size:clamp(42px,min(7vw,10.5vh),112px); line-height:1.04;
     margin-bottom:clamp(14px,3.4vh,40px); text-shadow:0 2px 27px #07171098; text-wrap:balance;
 }
+html body.mm-console .maker-arrival .ma-choices :is(button, a) {
+    min-height:54px; gap:9px; white-space:normal; text-wrap:balance;
+    font-size:clamp(15px,1.5vw,19px); padding:12px clamp(14px,2.5vw,36px);
+}
 html body.mm-console .maker-arrival button[data-arrival-enter] {
-    min-height:56px; background:#fff6da; border:1px solid #fff7de; color:#123727; gap:9px;
-    font-size:clamp(15px,1.5vw,19px); padding:14px clamp(16px,2.5vw,36px);
+    background:#fff6da; border:1px solid #fff7de; color:#123727;
     box-shadow:0 8px 40px #081d1966, 0 0 20px #fdc47326;
 }
+html body.mm-console .maker-arrival a[data-arrival-plus] { background:#12372bf2; border-color:#fff4d69c; color:#fffcf1; }
+html body.mm-console .maker-arrival a[data-arrival-plus]:hover { background:#21523e; }
+.ma-choices [data-arrival-plus] svg { color:#f4d396; }
+@media (min-width:700px), (min-width:540px) and (max-height:520px) {
+    .ma-choices { grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); }
+}
 html body.mm-console .maker-arrival button[data-arrival-enter]:hover { background:#ffdfa0; }
-html body.mm-console .maker-arrival [data-gate-sound] { background:#101d1761; color:white; border-color:transparent; gap:8px; }
+html body.mm-console .maker-arrival [data-gate-sound] { background:#101d17a8; color:white; border-color:transparent; gap:8px; }
 .ma-gate [aria-pressed=true] .ma-cross, .ma-gate [aria-pressed=false] .ma-waves,
 .maker-arrival:has(.ma-gate:not([hidden])) :is(.ma-footer,[data-arrival-sound]),.ma-at-title .ma-watermark { display:none!important; }
 .ma-at-title .ma-top { justify-content:flex-end; }

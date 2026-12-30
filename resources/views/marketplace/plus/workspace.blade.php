@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus · '.$maker->name)
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=4">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=5">
     @if($eligible) @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js']) @endif
 @endpush
 @section('content')
@@ -11,20 +11,19 @@
     $date = fn ($value) => \Illuminate\Support\Carbon::parse($value)->timezone('America/New_York')->format('M j, Y');
     $workspace = route('marketplace.public.plus.workspace', $maker->id);
     $finder = route('marketplace.public.maker.dashboard', ['id' => $maker->id, 'tab' => 'markets']);
-    $paid = $eligible && !$activeTrial;
-    $tool = in_array(request('tool'), ['tracker', 'booth', 'kit'], true) ? request('tool') : 'markets';
     $ending = $billing['cancel_at_period_end'];
     $previousAccess = ($trial && now()->gte($trial->ends_at)) || $billing['receipts'] || $billing['paid_through'] || $billing['status'] === 'canceled';
     $showApplications = config('marketplace.applications', false) && ($eligible || $previousAccess) && \Illuminate\Support\Facades\Route::has('marketplace.public.assistant.index');
-    $showOffer = !$eligible && ($billing['can_checkout'] || (!$trial && in_array($billing['status'], [null,'expired','canceled'], true)));
 @endphp
 <div class="page-shell mplus" data-plus-shop="{{ $maker->id }}">
     <div class="mplus-top">
-        <a class="mplus-back" href="{{ route('marketplace.public.maker.dashboard', $maker->id) }}">
+        <a class="mplus-back" href="{{ route($maker->status === 'pending' ? 'marketplace.public.maker.setup' : 'marketplace.public.maker.dashboard', $maker->id) }}">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
             {{ $maker->name }}
         </a>
-        @if($activeTrial)
+        @if($showOffer && !empty($marketPreview))
+            <span class="mplus-local-label">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus</span>
+        @elseif($activeTrial)
             <details class="mplus-status">
                 <summary>Access until {{ $date($trial->ends_at) }} @include('marketplace.partials.maker-glyph', ['glyph'=>'down'])</summary>
                 <p>{{ $price }}/month plus applicable tax if you continue. No automatic charge.</p>
@@ -41,15 +40,21 @@
     @if($showOffer && $showApplications)
         <a class="mplus-drafts" href="{{ route('marketplace.public.assistant.index', $maker->id) }}">My applications</a>
     @endif
-    @if($showOffer)
+    @if($confirming)
+        <section class="mplus-renew mplus-confirming" data-plus-confirming>
+            @include('marketplace.plus.tool-icon', ['icon'=>'tracker'])
+            <h1>Checking your payment</h1>
+            <p role="status">We’ll open your planner when Stripe confirms payment. You can leave this page and come back to Maker Plus.</p>
+            <a class="button secondary" href="{{ $workspace }}?checkout=return">Check status</a>
+        </section>
+        <script src="/images/marketplace/basket/plus-return.js" defer></script>
+    @elseif($showOffer)
         <section class="mplus-offer" aria-labelledby="plus-title">
-            <div class="mplus-photo"><img src="/images/marketplace/welcome/market.webp" alt="" fetchpriority="high">
-                <span class="mplus-badge">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus</span>
-            </div>
+            @include('marketplace.plus.market-preview')
             <div class="mplus-copy">
                 @include('marketplace.plus.offer', ['renew' => $trial || $billing['status'], 'rate' => $price])
                 @if($maker->status === 'pending')
-                    <p class="mplus-hint">Plan markets now. Selling still requires shop approval.</p>
+                    <p class="mplus-hint mplus-review" role="status">{{ session('plus_shop_received') === $maker->id ? 'Application received. Plus is optional.' : 'Plan now.' }} Selling still requires shop approval.</p>
                 @endif
                 @if($billing['can_checkout'])
                     <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
@@ -57,7 +62,7 @@
                         <input type="hidden" name="billing_offer" value="{{ $billing['offer'] }}">
                         <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : 'Continue to Stripe' }}</button>
                     </form>
-                    <p class="mplus-hint">Renews monthly after you confirm on Stripe.<br>Cancel anytime in Manage billing.</p>
+                    <p class="mplus-hint">Renews monthly after you confirm on Stripe. Cancel anytime in Manage billing.</p>
                 @else
                     @if($maker->status === 'pending')
                         <a class="button secondary" href="{{ $finder }}">Find an event</a>
@@ -105,6 +110,9 @@
             </section>
         @endif
         @if($eligible)
+            @if($firstLook)
+                @include('marketplace.plus.first-plan')
+            @endif
             <nav class="mplus-nav" aria-label="Maker Plus tools">
                 @foreach(['markets' => 'Markets', 'tracker' => 'Tracker', 'booth' => 'Costs', 'kit' => 'Booth kit'] as $key => $label)
                     <a href="{{ $workspace }}{{ $key === 'markets' ? '' : '?tool='.$key }}" @if($tool === $key) aria-current="page" @endif @if($key === 'booth') aria-label="Booth calculator" @endif>
@@ -167,7 +175,12 @@
         </section>
     @endif
     <div class="mplus-links">
-        @if($showOffer)<a href="{{ $finder }}">Browse free events</a>@endif
+        @if($showOffer)
+            @if($maker->status === 'pending')
+                <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Continue free setup</a>
+            @endif
+            <a href="{{ $finder }}">Browse free events</a>
+        @endif
         @if($hasFilms)<a href="{{ route('marketplace.public.plus.films') }}">Maker Plus Clips</a>@endif
     </div>
 </div>

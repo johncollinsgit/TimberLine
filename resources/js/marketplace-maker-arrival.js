@@ -73,7 +73,7 @@ if (film?.showModal) {
         else syncMusic(!paused && !document.hidden && !sound.hidden);
     });
     function updateCue() {
-        cue.hidden = !song.canPlayType('audio/mpeg') || !!song.error;
+        cue.hidden = reduced.matches || navigator.connection?.saveData || !song.canPlayType('audio/mpeg') || !!song.error;
         cue.setAttribute('aria-pressed', String(!muted));
         cue.querySelector('span').textContent = muted ? 'Sound off' : 'Sound on';
     }
@@ -217,7 +217,8 @@ if (film?.showModal) {
         film.showModal();
         film.focus({preventScroll:true});
         if (!film.matches(':modal')) return;
-        if (first && !reduced.matches && !navigator.connection?.saveData) {
+        // Keep the Plus shortcut available even when the welcome is a silent series of stills.
+        if (first && (gate.querySelector('[data-arrival-plus]') || (!reduced.matches && !navigator.connection?.saveData))) {
             gate.hidden = false;
             updateCue();
             // The dialog already has focus. The entry action is the first tab stop.
@@ -253,9 +254,8 @@ if (film?.showModal) {
     document.addEventListener('visibilitychange', run);
     reduced.addEventListener('change', () => {
         if (!film.open) return;
-        if (!gate.hidden && reduced.matches) {
-            gate.hidden = true;
-            show(0);
+        if (!gate.hidden) {
+            updateCue();
             return;
         }
         prepare(position);

@@ -1,10 +1,16 @@
 # Maker Plus billing
 
-Paid enrollment ships **off**. An approved owner can subscribe directly for **$8 USD per shop per month plus applicable tax**. The first month starts on payment, with no free period. Each shop can have one active subscription. Keep existing access grants until their recorded end date. They never convert to paid access automatically. The owner sees the full amount before confirming payment in [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create). Only that owner, while authorized, can open the [Stripe billing portal](https://docs.stripe.com/customer-management/integrate-customer-portal) to change payment details or stop renewal at period end.
+Paid enrollment ships **off**. When enabled, verified owners of pending shops can subscribe to private planning tools before approval. Approval still controls selling and public shop visibility. The price is **$8 USD per shop per month plus applicable tax**. The first month starts on payment, with no free period. Each shop can have one active subscription. Keep existing access grants until their recorded end date. They never convert to paid access automatically. The owner sees the full amount before confirming payment in [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create). Only that owner, while authorized, can open the [Stripe billing portal](https://docs.stripe.com/customer-management/integrate-customer-portal) to change payment details or stop renewal at period end.
 
 One subscription includes market research, fees, deadlines, alerts, private tracking, booth tools and the AI application assistant. Keep the public calendar, saved answers and hosted applications free under the usual approval rules.
 
 See the [Maker Plus design and value review](maker-plus-value-plan.md) for the usability, listing accuracy and renewal tests.
+
+## Joining from the homepage
+
+Count navigation and confirmation actions separately from entering details. For a new shop using email, the six actions are **Start a shop**, **Continue with email**, open the emailed link, confirm sign-in, accept the community promise and **Submit & preview Maker Plus**. The standard **Submit application** button goes to setup where **Explore Maker Plus** adds one action. Both applications are free. The offer does not start checkout automatically.
+
+On the tested card path the remaining actions are **Continue to Stripe**, **Card** and **Subscribe**. Payment options, saving details and bank authentication can change that count. Returning to the workspace cannot grant access. Only a verified payment unlocks the planner. If the webhook is late, the return screen checks status up to three times, then leaves a manual refresh link. Keep automatic tax on in the application and verify the private planner, selling gate, duplicate attempts and canceled return separately.
 
 ## Before changing the offer
 
