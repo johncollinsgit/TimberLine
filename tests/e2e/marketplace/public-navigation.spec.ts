@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { expectPlayback } from './watch-media';
 
 const destinations = [
     { label: 'Market Feed', path: '/market-feed', more: true },
@@ -129,11 +130,13 @@ test('first-time visitors choose a clear destination without a welcome gate', as
     await expect(page).toHaveURL('/markets');
 });
 
-test('early access returns focus without interrupting a new homepage search', async ({page, baseURL}) => {
-    const origin = new URL(baseURL!).origin;
+async function loadFilmHome(page: Page, baseURL: string) {
+    const origin = new URL(baseURL).origin;
+    const webm = process.platform === 'linux' && page.context().browser()?.browserType().name() === 'webkit';
+    const media = webm ? '/qa/motion.webm' : '/qa/motion.mp4';
     const html = readFileSync('storage/framework/testing/marketplace-console/film-home.html', 'utf8')
+        .replaceAll('data-film="/images/marketplace/films/', 'data-film="' + media + '?scene=')
         .replaceAll('https://marketsandmakers.test', origin).replaceAll('http://localhost', origin);
-    await page.emulateMedia({reducedMotion: 'reduce'});
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
         if (url.origin !== origin || route.request().method() !== 'GET') return route.abort();
@@ -141,6 +144,68 @@ test('early access returns focus without interrupting a new homepage search', as
         return route.continue();
     });
     await page.goto('/');
+}
+
+test('homepage films autoplay inline and retain one player after Safari requires a tap', async ({page, baseURL}) => {
+    await page.emulateMedia({reducedMotion: 'no-preference'});
+    await page.setViewportSize({width: 390, height: 844});
+    await loadFilmHome(page, baseURL!);
+    const video = page.locator('video.mb-film');
+    await expectPlayback(video);
+    await expect(video).toHaveJSProperty('muted', true);
+    await expect(video).toHaveJSProperty('playsInline', true);
+    await expect(video).toHaveJSProperty('autoplay', true);
+    await expect(video).toHaveAttribute('src', /travelers-rest-portrait\.mp4$/);
+
+    // Model per-element media permission. Use native playback once the user taps.
+    await page.addInitScript(() => {
+        const play = HTMLMediaElement.prototype.play;
+        let allowed: HTMLMediaElement | undefined;
+        let tapping = false;
+        document.addEventListener('click', event => {
+            if (event.isTrusted) tapping = true;
+        }, true);
+        document.addEventListener('click', () => { tapping = false; });
+        HTMLMediaElement.prototype.play = function () {
+            if (this.matches('.mb-film') && this !== allowed) {
+                if (!tapping) return Promise.reject(new DOMException('Tap to play', 'NotAllowedError'));
+                allowed = this;
+            }
+            return play.call(this);
+        };
+    });
+    await page.reload();
+    const action = page.locator('.mb-film-play');
+    await expect(page.locator('.mb-feature')).toHaveClass(/uses-photos/);
+    await expect(page.locator('.mb-film-controls')).not.toContainText('Play video');
+    await expect(video).toBeHidden();
+    await expect(video).toHaveJSProperty('paused', true);
+    await expect(page.locator('[data-slide="greenville"]')).toBeVisible({timeout: 11000});
+    await expect(page.locator('.mb-film-still.is-current')).toHaveAttribute('src', /greenville\.webp$/);
+    await page.getByRole('searchbox').click();
+    await expect(video).toBeHidden();
+    const title = page.locator('.mb-feature h1');
+    await title.click();
+    await expectPlayback(video);
+    await expect(action).toHaveAccessibleName('Pause slideshow');
+    await expect(video).toHaveAttribute('src', /greenville-portrait\.mp4$/);
+    await expect(page.locator('[data-slide="anderson"]')).toBeVisible({timeout: 12000});
+    await expect(video).toHaveAttribute('src', /anderson-portrait\.mp4$/);
+    await expectPlayback(video);
+    await action.click();
+    await title.click();
+    await expect(video).toHaveJSProperty('paused', true);
+    await expect(action).toHaveAccessibleName('Resume slideshow');
+});
+
+test('early access returns focus without interrupting a new homepage search', async ({page, baseURL}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await loadFilmHome(page, baseURL!);
+    const video = page.locator('video.mb-film');
+    await expect(page.locator('.mb-film-play')).toBeHidden();
+    await expect(video).not.toHaveAttribute('src');
+    await page.locator('.mb-feature h1').click();
+    await expect(video).not.toHaveAttribute('src');
     const trigger = page.locator('[data-opening-trigger]');
     const search = page.getByRole('searchbox');
     await trigger.focus();

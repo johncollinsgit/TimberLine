@@ -177,7 +177,7 @@ html[data-basket-preview] body.mm-film-home .site-header .market-tabs a:hover {
     touch-action: pan-y pinch-zoom;
 }
 .mb-feature [hidden] { display: none; }
-.mb-film, .mb-feature::after {
+.mb-film, .mb-film-still, .mb-feature::after {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -185,8 +185,10 @@ html[data-basket-preview] body.mm-film-home .site-header .market-tabs a:hover {
     z-index: -2;
     pointer-events: none;
 }
-.mb-film { object-fit: cover; opacity: 0; }
-.mb-film:has(+ .mb-slide:not([hidden])) { opacity: 1; }
+.mb-film, .mb-film-still { object-fit: cover; }
+.mb-film-still { opacity: 0; }
+.mb-film-still.is-current { opacity: 1; }
+.mb-film.has-frame ~ .mb-film-still { opacity: 0; }
 .mb-feature::after {
     content: "";
     z-index: -1;
@@ -281,11 +283,10 @@ html[data-basket-preview] body.mm-film-home .site-header .market-tabs a:hover {
     cursor: pointer;
 }
 .mb-film-controls .mb-film-play { width: 44px; position: relative; margin-right: 7px; flex: none; }
-.mb-film-play.is-paused { width: auto; padding: 0 7px; gap: 15px; font: 600 13px var(--mb-sans); }
+.mb-film-play.is-paused { width: auto; padding: 0 12px; font: 600 13px var(--mb-sans); background: #10251eeb; }
 .mb-film-play svg { width: 14px; height: 14px; }
 .mb-film-play .mb-film-ring { width: 28px; height: 28px; position: absolute; transform: rotate(-90deg); }
-.mb-film-play.is-paused .mb-film-ring { left: 0; }
-.mb-film-play:not(.is-paused) .mb-play, .mb-film-play.is-paused .mb-pause { display: none; }
+.mb-film-play.is-paused svg { display: none; }
 .mb-film-dot::before {
     content: "";
     height: 6px;
@@ -301,7 +302,7 @@ html[data-basket-preview] body.mm-film-home .site-header .market-tabs a:hover {
     box-shadow: 0 0 0 6px var(--home-green);
 }
 @media (prefers-reduced-motion: no-preference) {
-    .mb-film { transition: opacity .65s ease; }
+    .mb-film.has-frame ~ .mb-film-still, .mb-feature.uses-photos .mb-film-still { transition: opacity .55s ease; }
     .mb-film-dot::before { transition: width .25s ease, background .25s ease; }
 }
 

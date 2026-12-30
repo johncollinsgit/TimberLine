@@ -26,9 +26,9 @@ The discovery pages use Georgia for headings and DM Sans for interface text. Kee
 
 ### Home and Circles
 
-The guest banner rotates through five market days, one every five seconds. The town sits directly below Search, My orders and Saved finds. It identifies the footage. A shopper chooses pickup or shipping from the options offered for each item at checkout. The current market calendar remains the source for upcoming dates.
+The guest banner rotates through five market days. Each scene gets 6.6 seconds from playback. The town below Search identifies the footage. A shopper chooses pickup or shipping from the options offered for each item at checkout. The current market calendar remains the source for upcoming dates.
 
-Visitors can pause, swipe, choose a scene or use the arrow keys. Search preserves text and the caret. Reduced motion and Data Saver start on a still frame. Playback pauses in a hidden tab, off screen and while using search or a featured action.
+The silent background uses one inline player for all towns. If autoplay is blocked, the market photos crossfade on the same schedule. A tap on the scenery or a town dot can start the same player. Search and links keep their own actions. Pause stops either background until Resume. Reduced motion and Data Saver use still photos with manual town selection and no automatic rotation. Playback pauses off screen, in a hidden tab, during search and while the menu or early access dialog is open.
 
 John supplied these market-day recordings. The silent films and WebP posters live in `public/images/marketplace/films`. Each scene loads one MP4 when active, either a 770 × 1370 portrait cut or a 1440 × 810 landscape cut. Keep audio, location metadata and original camera files out of the published assets.
 

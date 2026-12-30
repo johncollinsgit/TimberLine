@@ -1,3 +1,7 @@
+## Markets & Makers / Mobile homepage background
+
+The five market scenes share one silent inline player. When autoplay is blocked, photos crossfade in place without a play prompt. Pause stops either background. Reduced motion and Data Saver keep photos still with manual town selection.
+
 ## Markets & Makers / Website import
 
 The website finder accepts shops that add or remove www. The maker description grows with typed and imported text on both phone and desktop. During signup, makers can still copy products and enter details by hand while the disabled Shopify inventory sync row shows “Coming soon.” Connected stores keep their existing controls.
