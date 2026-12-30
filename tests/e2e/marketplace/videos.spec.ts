@@ -521,8 +521,16 @@ test('the theater leads with the film and keeps browsing and preferences out of 
             expect(box.x + box.width).toBeLessThanOrEqual(screen.x + screen.width + 1);
         }
     }
+    const shelf = page.locator('#watch-shorts');
+    const back = shelf.getByRole('button', {name:'Previous clips'});
+    await expect(back).toBeDisabled();
+    await shelf.getByRole('button', {name:'Next clips'}).click();
+    await expect.poll(() => rail.evaluate(node => node.scrollLeft)).toBeGreaterThan(80);
+    await back.click();
+    await expect.poll(() => rail.evaluate(node => node.scrollLeft)).toBeLessThan(1);
     const short = rail.locator('.cinema-clip').first();
     await short.locator('[data-watch-save]').click();
+    await expect(page.locator('[data-library-count]')).toHaveText('1');
     await expect(short.locator('[data-watch-save]')).toHaveAttribute('aria-pressed','true');
     await short.locator('.cinema-share summary').click();
     await expect(short.getByRole('textbox', {name:'Video link'})).toBeInViewport();

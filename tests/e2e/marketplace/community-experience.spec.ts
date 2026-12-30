@@ -30,7 +30,7 @@ test('Community fits from a narrow screen to desktop, with readable controls and
     await expect(page.locator('.story-video .post-title a')).toHaveCSS('color', 'rgb(31, 55, 43)');
     await expect(page.locator('.story-video .post-clip')).toHaveAttribute('href', /\/watch\/\d+$/);
     await page.locator('#feed header .post-author strong').first().evaluate(el => el.textContent = 'South Carolina woodworkers and stoneware artists collective');
-    for (const width of [320,375,390,700,701,1000,1001,1440]) {
+    for (const width of [320,375,390,700,701,1000,1001,1440,1920]) {
         await page.setViewportSize({width,height:844});
         expect(await page.evaluate(() => {
             const size = (e: Element) => e.getBoundingClientRect();
@@ -42,7 +42,7 @@ test('Community fits from a narrow screen to desktop, with readable controls and
         }), String(width)).toEqual({overflow:false,small:[],overlaps:false});
         await expect(page.locator('[data-friend-widget]:visible')).toHaveCount(1);
     }
-    await expect(page.locator('#feed')).toHaveCSS('width', '566px');
+    await expect(page.locator('#feed')).toHaveCSS('width', '700px');
 });
 
 test('Follow sits beside the name even when the date is wider, with separate Share and Follow targets', async ({page}) => {
@@ -90,6 +90,9 @@ test('a video shares its own address without obscuring the post or opening a low
 
 test('a guest keeps original destinations without an empty suggestions panel', async ({page}) => {
     await community(page, 'guest');
+    const join = page.locator('.stream-join a');
+    await expect(join).toHaveAttribute('href', /join\/shopper.*return_to=following/);
+    await expect(join).toBeInViewport();
     await expect(page.locator('.story-compose, .stories-shoppers')).toHaveCount(0);
     await expect(page.locator('#feed .follow-action').first()).toHaveAccessibleName(/Sign in to follow/);
     await expect(page.locator('#feed .post-clip')).toHaveAttribute('data-story-video', /story_revision=2/);

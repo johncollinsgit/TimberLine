@@ -69,10 +69,13 @@ function mountStoryAnswers() {
     const personal = form.querySelector('[data-personal-name]');
     const showName = () => {
         if (!personal) return;
+        const label = personal.querySelector('[data-reply-name]');
+        if (label) label.textContent = form.elements.public_name.value.trim() || 'Market member';
         personal.hidden = actor.value !== 'customer';
         personal.querySelector('input').disabled = personal.hidden;
         if (personal.hidden) personal.open = false;
     };
+    personal?.addEventListener('input', showName);
     actor.addEventListener('change', showName);
     showName();
     const home = document.createComment('Comment composer');

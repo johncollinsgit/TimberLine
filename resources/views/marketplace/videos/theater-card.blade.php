@@ -2,7 +2,7 @@
     $context = $video->format === 'short' ? array_intersect_key($filters, ['maker'=>true, 'theme'=>true, 'playlist'=>true]) : [];
     $openUrl = route('marketplace.public.watch.show', [$video->id, ...$context]);
 @endphp
-<article class="cinema-video {{ $spotlight ? 'cinema-lead' : '' }}" data-watch-card
+<article class="cinema-video {{ $spotlight ? 'cinema-lead' : '' }}" data-watch-card data-format="{{ $video->format }}"
     @if($basketPreview ?? false) id="watch-card-{{ $video->id }}" @if($spotlight && !$video->youtubeFilm()) data-watch-lead @endif @endif>
     <div class="cinema-screen">
         @include('marketplace.videos.media', ['theaterCard' => true, 'detail' => ($basketPreview ?? false) && $spotlight])

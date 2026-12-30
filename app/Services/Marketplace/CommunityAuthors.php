@@ -13,6 +13,18 @@ use Illuminate\Support\Facades\DB;
 
 class CommunityAuthors
 {
+    /** One lookup per viewer, even when Watch renders several comment panels. */
+    public function commentName(Identity $viewer): string
+    {
+        $attributes = request()->attributes;
+        $key = 'marketplace.comment_name.'.$viewer->id;
+        if (! $attributes->has($key)) {
+            $attributes->set($key, (string) app(MakerCommunity::class)->names('person', [$viewer->id])->get($viewer->id));
+        }
+
+        return $attributes->get($key);
+    }
+
     /** Resolve one page of published bylines without exposing a profile record on the entry. */
     public function attachProfiles(Collection $entries, ?Identity $viewer): void
     {

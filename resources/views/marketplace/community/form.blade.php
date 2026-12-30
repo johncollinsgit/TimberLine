@@ -9,10 +9,11 @@
         @if($circleName ?? null)
             <small>Commenting as {{ $circleName }}</small>
         @else
+        @php($commentName = old('request_key') ? (is_string(old('public_name')) ? old('public_name') : '') : (isset($viewer) && $authors->has('customer') ? app(\App\Services\Marketplace\CommunityAuthors::class)->commentName($viewer) : ''))
         <details data-personal-name @if($errors->has('public_name') || old('public_name')) open @endif>
-            <summary>@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) Public name</summary>
-            <label>Optional name<input name="public_name" maxlength="100" placeholder="Market member" value="{{ old('public_name') }}"></label>
-            @if($basketPreview ?? false)<small>Using your public profile name links this reply to your profile.</small>@endif
+            <summary>@include('marketplace.partials.maker-glyph', ['glyph'=>'customers']) <span data-reply-name>{{ $commentName ?: 'Market member' }}</span></summary>
+            <label>Optional name<input name="public_name" maxlength="100" placeholder="Market member" value="{{ $commentName }}"></label>
+            @if($basketPreview ?? false)<small>Your profile name links to your profile. Clear it to appear as Market member.</small>@endif
         </details>
         @endif
     @else

@@ -50,7 +50,7 @@
             </form>
         </details>
         <details class="cinema-library" name="watch-menu">
-            <summary>@include('marketplace.videos.theater-icon', ['icon' => 'library']) <span>Library</span></summary>
+            <summary aria-label="Library">@include('marketplace.videos.theater-icon', ['icon' => 'library']) <span>Library</span><strong data-library-count aria-hidden="true" hidden></strong></summary>
             <div class="cinema-drawer">
                 @include('marketplace.videos.library')
                 <nav aria-label="Browse videos" class="cinema-browse">

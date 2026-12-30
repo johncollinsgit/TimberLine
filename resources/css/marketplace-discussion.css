@@ -84,6 +84,7 @@
 .story-answer-context span { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .story-thread #comments .community-form:has(.story-answer-context:not([hidden])) { scroll-margin-top:88px; border-color:#a6b8a2 }
 .story-thread #comments .story-answer-trigger:hover, .story-answer-context a:hover { text-decoration:underline }
+.story-thread #comments [data-reply-name] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .story-thread #comments .community-form [data-personal-name][hidden] { display:none }
 .story-thread #comments .community-form [data-personal-name][hidden] + details { grid-column:1/-1 }
 .story-thread #comments .community-form [data-personal-name][hidden] + details:not([open]) summary { background:#f6f5f0 }

@@ -93,18 +93,19 @@
             @else
                 <input type="hidden" name="actor" value="customer">
             @endif
+            @php($commentName = $commentRetry ? (is_string(old('public_name')) ? old('public_name') : '') : app(\App\Services\Marketplace\CommunityAuthors::class)->commentName($commentViewer))
             <details class="film-name" @if($commentRetry && old('public_name')) open @endif>
-                <summary><span data-public-label>{{ $commentRetry && is_string(old('public_name')) && old('public_name') ? old('public_name') : 'Market member' }}</span></summary>
+                <summary><span data-public-label>{{ $commentName ?: 'Market member' }}</span></summary>
                 <label>Public name (optional)
-                    <input type="text" name="public_name" maxlength="100" autocomplete="off" value="{{ $commentRetry && is_string(old('public_name')) ? old('public_name') : '' }}">
+                    <input type="text" name="public_name" maxlength="100" autocomplete="off" value="{{ $commentName }}">
                 </label>
-                <small>Using your public profile name links to your profile when it’s discoverable. Leave this blank to appear as Market member.</small>
+                <small>Your profile name links to your profile. Clear it to appear as Market member.</small>
             </details>
             <small class="film-visibility">Public after review</small>
             <div class="film-consent">
-                <label class="film-agree"><input name="promise" type="checkbox" value="1" required aria-label="I agree to the community rules"> I agree to the</label>
+                <label class="film-agree"><input name="promise" type="checkbox" value="1" required aria-label="I agree to the community rules"> I agree to the community rules</label>
                 <details class="film-rules">
-                    <summary>community rules</summary>
+                    <summary aria-label="Read community rules">Read</summary>
                     <p>Be kind and stay on topic. No campaigning, harassment or spam. Keep order numbers and contact details private.</p>
                 </details>
             </div>

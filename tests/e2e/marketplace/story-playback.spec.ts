@@ -2,7 +2,7 @@ import {expect, test, type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import {expectPlayback} from './watch-media';
 
-type Options = {founder?:boolean, disabled?:boolean, invalid?:boolean, external?:boolean, revision?:number};
+type Options = {sharing?:boolean, founder?:boolean, disabled?:boolean, invalid?:boolean, external?:boolean, revision?:number};
 
 // Exercise the production entrypoint with a small isolated, paginated feed.
 // Native media requests go to the same loopback range server as the Watch tests.
@@ -39,6 +39,9 @@ async function stories(page: Page, options: Options = {}) {
             + '<a class="founder-welcome" href="/watch/97?story_revision=1#clip-97" data-film="' + movie + '?id=97" data-light="' + movie + '?id=97&amp;quality=360">'
             + '<img src="/images/marketplace/tent/john-welcome.jpg" width="68" height="58" alt="">'
             + '<span><strong>John’s welcome</strong><small>Watch · 0:47</small></span><svg width="40" height="40"></svg></a></article>';
+        const share = options.sharing ? '<details class="post-share" data-share-post><summary>Share video</summary>'
+            + '<div><label>Link<input readonly value="/watch/' + id + '"></label>'
+            + '<button hidden type="button">Share link</button><small role="status"></small></div></details>' : '';
         const source = options.invalid ? '/qa/missing' : movie;
         return '<article id="post-video-' + id + '" class="craft-post story-video">'
             + '<a href="/watch/' + id + '" aria-label="Watch clip ' + id + '" class="post-clip" data-story-video="' + source + '?id=' + id + '"'
@@ -47,7 +50,7 @@ async function stories(page: Page, options: Options = {}) {
             + '<img class="post-clip-backdrop" src="/watch/' + id + '/poster.jpg" alt="">'
             + '<img src="/watch/' + id + '/poster.jpg" width="720" height="405" alt="">'
             + '<svg aria-hidden="true"></svg><small>0:10</small></a>'
-            + '<a class="story-find-link" href="/products/bowl">Shop this bowl</a></article>';
+            + share + '<a class="story-find-link" href="/products/bowl">Shop this bowl</a></article>';
     }
     await page.route('**/*', route => {
         const url = new URL(route.request().url());
@@ -107,6 +110,52 @@ test('one visible stream after dwell, including the next ten clips, with no auto
     await expect(player).toHaveCount(1);
     expect(views).toEqual(['/watch/1/play']);
     expect(errors).toEqual([]);
+});
+
+test('Share pauses the current clip and dismisses on scroll, including appended cards', async ({page}) => {
+    const {views, errors} = await stories(page, {sharing:true});
+    for (const id of [1, 12]) {
+        if (id === 12) {
+            await center(page, 10);
+            await expect(page.locator('#post-video-12')).toBeAttached();
+            await center(page, id);
+        }
+        const card = page.locator('#post-video-' + id);
+        const player = card.locator('video');
+        const share = card.locator('summary');
+        await expectPlayback(player);
+        await share.click();
+        await expect(card.getByRole('textbox', {name:'Link'})).toHaveValue('/watch/' + id);
+        await expect(player).toHaveJSProperty('paused', true);
+        await center(page, id + 1);
+        await expect(card.locator('details')).toHaveJSProperty('open', false);
+        await expectPlayback(page.locator('#post-video-' + (id + 1) + ' video'));
+        await expect(page.locator('#feed video')).toHaveCount(1);
+    }
+    expect(views).toEqual([]);
+    expect(errors).toEqual([]);
+});
+
+test('canceling native share offers explicit Copy and Escape returns to the share trigger', async ({page}) => {
+    await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'share', {value:async () => { throw new DOMException('Canceled', 'AbortError'); }});
+        Object.defineProperty(navigator, 'clipboard', {value:{writeText:async (link:string) => { document.body.dataset.copied = link; }}});
+    });
+    await stories(page, {sharing:true});
+    const card = page.locator('#post-video-1');
+    const trigger = card.locator('summary');
+    await trigger.click();
+    await card.getByRole('button', {name:'Share link'}).click();
+    await expect(card.getByRole('status')).toHaveText('Sharing canceled');
+    await expect(page.locator('body')).not.toHaveAttribute('data-copied');
+    const copy = card.getByRole('button', {name:'Copy link'});
+    await copy.click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', '/watch/1');
+    await expect(card.getByRole('status')).toHaveText('Link copied');
+    await copy.press('Escape');
+    await expect(trigger).toBeFocused();
+    await trigger.click();
+    await expect(card.getByRole('button', {name:'Share link'})).toBeVisible();
 });
 
 test('visibility thresholds, a hidden page, dialogs and manual pause govern the same player', async ({page}) => {

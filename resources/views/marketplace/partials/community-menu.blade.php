@@ -16,6 +16,10 @@
                 <a href="{{ route('marketplace.public.market-life') }}">@include('marketplace.partials.header-icon', ['icon'=>'markets']) My Markets</a>
             @endif
             <a href="{{ route('marketplace.public.market-feed') }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'bell']) Market updates</a>
+            @unless($identity)
+                <a href="{{ route('marketplace.public.watch') }}">@include('marketplace.partials.header-icon', ['icon'=>'watch']) Watch Clips</a>
+                <a href="{{ route('marketplace.public.markets') }}">@include('marketplace.partials.header-icon', ['icon'=>'markets']) Find markets</a>
+            @endunless
         </nav>
         @if($identity || $nearbyShoppers?->isNotEmpty())
             @include('marketplace.partials.community-shoppers')
