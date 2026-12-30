@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mobile;
 use App\Http\Controllers\Controller;
 use App\Models\MobileAuthorizationCode;
 use App\Models\User;
+use App\Support\Auth\CollinsField;
 use App\Support\Auth\MobileAuthorizationClients;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,7 +60,7 @@ class EverbranchMobileAuthorizationController extends Controller
                 'fingerprint' => $fingerprint,
                 'state' => $validated['state'],
                 'auth_method' => $validated['auth_method'],
-                'field_web' => $validated['redirect_uri'] === 'https://app.theeverbranch.com/field/',
+                'field_web' => in_array($validated['redirect_uri'], ['https://app.theeverbranch.com/field/', CollinsField::REDIRECT], true),
                 'expires_at' => now()->addMinutes(10)->timestamp,
             ]);
         }
@@ -81,7 +82,9 @@ class EverbranchMobileAuthorizationController extends Controller
             return redirect()->route('verification.notice');
         }
 
-        if ($validated['redirect_uri'] === 'https://app.theeverbranch.com/field/') {
+        if ($validated['redirect_uri'] === CollinsField::REDIRECT) {
+            CollinsField::assertMember($user);
+        } elseif ($validated['redirect_uri'] === 'https://app.theeverbranch.com/field/') {
             abort_unless($user->tenants()->wherePivot('membership_active', true)->exists(), 403);
         }
 

@@ -32,6 +32,7 @@ use App\Services\Tenancy\TenantBrandProfileService;
 use App\Services\Tenancy\TenantExperienceProfileService;
 use App\Services\Tenancy\TenantModuleAccessResolver;
 use App\Services\Tenancy\TenantModuleCatalogService;
+use App\Support\Auth\CollinsField;
 use App\Support\Marketing\MarketingIdentityNormalizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,6 +48,7 @@ class EverbranchMobileController extends Controller
         return response()->json([
             'user' => $this->userPayload($user),
             'workspaces' => $user->tenants()
+                ->when(CollinsField::requested($request), fn ($query) => $query->where('tenants.slug', CollinsField::SLUG))
                 ->wherePivot('membership_active', true)
                 ->whereNotIn('tenants.id', $request->attributes->get('mobile_trial_tenant_ids', []))
                 ->orderBy('tenants.name')
@@ -58,7 +60,7 @@ class EverbranchMobileController extends Controller
                     'role' => (string) ($tenant->pivot->role ?? $user->role ?? 'member'),
                 ])
                 ->values(),
-            'landlord_access' => $landlordAccess->allows($user),
+            'landlord_access' => ! CollinsField::requested($request) && $landlordAccess->allows($user),
         ]);
     }
 

@@ -330,7 +330,7 @@ test('admin material queue spans jobs and pages with permitted material photos a
     $this->getJson($base.'/web/materials')->assertForbidden();
     $tenant->users()->updateExistingPivot($user->id, ['role' => 'admin']);
     $page = $this->getJson($base.'/web/materials')->assertOk()->assertJsonPath('total', 55)->assertJsonCount(50, 'materials')
-        ->assertJsonPath('materials.0.photo.id', $photo->id)->assertDontSee('Private request')->assertDontSee('Already purchased')->json();
+        ->assertJsonPath('materials.0.photo.id', $photo->id)->assertJsonPath('materials.1.photo', null)->assertDontSee('Private request')->assertDontSee('Already purchased')->json();
     $this->getJson($base.'/web/materials?before_id='.$page['next_cursor'])->assertOk()->assertJsonCount(5, 'materials')->assertJsonPath('next_cursor', null)->assertSee('Older job');
     $tenant->users()->updateExistingPivot($user->id, ['role' => 'member']);
     $this->getJson($base.'/web/materials')->assertForbidden();
