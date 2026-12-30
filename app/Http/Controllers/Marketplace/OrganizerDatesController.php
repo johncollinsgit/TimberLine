@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Http\Controllers\Controller;
+use App\Models\Marketplace\Audit;
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Market;
 use App\Models\Marketplace\MarketOrganizer;
@@ -78,6 +79,9 @@ class OrganizerDatesController extends Controller
             abort_unless($proposal->kind === self::KIND && $proposal->subject_id == $member->id && $proposal->payload == $data, 409);
             if (! $proposal->wasRecentlyCreated) {
                 return $proposal->status === 'applied';
+            }
+            if (! $market) {
+                Audit::create(['identity_id' => $member->id, 'action' => 'market.date_requested', 'subject_id' => $proposal->id]);
             }
             foreach ($dates as $index => $times) {
                 Operation::create(['uuid' => Uuid::uuid5(Uuid::NAMESPACE_URL, $uuid.':'.$index)->toString(), 'kind' => self::KIND,

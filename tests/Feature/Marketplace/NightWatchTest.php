@@ -171,3 +171,84 @@ it('delivers one owner alert per case and one daily email even when AI is down a
     config(['marketplace_watch.owner_id' => $this->other->id]);
     expect($alerts->recipient())->toBeNull();
 });
+
+describe('owner application texts', function () {
+    beforeEach(function () {
+        $this->phone = '+12025550129';
+        config(['marketplace_watch.urgent' => true, 'marketplace_watch.alerts_since' => now()->subDay()->toISOString(),
+            'marketplace_watch.applications_since' => now()->subMinute()->toISOString(), 'marketplace_watch.test_maker_ids' => [52],
+            'marketplace.support_alert_to' => $this->phone, 'marketplace_watch.phone_sha256' => hash('sha256', $this->phone),
+            'marketplace.support_phone' => '+12025550120', 'marketplace_alerts.account' => 'AC'.str_repeat('a', 32),
+            'marketplace_alerts.token' => 'test', 'marketplace_alerts.messaging_service' => 'MG'.str_repeat('b', 32)]);
+        $this->alerts = app(NightWatchAlerts::class);
+        $this->audit = fn ($action, $id = 21) => Audit::create(['identity_id' => $this->member->id, 'action' => $action,
+            'subject_id' => $id, 'details' => ['status' => 'submitted', 'maker_id' => $id, 'private' => 'PRIVATE-NOTE']]);
+    });
+
+    it('queues real submissions once, keeps a safety slot and drains the backlog oldest first', function () {
+        Http::fake(['api.twilio.com/*' => Http::response(['sid' => 'SM'.str_repeat('c', 32)], 201)]);
+        ($this->audit)('maker.applied')->update(['created_at' => now()->subMinutes(2)]);
+        ($this->audit)('market.application_draft');
+        ($this->audit)('seller_launch.path');
+        ($this->audit)('seller_launch.test');
+        ($this->audit)('maker.applied', 52);
+        ($this->audit)('market.application_submit', 52)->update(['subject_id' => 42]);
+        ($this->audit)('market.application_submit')->update(['details' => ['status' => 'draft']]);
+        $this->alerts->sweep();
+        Http::assertNothingSent();
+        app(\App\Services\Marketplace\MarketplaceCatalog::class)->apply($this->member, [
+            'name' => 'Private shop', 'city' => 'Easley', 'story' => 'PRIVATE-NOTE',
+        ]);
+        foreach (['seller_launch.submit', 'market.organizer_requested', 'market.application_submit',
+            'market.date_requested', 'tr.claim_requested'] as $action) {
+            ($this->audit)($action);
+        }
+        $this->alerts->sweep();
+        $this->alerts->sweep();
+        Http::assertSentCount(4);
+        foreach (['New maker application', 'Shop setup submitted', 'New organizer application', 'New vendor application'] as $label) {
+            Http::assertSent(fn ($r) => str_contains($r['Body'], $label) && $r['To'] === $this->phone
+                && str_contains($r['Body'], '/marketplace/operations') && str_contains($r['Body'], 'STOP'));
+        }
+        CommunityEntry::create(['identity_id' => $this->member->id, 'request_key' => (string) Str::uuid(), 'public_name' => 'Tester',
+            'actor_kind' => 'person', 'status' => 'pending', 'body' => 'Test', 'report_reason' => 'Possible payment scam']);
+        $this->alerts->sweep();
+        Http::assertSentCount(5);
+        Http::assertSent(fn ($r) => str_contains($r['Body'], 'Safety review'));
+        $this->travel(61)->minutes();
+        $this->alerts->sweep();
+        $this->alerts->sweep();
+        Http::assertSentCount(7);
+        Http::assertSent(fn ($r) => str_contains($r['Body'], 'New shop claim'));
+        Http::assertSent(fn ($r) => str_contains($r['Body'], 'New market proposal'));
+        Http::assertNotSent(fn ($r) => str_contains($r->body(), 'PRIVATE-NOTE'));
+    });
+
+    it('requires a separate activation, a verified recipient and an open staff SMS channel', function () {
+        Http::fake();
+        ($this->audit)('maker.applied');
+        config(['marketplace_watch.applications_since' => null]);
+        $this->alerts->sweep();
+        config(['marketplace_watch.applications_since' => now()->subMinute()->toISOString(), 'marketplace_watch.alerts_since' => now()->addMinute()->toISOString()]);
+        $this->alerts->sweep();
+        config(['marketplace_watch.alerts_since' => now()->subDay()->toISOString(), 'marketplace.support_alert_to' => '+12025550121']);
+        $this->alerts->sweep();
+        config(['marketplace.support_alert_to' => $this->phone]);
+        app(MarketplaceSupportSms::class)->stopStaffAlerts($this->phone);
+        $this->alerts->sweep();
+        Http::assertNothingSent();
+    });
+
+    it('retries rate limits without replaying uncertain sends or mixing sample and real records', function () {
+        Http::fake(['api.twilio.com/*' => Http::sequence()->push([], 201)->push([], 429)->push([], 503)]);
+        ($this->audit)('maker.applied');
+        $this->alerts->sweep(true);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($r) => str_contains($r['Body'], 'Test only'));
+        $this->alerts->sweep();
+        $this->alerts->sweep();
+        $this->alerts->sweep();
+        Http::assertSentCount(3);
+        expect(DB::table('marketplace_alert_deliveries')->where('delivery_key', 'like', 'watch-join-%')->sole()->state)->toBe('unknown');
+    });
+});
