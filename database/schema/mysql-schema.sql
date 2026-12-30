@@ -2834,6 +2834,23 @@ CREATE TABLE `field_material_catalog_items` (
   CONSTRAINT `field_material_catalog_tenant_fk` FOREIGN KEY (`tenant_id`) REFERENCES `tenants` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `field_material_handoffs`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `field_material_handoffs` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `tenant_id` bigint unsigned NOT NULL,
+  `field_service_material_id` bigint unsigned NOT NULL,
+  `actor_id` bigint unsigned NOT NULL,
+  `stage` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `event_key` varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+  `quantity_received` decimal(12,2) DEFAULT NULL,
+  `created_at` timestamp NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `fmh_event_uq` (`tenant_id`,`event_key`),
+  KEY `fmh_history_idx` (`field_service_material_id`,`tenant_id`,`stage`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `field_service_crew_statuses`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
@@ -16465,3 +16482,4 @@ INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (418,'2026_12_26_18
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (419,'2026_12_28_120000_create_marketplace_shop_views',105);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (420,'2026_12_28_130000_create_market_drafts',105);
 INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (421,'2026_12_29_120000_group_marketplace_listing_variants',106);
+INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (422,'2026_12_29_190000_create_field_material_handoffs',107);

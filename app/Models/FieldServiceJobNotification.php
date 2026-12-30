@@ -25,6 +25,24 @@ class FieldServiceJobNotification extends Model
         'metadata' => 'array',
     ];
 
+    /** Resolve previous material alerts from their existing event key, without modifying history. */
+    public function mobileDestination(): array
+    {
+        $destination = ['kind' => 'field_service_job', 'id' => (int) $this->field_service_job_id]
+            + (array) data_get($this->metadata, 'destination', []);
+        if (in_array($this->event_type, ['material_requested', 'material_claimed', 'material_purchased', 'material_received'], true)) {
+            $destination['tab'] = 'materials';
+            $prefix = str_replace('_', '-', $this->event_type);
+            if (preg_match('/^'.$prefix.':([1-9][0-9]*)(?::|$)/D', (string) $this->event_key, $match)) {
+                $destination['material_id'] = (int) $match[1];
+            }
+        } elseif ($this->event_type === 'comment') {
+            $destination['tab'] = 'updates';
+        }
+
+        return $destination;
+    }
+
     public function job(): BelongsTo
     {
         return $this->belongsTo(FieldServiceJob::class, 'field_service_job_id');

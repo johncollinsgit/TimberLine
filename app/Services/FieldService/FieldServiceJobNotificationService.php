@@ -14,6 +14,7 @@ use App\Models\TenantMemberPreference;
 use App\Models\User;
 use App\Services\Marketing\MarketingDirectMessagingService;
 use App\Services\Marketing\TwilioSmsService;
+use App\Support\Auth\CollinsField;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -154,6 +155,7 @@ class FieldServiceJobNotificationService
     private function notifyRecipients(FieldServiceJob $job, Collection $recipients, string $eventType, string $eventKey, string $title, string $body, ?FieldServiceJobNote $note = null): array
     {
         $summary = ['recipients' => $recipients->count(), 'in_app' => 0, 'push' => 0, 'sms_sent' => 0, 'sms_blocked' => 0];
+        $webPush = config('field_push.public_key') && Tenant::whereKey($job->tenant_id)->where('slug', CollinsField::SLUG)->exists();
         foreach ($recipients as $user) {
             $inApp = FieldServiceJobNotification::query()->firstOrCreate([
                 'tenant_id' => (int) $job->tenant_id, 'user_id' => (int) $user->id, 'channel' => 'in_app', 'event_key' => $eventKey,
@@ -163,6 +165,9 @@ class FieldServiceJobNotificationService
             ]);
             if ($inApp->wasRecentlyCreated) {
                 $summary['in_app']++;
+                if ($webPush) {
+                    \App\Jobs\SendFieldWebPush::dispatch('alert', (int) $inApp->id)->afterCommit();
+                }
             }
             $preference = TenantMemberPreference::query()->forTenantId((int) $job->tenant_id)->where('user_id', $user->id)->first();
             if ($preference && ! $preference->push_enabled) {
@@ -194,14 +199,15 @@ class FieldServiceJobNotificationService
             ->when($job->assigned_user_id, fn (Collection $users) => $users->push((int) $job->assigned_user_id))
             ->unique()->values();
 
-        return User::query()->whereIn('id', $ids)->whereHas('tenants', fn ($query) => $query->whereKey((int) $job->tenant_id))->get();
+        return User::query()->whereIn('id', $ids)->where('is_active', true)
+            ->whereHas('tenants', fn ($query) => $query->whereKey((int) $job->tenant_id)->where('tenant_user.membership_active', true))->get();
     }
 
     /** @return array<string,mixed> */
     private function metadata(FieldServiceJob $job, string $title, string $body, ?string $eventType = null): array
     {
         $destination = ['kind' => 'field_service_job', 'id' => (int) $job->id];
-        if ($eventType === 'material_requested') {
+        if (str_starts_with((string) $eventType, 'material_')) {
             $destination['tab'] = 'materials';
         }
 

@@ -22,6 +22,7 @@ class FieldServiceMyDayService
         protected FieldServiceTaskAssignmentService $assignments,
         protected FieldServiceOwnerHomeMetricsService $ownerMetrics,
         protected TenantFinancialAccess $financialAccess,
+        private FieldMaterialHandoffService $handoffs,
     ) {}
 
     /** @return array<string,mixed> */
@@ -46,6 +47,27 @@ class FieldServiceMyDayService
             ->whereNotIn('operational_status', ['complete', 'canceled', 'history'])->orderBy('scheduled_for')->limit(50)->get();
         $upcoming = (clone $base)->whereBetween('scheduled_for', [$end->copy()->addSecond(), $upcomingEnd])
             ->whereNotIn('operational_status', ['complete', 'canceled', 'history'])->orderBy('scheduled_for')->limit(20)->get();
+        // Fill an empty day with real, visible job photos. Never imply that a recent job is scheduled.
+        $photos = fn ($assets) => $assets->where('workspace_assets.tenant_id', $tenant->id)
+            ->where('visibility', 'team')->where('mime_type', 'like', 'image/%');
+        $recent = collect();
+        if ($today->isEmpty() && $upcoming->isEmpty()) {
+            $recent = (clone $base)->whereNotIn('operational_status', ['complete', 'canceled', 'history'])
+                ->where(fn ($q) => $q->whereNull('external_source')
+                    ->orWhereNotIn('external_source', ['quickbooks', 'quickbooks_reviewed'])
+                    ->orWhere('operational_status', '!=', 'needs_details')
+                    ->orWhereNotNull('assigned_user_id')->orWhereNotNull('scheduled_for')->orWhereNotNull('started_at')->orWhereHas('participants'))
+                ->whereHas('assets', $photos)->orderByDesc('updated_at')->limit(3)->get();
+        }
+        $featured = $today->isNotEmpty() ? $today : ($upcoming->isNotEmpty() ? $upcoming : $recent);
+        if ($featured->isNotEmpty()) {
+            $featured->take(3)->load(['assets' => fn ($assets) => $photos($assets)->latest('workspace_assets.id')->limit(1)]);
+        }
+        if ($today->isNotEmpty() && $this->handoffs->tracksReceipts($tenant->id)) {
+            $first = $today->first();
+            $visible = FieldServiceJob::query()->forTenantId($tenant->id)->whereKey($first->id);
+            $first->setAttribute('open_request_count', $this->handoffs->outstanding($tenant->id, $visible)->count());
+        }
         $tasks = FieldServiceTask::query()->forTenantId((int) $tenant->id)
             ->with(['job:id,tenant_id,title,operational_status,scheduled_for', 'assignedUser:id,name', 'assignees:id,name,email'])
             ->where('status', '!=', 'done')
@@ -74,18 +96,9 @@ class FieldServiceMyDayService
         $requestedMaterials = collect();
         $requestedMaterialsCount = 0;
         if ($canManage) {
-            $requestedMaterialQuery = FieldServiceMaterial::query()->forTenantId((int) $tenant->id)
-                ->where('status', 'needed')
-                ->whereNotNull('field_service_job_id')
-                ->where(function (Builder $requests): void {
-                    $requests->whereNotNull('requested_by_user_id')
-                        ->orWhere(function (Builder $legacy): void {
-                            $legacy->whereNull('external_source')->whereNull('field_material_catalog_item_id');
-                        });
-                });
+            $requestedMaterialQuery = $this->handoffs->outstanding($tenant->id, clone $base);
             $requestedMaterialsCount = (clone $requestedMaterialQuery)->count();
             $requestedMaterials = $requestedMaterialQuery
-                ->with(['job:id,tenant_id,title', 'requestedBy:id,name'])
                 ->latest('created_at')->latest('id')->limit(25)->get();
         }
 
@@ -100,11 +113,13 @@ class FieldServiceMyDayService
                 'today' => $today->count(),
                 'tasks' => $tasks->count(),
                 'attention' => $attention->count(),
-                'unread' => $notifications->whereNull('read_at')->count(),
+                'unread' => FieldServiceJobNotification::query()->forTenantId((int) $tenant->id)
+                    ->where('user_id', $user->id)->where('channel', 'in_app')->whereNull('read_at')->count(),
                 'material_requests' => $requestedMaterialsCount,
             ],
-            'today_jobs' => $today->map(fn (FieldServiceJob $job): array => $this->job($job))->values(),
-            'upcoming_jobs' => $upcoming->map(fn (FieldServiceJob $job): array => $this->job($job))->values(),
+            'recent_jobs' => $recent->map(fn (FieldServiceJob $job): array => $this->job($job, $tenant))->values(),
+            'today_jobs' => $today->map(fn (FieldServiceJob $job): array => $this->job($job, $tenant))->values(),
+            'upcoming_jobs' => $upcoming->map(fn (FieldServiceJob $job): array => $this->job($job, $tenant))->values(),
             'tasks' => $tasks->map(fn (FieldServiceTask $task): array => [
                 ...$this->assignments->payload($task),
                 'job_title' => $task->job?->title,
@@ -124,17 +139,18 @@ class FieldServiceMyDayService
                 'job' => $material->job ? ['id' => (int) $material->job->id, 'title' => (string) $material->job->title] : null,
                 'requester' => $material->requestedBy ? ['id' => (int) $material->requestedBy->id, 'name' => (string) $material->requestedBy->name] : null,
                 'created_at' => $material->created_at?->toIso8601String(),
-                'destination' => ['kind' => 'field_service_job', 'id' => (int) $material->field_service_job_id, 'tab' => 'materials'],
-                'can_purchase' => true,
-                'can_delete' => true,
+                'destination' => ['kind' => 'field_service_job', 'id' => (int) $material->field_service_job_id, 'tab' => 'materials', 'material_id' => (int) $material->id],
+                'handoff' => $handoff = $this->handoffs->payload($material, $user, true),
+                'can_purchase' => $handoff['can_purchase'] ?? $user->tokenCan('mobile:write'),
+                'can_delete' => $user->tokenCan('mobile:write'),
             ])->values(),
-            'attention' => $attention->map(fn (FieldServiceJob $job): array => $this->job($job))->values(),
+            'attention' => $attention->map(fn (FieldServiceJob $job): array => $this->job($job, $tenant))->values(),
             'notifications' => $notifications->map(fn (FieldServiceJobNotification $notification): array => [
                 'id' => (int) $notification->id, 'event_type' => $notification->event_type, 'read' => (bool) $notification->read_at,
                 'title' => (string) data_get($notification->metadata, 'title', $notification->job?->title ?: 'Job update'),
                 'body' => (string) data_get($notification->metadata, 'body', 'A job was updated.'),
                 'created_at' => $notification->created_at?->toIso8601String(),
-                'destination' => data_get($notification->metadata, 'destination', ['kind' => 'field_service_job', 'id' => (int) $notification->field_service_job_id]),
+                'destination' => $notification->mobileDestination(),
             ])->values(),
             'owner_shortcuts' => in_array($this->access->role($user, $tenant), ['owner', 'tenant_owner', 'admin'], true) ? [
                 ['label' => 'Reports', 'destination' => ['kind' => 'reporting', 'range' => '1m']],
@@ -144,10 +160,15 @@ class FieldServiceMyDayService
     }
 
     /** @return array<string,mixed> */
-    private function job(FieldServiceJob $job): array
+    private function job(FieldServiceJob $job, Tenant $tenant): array
     {
+        $photo = $job->relationLoaded('assets') ? $job->assets->first() : null;
+
         return [
             'id' => (int) $job->id, 'title' => $job->title, 'customer' => $job->customer_name,
+            ...($job->open_request_count !== null ? ['material_readiness' => ['requests' => (int) $job->open_request_count]] : []),
+            'cover_photo' => $photo ? ['id' => (int) $photo->id, 'name' => $photo->file_name, 'mime_type' => $photo->mime_type,
+                'url' => route('mobile.v1.workspace.field-service.assets.show', ['tenant' => $tenant->slug, 'asset' => $photo->id], false)] : null,
             'status' => $job->operational_status ?: $job->status, 'priority' => $job->priority ?: 'normal',
             'scheduled_for' => $job->scheduled_for?->toIso8601String(),
             'address' => [

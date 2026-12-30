@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class FieldServiceAccessService
 {
+    public const MANAGER_ROLES = ['owner', 'tenant_owner', 'admin', 'manager'];
+
     public function role(User $user, Tenant|int $tenant): string
     {
         $tenantId = $tenant instanceof Tenant ? (int) $tenant->id : $tenant;
@@ -31,7 +33,7 @@ class FieldServiceAccessService
 
     public function canManageJobs(User $user, Tenant|int $tenant): bool
     {
-        return in_array($this->role($user, $tenant), ['owner', 'tenant_owner', 'admin', 'manager'], true)
+        return in_array($this->role($user, $tenant), self::MANAGER_ROLES, true)
             || $user->role === 'platform_admin';
     }
 

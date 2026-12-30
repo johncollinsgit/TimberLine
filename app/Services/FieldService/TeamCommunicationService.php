@@ -8,6 +8,7 @@ use App\Models\TeamChannel;
 use App\Models\TeamMessage;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Auth\CollinsField;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -124,6 +125,9 @@ class TeamCommunicationService
             abort_unless((int) $message->team_channel_id === (int) $channel->id, 409, 'This message key belongs to another conversation.');
             if ($message->wasRecentlyCreated) {
                 app(TeamMessageAttachmentService::class)->attach($tenant, $user, $channel, $message, $attachmentIds);
+                if ($tenant->slug === CollinsField::SLUG && config('field_push.public_key')) {
+                    \App\Jobs\SendFieldWebPush::dispatch('message', (int) $message->id)->afterCommit();
+                }
                 SendTeamMessagePushNotification::dispatch((int) $message->id)->afterCommit();
             }
             $channel->forceFill(['updated_at' => now()])->save();
