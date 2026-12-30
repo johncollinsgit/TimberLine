@@ -99,6 +99,13 @@ class PresentationPolicyTest(unittest.TestCase):
         self.assertEqual(policy.affected_products(paths), ['Marketplace', 'Trajectory', 'Team'])
         self.assertEqual(policy.affected_products(['routes/web.php', 'composer.lock']), [])
 
+    def test_setup_overlap_rejects_changed_toolchains(self):
+        paths = ['app/Services/Marketplace/Feed.php', 'resources/js/marketplace-stories.js']
+        self.assertTrue(policy.independent_setup(paths))
+        for path in ['package-lock.json', 'composer.json', 'scripts/labels/install-vtracer.sh',
+                     'vite.config.js', 'tests/ci/test_parallel_release.py', '.github/workflows/tests.yml']:
+            self.assertFalse(policy.independent_setup(paths + [path]))
+
     def test_media_selection_requires_proven_visual_values_on_current_base(self):
         import os
         with tempfile.TemporaryDirectory() as directory:
