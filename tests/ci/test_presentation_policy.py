@@ -92,6 +92,55 @@ class PresentationPolicyTest(unittest.TestCase):
                      'resources/views/billing/invoice.blade.php']:
             self.assertFalse(policy.eligible_file(path, '<p>Old</p>', '<p>New</p>'), path)
 
+    def test_ordering_hints_are_fixed_product_names_and_support_mixed_diffs(self):
+        paths = ['resources/views/marketplace/videos/watch.blade.php', 'resources/js/trajectory-budget.js',
+                 'tests/Feature/Marketplace/HomeStoriesTest.php', 'app/Services/Team/Update.php',
+                 'app/Services/Unknown/Service.php', 'resources/css/teamwork.css']
+        self.assertEqual(policy.affected_products(paths), ['Marketplace', 'Trajectory', 'Team'])
+        self.assertEqual(policy.affected_products(['routes/web.php', 'composer.lock']), [])
+
+    def test_setup_overlap_rejects_changed_toolchains(self):
+        paths = ['app/Services/Marketplace/Feed.php', 'resources/js/marketplace-stories.js']
+        self.assertTrue(policy.independent_setup(paths))
+        for path in ['package-lock.json', 'composer.json', 'scripts/labels/install-vtracer.sh',
+                     'vite.config.js', 'tests/ci/test_parallel_release.py', '.github/workflows/tests.yml']:
+            self.assertFalse(policy.independent_setup(paths + [path]))
+
+    def test_media_selection_requires_proven_visual_values_on_current_base(self):
+        import os
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            def git(*args):
+                return subprocess.check_output(['git', '-C', str(root), *args]).decode().strip()
+
+            def commit():
+                git('add', '.')
+                git('-c', 'user.email=ci@example.test', '-c', 'user.name=Fixture', 'commit', '-qm', 'fixture')
+                return git('rev-parse', 'HEAD')
+
+            git('init', '-q')
+            css = root / 'resources/css/marketplace-theater.css'
+            css.parent.mkdir(parents=True)
+            css.write_text('.title{font-size:16px}')
+            base = commit()
+            css.write_text('.title{font-size:18px}')
+            visual = commit()
+            css.write_text('.title{display:none}')
+            behavior = commit()
+            css.write_text('.title{font-size:18px}')
+            (root / 'player.js').write_text('play()')
+            mixed = commit()
+            previous = Path.cwd()
+            try:
+                os.chdir(root)
+                report = policy.classify(base, visual)
+                self.assertEqual(report['tier'], 'presentation')
+                self.assertEqual(report['affected'], 'marketplace-media')
+                for before, after in [(base, behavior), (base, mixed), (visual, base)]:
+                    self.assertEqual(policy.classify(before, after)['tier'], 'full')
+            finally:
+                os.chdir(previous)
+
     def test_git_diff_mixed_added_deleted_and_symlink_changes_are_full(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -113,8 +162,12 @@ class PresentationPolicyTest(unittest.TestCase):
                 self.assertEqual(policy.classify(base, git('rev-parse', 'HEAD'))['tier'], 'full')
                 self.assertEqual(policy.classify('invalid', head)['tier'], 'full')
                 git('reset', '--hard', head)
-                css.unlink(); css.symlink_to('/tmp/outside')
-                git('add', '.'); git('commit', '-qm', 'symlink')
+                # Exercise Git's actual symlink mode even on hosts without symlink privileges.
+                target = subprocess.check_output(['git', 'hash-object', '-w', '--stdin'],
+                                                 input=b'/tmp/outside').decode().strip()
+                git('update-index', '--cacheinfo', '120000', target, css.relative_to(root).as_posix())
+                git('commit', '-qm', 'symlink')
+                self.assertTrue(git('ls-tree', 'HEAD', '--', css.relative_to(root).as_posix()).startswith('120000'))
                 self.assertEqual(policy.classify(base, git('rev-parse', 'HEAD'))['tier'], 'full')
             finally:
                 os.chdir(previous)
@@ -126,7 +179,7 @@ class PresentationGateTest(unittest.TestCase):
     def results(self, tier, gate_name):
         jobs = {'plan': {'result': 'success', 'outputs': {'tier': tier, 'head': self.head,
                 'reason': 'verified_presentation_only' if tier == 'presentation' else 'protected_or_unknown_file',
-                'verify_presentation': 'true' if tier == 'presentation' else 'false'}},
+                'verify_media': 'false', 'verify_presentation': 'true' if tier == 'presentation' else 'false'}},
                 'build': {'result': 'success'}}
         for name in (['php', 'browser'] if gate_name == 'ci' else ['mysql']):
             jobs[name] = {'result': 'skipped' if tier == 'presentation' else 'success'}
@@ -153,6 +206,20 @@ class PresentationGateTest(unittest.TestCase):
                     candidate = copy.deepcopy(original); candidate['plan']['outputs'][field] = value
                     with self.assertRaises(ValueError): gate.verify(candidate, name, self.head)
 
+    def test_media_coverage_must_pass_both_gates(self):
+        for name in ('ci', 'mysql'):
+            jobs = self.results('presentation', name)
+            del jobs['plan']['outputs']['verify_media']
+            with self.assertRaises(ValueError):
+                gate.verify(jobs, name, self.head)
+            jobs['plan']['outputs']['verify_media'] = 'true'
+            for outcome in ('skipped', 'cancelled', 'failure', None):
+                jobs['build']['outputs'] = {'media_result': outcome}
+                with self.assertRaises(ValueError):
+                    gate.verify(jobs, name, self.head)
+            jobs['build']['outputs'] = {'media_result': 'success'}
+            self.assertEqual(gate.verify(jobs, name, self.head), 'presentation')
+
     def test_full_checks_cannot_be_skipped_under_full_plan(self):
         for name in ['ci', 'mysql']:
             candidate = self.results('full', name)
@@ -170,6 +237,11 @@ class PresentationGateTest(unittest.TestCase):
             self.assertIn("needs.plan.outputs.tier == 'full'", workflow['jobs'][job]['if'])
         build = workflow['jobs']['build']['steps']
         smoke = next(step for step in build if step.get('name') == 'Verify presentation safety and browser smoke')
+        media = next(step for step in build if step.get('id') == 'media')
+        self.assertIn("needs.plan.outputs.verify_media == 'true'", media['if'])
+        for spec in ['story-playback', 'community-experience', 'public-navigation', 'videos']:
+            self.assertIn(spec, media['run'])
+        self.assertNotIn('continue-on-error', media)
         self.assertIn('CrossTenantIdorGuardTest.php', smoke['run'])
         self.assertIn('AuthTenantContextTest.php', smoke['run'])
         self.assertIn('php artisan view:cache', smoke['run'])

@@ -11,7 +11,15 @@ import subprocess
 import tinycss2
 
 
+# Watch and Community share the inline player and handoff. Always exercise
+# both surfaces, including public navigation, even for a single style edit.
+MEDIA_STYLES = {
+    f'resources/css/marketplace-{name}.css' for name in (
+        'community', 'stories', 'story-discussion', 'story-finds', 'story-playback',
+        'player', 'theater', 'video-engagement', 'videos', 'watch-header', 'watch-long')
+}
 CSS_FILES = {
+    *MEDIA_STYLES,
     'resources/css/app.css', 'resources/css/everbranch-workspace.css',
     'resources/css/public-studio.css', 'resources/css/public-story-film.css',
     *[f'resources/css/team-{name}.css' for name in (
@@ -205,6 +213,30 @@ def git(*args):
     return subprocess.check_output(['git', *args])
 
 
+def affected_products(paths):
+    # This is only an ordering hint for full plans. Never use it to exclude tests.
+    products = []
+    for product in ('Marketplace', 'Trajectory', 'Team', 'Rentals', 'Shopify', 'ManagedWebsite'):
+        slug = 'managed-website' if product == 'ManagedWebsite' else product.lower()
+        prefixes = (f'app/Http/Controllers/{product}/', f'app/Services/{product}/',
+                    f'tests/Feature/{product}/', f'resources/views/{slug}/', f'tests/e2e/{slug}/',
+                    f'resources/css/{slug}-', f'resources/js/{slug}-')
+        if any(path.startswith(prefixes) for path in paths):
+            products.append(product)
+    return products
+
+
+def independent_setup(paths):
+    """Only ordinary application changes with unchanged Node and Rust inputs."""
+    roots = ('app/', 'resources/', 'public/', 'tests/Feature/', 'tests/Unit/',
+             'tests/e2e/', 'database/', 'routes/', 'config/', 'docs/', 'scripts/qa/')
+    return bool(paths) and all(
+        path.startswith(roots) and path.endswith(('.php', '.ts', '.tsx', '.js', '.mjs', '.css',
+                                                 '.md', '.svg', '.png', '.jpg', '.webp', '.sql', '.sha256'))
+        and not path.endswith(('.config.js', '.config.ts', '.config.mjs'))
+        for path in paths)
+
+
 def classify(base, head):
     result = {'tier': 'full', 'base': base, 'head': head, 'reason': 'unproven_diff'}
     if not all(re.fullmatch(r'[0-9a-f]{40}', sha or '') for sha in [base, head]):
@@ -212,7 +244,16 @@ def classify(base, head):
     try:
         subprocess.run(['git', 'merge-base', '--is-ancestor', base, head], check=True, capture_output=True)
         entries = git('diff', '--name-status', '--no-renames', '-z', base, head).decode('utf-8').rstrip('\0').split('\0')
-        if not entries or len(entries) % 2 or not 1 <= len(entries) // 2 <= 12:
+        if not entries or len(entries) % 2:
+            return result
+        paths = entries[1::2]
+        result['priority'] = affected_products(paths)
+        if (result['priority'] and len(paths) <= 300 and set(entries[::2]) <= {'M', 'A'}
+                and independent_setup(paths)):
+            rows = git('--literal-pathspecs', 'ls-tree', '-r', '-z', head, '--', *paths).split(b'\0')[:-1]
+            result['parallel_setup'] = len(rows) == len(paths) and all(row.startswith(b'100644 ') for row in rows)
+        if len(entries) // 2 > 12:
+            result['reason'] = 'large_diff'
             return result
         files = []
         for status, path in zip(entries[::2], entries[1::2]):
@@ -232,8 +273,10 @@ def classify(base, head):
         if sum(int(line.split('\t')[0]) + int(line.split('\t')[1]) for line in stats) > 200:
             result['reason'] = 'large_diff'
             return result
-        return {**result, 'tier': 'presentation', 'reason': 'verified_presentation_only', 'files': files}
-    except (subprocess.CalledProcessError, UnicodeError, ValueError, IndexError):
+        affected = 'marketplace-media' if MEDIA_STYLES.intersection(files) else 'shared'
+        return {**result, 'tier': 'presentation', 'reason': 'verified_presentation_only',
+                'files': files, 'affected': affected}
+    except (subprocess.CalledProcessError, OSError, UnicodeError, ValueError, IndexError):
         return result
 
 

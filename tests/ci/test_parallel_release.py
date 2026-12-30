@@ -241,6 +241,118 @@ class ParallelReleaseTest(unittest.TestCase):
             self.assertEqual(config.find('php/env').get('value'), 'sqlite')
             self.assertEqual([entry.text for entry in config.findall('testsuites/testsuite/file')], groups[0])
 
+    def test_affected_products_only_reorder_each_complete_shard(self):
+        step = next(step for step in self.jobs['php']['steps'] if step.get('name') == 'Run PHP test shard in parallel')
+        self.assertEqual(step['env']['PHP_TEST_PRIORITY'], '${{ needs.plan.outputs.priority }}')
+        _, groups = shards.partition(ROOT, 6)
+        for files in groups:
+            self.assertEqual(shards.prioritize(files, ['']), files)
+            selected = shards.prioritize(files, ['Marketplace', 'Trajectory'])
+            self.assertCountEqual(selected, files)
+            relevant = [path for path in files if path.split('/')[2] in ('Marketplace', 'Trajectory')]
+            self.assertEqual(selected[:len(relevant)], relevant)
+
+    def test_cross_product_dependencies_and_cycles_only_change_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, content in {
+                'app/Media/WatchController.php': r'use App\Marketplace\A;',
+                'routes/media.php': r"use App\Media\WatchController; Route::get('/watch', [WatchController::class, 'index']);",
+                'tests/Feature/Team/HttpTest.php': "get('/watch')",
+                'app/Marketplace/A.php': r'use App\Shared\B;',
+                'app/Shared/B.php': r'use App\Marketplace\A;',
+                'tests/Feature/Team/TTest.php': r'use App\Shared\B;',
+                'tests/Feature/Team/OtherTest.php': 'untouched',
+            }.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(content)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            files = ['tests/Feature/Team/OtherTest.php', 'tests/Feature/Team/TTest.php']
+            linked = shards.dependent_tests(root, files, ['app/Marketplace/A.php'])
+            self.assertEqual(linked, {files[1]})
+            http = 'tests/Feature/Team/HttpTest.php'
+            self.assertEqual(shards.dependent_tests(root, [http], ['app/Marketplace/A.php']), {http})
+            self.assertEqual(shards.prioritize(files, ['Marketplace'], linked), files[::-1])
+
+    def test_parallel_setup_retains_commands_and_propagates_either_failure(self):
+        steps = {step['name']: step for step in self.jobs['build']['steps'] if 'name' in step}
+        parallel = steps['Prepare independent Node and label dependencies']
+        tracer = steps['Build pinned custom-label vector tracer']
+        npm = steps['Install Node dependencies']
+        self.assertIn("needs.plan.outputs.parallel_setup == 'true'", parallel['if'])
+        self.assertIn("needs.plan.outputs.tier == 'full'", parallel['if'])
+        for step in [tracer, npm]:
+            self.assertIn("needs.plan.outputs.parallel_setup != 'true'", step['if'])
+        self.assertIn(tracer['run'].strip().replace('\n', '\n  '), parallel['run'])
+        self.assertIn("npm ci || status=$?", parallel['run'])
+        bash = 'C:/Program Files/Git/bin/bash.exe' if sys.platform == 'win32' else 'bash'
+        for node_exit, rust_exit in [(0, 0), (1, 0), (0, 1), (1, 1)]:
+            command = parallel['run'].replace('npm ci', f'(exit {node_exit})')
+            command = command.replace(tracer['run'].strip().replace('\n', '\n  '), f'false_command() {{ return {rust_exit}; }}; false_command; true')
+            result = subprocess.run([bash, '-c', command])
+            self.assertEqual(result.returncode, node_exit or rust_exit)
+
+    def test_pos_schema_work_is_balanced_without_changing_discovery(self):
+        source = b'uses(PosLiveTestCase::class);\nit(1);\ntest(2);'
+        self.assertGreater(shards.estimate_cost(100, source), shards.estimate_cost(100, b''))
+        costs = {str(i): 1000 for i in range(100)}
+        costs.update({'a': shards.estimate_cost(100, source), 'b': shards.estimate_cost(99, source)})
+        groups = shards.assign(costs, 3)
+        self.assertCountEqual([f for group in groups for f in group], costs.keys())
+        self.assertFalse(any('a' in g and 'b' in g for g in groups))
+
+    def test_workers_require_verified_same_run_install_or_clean_npm_ci(self):
+        for job in ('php', 'browser'):
+            steps = {s.get('name'): s for s in self.jobs[job]['steps']}
+            restore = steps["Find this run's npm install"]
+            self.assertIn('github.run_id', restore['with']['key'])
+            self.assertIn('needs.build.outputs.node_digest', restore['with']['key'])
+            self.assertNotIn('restore-keys', restore['with'])
+            self.assertEqual(steps['Install Node dependencies']['if'], "steps.node_restore.outputs.verified != 'true'")
+            self.assertEqual(steps['Install Node dependencies']['run'], 'npm ci')
+
+    def test_node_install_integrity_and_cache_miss(self):
+        import io
+        import os
+        from unittest.mock import patch
+        spec = importlib.util.spec_from_file_location('node_install', ROOT / 'scripts/ci/node-install.py')
+        node = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(node)
+        self.assertFalse(node.public_lock({'packages': {'': {}, 'a': {'resolved': 'file:../a'}}}))
+        with tempfile.TemporaryDirectory() as directory:
+            previous = Path.cwd()
+            try:
+                os.chdir(directory)
+                Path('package-lock.json').write_text(json.dumps({'packages': {'': {}, 'a': {
+                    'resolved': 'https://registry.npmjs.org/a', 'integrity': 'sha512-fixture'}}}))
+                Path('node_modules').mkdir()
+                Path('node_modules/sample').write_text('fixture')
+                archive = Path('cache.tar')
+                output = io.StringIO()
+                with patch.object(node, 'runtime', return_value='fixture'):
+                    node.run('restore', archive, output)
+                    self.assertEqual(output.getvalue(), '')
+                    with patch.object(node.subprocess, 'run', side_effect=subprocess.TimeoutExpired('tar', 30)):
+                        node.run('prepare', archive, output)
+                    self.assertEqual(output.getvalue(), '')
+                    node.run('prepare', archive, output)
+                    digest = node.fingerprint(archive)
+                    Path('node_modules').rename('original')
+                    with patch.object(node, 'os') as env:
+                        env.environ = {'NODE_RUNTIME': 'fixture', 'NODE_DIGEST': digest}
+                        raw = archive.read_bytes()
+                        archive.write_bytes(raw + b'extra')
+                        node.run('restore', archive, output)
+                        self.assertFalse(Path('node_modules').exists())
+                        self.assertNotIn('verified=true', output.getvalue())
+                        archive.write_bytes(raw)
+                        node.run('restore', archive, output)
+                        self.assertEqual(Path('node_modules/sample').read_text(), 'fixture')
+                        self.assertIn('verified=true', output.getvalue())
+            finally:
+                os.chdir(previous)
+
     def test_file_partition_refuses_unsupported_discovery_and_empty_shards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

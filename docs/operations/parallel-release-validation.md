@@ -14,7 +14,7 @@ that PR for the fast path. There is no manual label or agent override.
 
 `scripts/ci/presentation-policy.py` is the executable allowlist. It accepts at
 most 12 modified existing regular files and 200 changed lines in selected public
-and Teams views/styles, optionally with `docs/ui/UI_CHANGELOG.md`. It proves:
+and Teams views/styles or allowlisted Marketplace media styles, optionally with `docs/ui/UI_CHANGELOG.md`. It proves:
 
 - Blade edits change visible literal text or known visual/layout utility classes.
   Markup, links, handlers, other attributes, PHP/Blade expressions and directives
@@ -31,6 +31,28 @@ tenant isolation, IDOR and embedded-surface tests, plus desktop/mobile Chromium
 and WebKit smoke for login, public navigation, Teams controls and guest denial.
 Browser fixtures use disposable SQLite and fictional data; they perform no live
 provider or Teams mutations. Failed smoke retains diagnostic artifacts.
+
+### Affected Marketplace tests
+
+A proven value-only edit to a stylesheet in `MEDIA_STYLES` also requires
+the Community and Watch journeys. Both use the same player. The build runs
+the Studio package check, MakerVideo and MarketManagement fixture suites,
+then nine Playwright specs in Chromium and mobile WebKit, including the
+public navigation and playback handoff. Both protected gates require that
+step to succeed. The plan summary identifies this selection.
+
+Run `python scripts/ci/presentation-policy.py --base <full-base-sha> --head <full-head-sha> --output plan.json`
+to inspect a committed diff. CI uses the copy from the base commit. The
+comparison includes the entire PR, so a CSS fix on top of a controller
+change still runs all jobs. Shared styles outside the original allowlist,
+Marketplace Blade, JS, fixture, test and workflow changes stay full.
+The nightly run, deploy checks and individual job retries are unchanged.
+
+For larger changes, the plan recognizes Marketplace, Trajectory, Team,
+Rentals, Shopify and ManagedWebsite paths. Each PHP shard lists the affected
+products first in its PHPUnit configuration. This is an ordering hint. It
+never removes files or moves them between runners. Test runners can
+schedule work concurrently, so earlier failure feedback is not guaranteed.
 
 ### Full validation
 
@@ -53,6 +75,9 @@ All other diffs, manual/reusable runs and the nightly 08:00 UTC schedule run:
   preserves the original bootstrap, environment and source settings. Together
   the partitions execute the unchanged default suite; new files are included
   automatically and unsupported discovery definitions fail closed.
+  File cost includes a 70 KB equivalent per PosLiveTestCase example because each
+  setup rebuilds the database. Files remain intact. Confirm the slowest shard
+  against actual step durations after release before adjusting this heuristic.
   Each worker retains Node 22/npm dependencies, Ghostscript and the pinned
   tracer because PHP's real label-conversion tests invoke those tools.
 - Seven independent browser jobs cover Teams, commerce, shared workspace,
@@ -163,3 +188,38 @@ git diff --check
 The Python contract tests need PyYAML 6.0.3 and tinycss2 1.4.0. A full protected PR run is required
 before merging a workflow change. A live deploy must still report the exact
 merged revision before it is described as complete.
+
+### Dependency hints on larger releases
+
+For PRs with PHP changes under app or tests, each shard searches the Git
+index for direct and transitive App class references and literal controller
+routes used by HTTP tests. Changed and linked files precede the broader
+product matches. This is conservative ordering only. Dynamic bindings,
+route prefixes and runtime-generated URLs can be missed. No test is dropped.
+
+The trusted base policy also identifies product changes with independent
+Node and pinned Rust setup. For full plans with up to 300 regular added or
+modified application, resource, fixture or documentation files on the
+allowlist, both commands run concurrently on the same build runner. Both
+must succeed before the build proceeds. The artifact checksum, upload,
+run-scoped downloads and all protected gates remain required. Unknown paths,
+workflow changes, toolchain changes, deletes and missing hints use the
+original sequential setup. No new runner or credential is required.
+
+### Reusing the root npm install
+
+The full build still runs an audited npm ci. Only a lockfile with integrity-pinned
+public registry packages and their bundled dependencies qualifies. The clean
+install is packed before project checks, outside the workspace. The temporary
+Actions cache entry uses the workflow run ID and archive SHA-256, without
+prefix restores. This does not publish a dependency artifact. Only the current
+build job supplies the expected digest, Node runtime and lockfile fingerprint.
+Workers check these before extraction. Packing is limited to 30 seconds. Missing entries or failed comparisons
+fall back to npm ci. Extraction errors stop the job. Browser installations,
+extension-specific installs, Composer and private credentials stay separate.
+No deployment uses this cache as a release artifact.
+
+Check cache hit rate, cache storage, build upload time and individual worker
+restore duration when evaluating hosted results. A cache miss costs the normal
+install plus cache overhead. Absolute timing improvements depend on other
+queued work and on which job finishes last.

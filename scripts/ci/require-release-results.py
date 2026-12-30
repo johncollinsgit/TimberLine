@@ -23,6 +23,12 @@ def verify(results, gate, head):
     if tier == 'presentation' and (outputs.get('reason') != 'verified_presentation_only'
                                    or outputs.get('verify_presentation') != 'true'):
         raise ValueError('Presentation-only eligibility was not proven')
+    if tier == 'presentation':
+        media = outputs.get('verify_media')
+        if media not in {'true', 'false'}:
+            raise ValueError('Missing affected test decision')
+        if media == 'true' and results['build'].get('outputs', {}).get('media_result') != 'success':
+            raise ValueError('Affected Community and Watch tests did not pass')
     for name, job in results.items():
         allowed = {'success'}
         if tier == 'presentation' and name in {'php', 'browser', 'mysql'}:
