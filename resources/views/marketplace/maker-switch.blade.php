@@ -74,7 +74,7 @@
 </dialog>
 @else
     <nav class="shop-picker-actions" aria-label="Other workspaces">
-        <a class="text-link" href="{{ route('marketplace.public.sell') }}">{{ $shops->isEmpty() ? 'Set up a shop' : 'Add another shop' }}</a>
+        <a class="text-link" href="{{ route('marketplace.public.sell', ['start' => $shops->isEmpty() ? 'quick' : 'another']) }}">{{ $shops->isEmpty() ? 'Set up a shop' : 'Add another shop' }}</a>
         <a class="text-link" href="{{ route('marketplace.public.account') }}">My account</a>
     </nav>
 </section>

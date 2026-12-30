@@ -179,6 +179,13 @@ it('remembers only an explicit choice in the private photo picker and rechecks r
         ->assertSeeText('Valley Soap')->assertSeeText('Cedar Barn')->assertDontSeeText('Other Owner')
         ->assertDontSee('Current Home')->assertDontSee($this->member->email);
     expect($picker->headers->get('Cache-Control'))->toContain('no-store', 'private');
+    $picker->assertSee($site.'/sell?start=another');
+    $adding = $this->get($site.'/sell?start=another')->assertOk()
+        ->assertSee('data-maker-guide="website"', false)
+        ->assertSee('data-guide-go="shops"', false)
+        ->assertDontSee('class="maker-guide maker-quick-start"', false);
+    expect($adding->getContent())->toMatch('/data-guide-step="shops"\s+hidden\b/');
+    $this->get($site.'/sell')->assertOk()->assertSee('data-maker-guide="shops"', false);
 
     if (getenv('MARKETPLACE_CONSOLE_FIXTURES')) {
         $output = storage_path('framework/testing/marketplace-console');

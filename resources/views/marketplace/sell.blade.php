@@ -20,7 +20,7 @@
         $errors->has('maker_promise') => $quickLink ? 'profile' : 'review',
         $preview !== null || $errors->any() => 'profile',
         ! empty($shopifyDomain) => 'profile',
-        $returning => 'shops',
+        $returning && request()->query('start') !== 'another' => 'shops',
         default => 'website',
     };
 @endphp
@@ -88,7 +88,7 @@
         @endif
     @else
         @if($returning)
-            <section data-guide-step="shops">
+            <section data-guide-step="shops" @if($first !== 'shops') hidden @endif>
                 <h1>Your maker pages</h1>
                 @if($hasShops && $memberships->where('role', 'owner')->count() > 1)
                     <a class="guide-link" href="{{ route('marketplace.public.maker.switch') }}">Switch shops</a>

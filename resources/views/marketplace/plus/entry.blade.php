@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus')
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=5">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=6">
 @endpush
 @section('content')
 <div class="page-shell mplus">

@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus · '.$maker->name)
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=5">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=6">
     @if($eligible) @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js']) @endif
 @endpush
 @section('content')
@@ -52,7 +52,11 @@
         <section class="mplus-offer" aria-labelledby="plus-title">
             @include('marketplace.plus.market-preview')
             <div class="mplus-copy">
-                @include('marketplace.plus.offer', ['renew' => $trial || $billing['status'], 'rate' => $price])
+                @include('marketplace.plus.offer', [
+                    'resume' => $billing['status'] === 'checkout',
+                    'renew' => $previousAccess,
+                    'rate' => $price,
+                ])
                 @if($maker->status === 'pending')
                     <p class="mplus-hint mplus-review" role="status">{{ session('plus_shop_received') === $maker->id ? 'Application received. Plus is optional.' : 'Plan now.' }} Selling still requires shop approval.</p>
                 @endif
