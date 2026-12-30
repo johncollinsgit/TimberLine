@@ -673,6 +673,13 @@ test('Watch shares desktop destinations, keeps mobile channels and links to the 
     const nav = page.locator('.cinema-primary');
     const lead = page.locator('.cinema-lead');
     const queue = page.locator('.cinema-up-next');
+    const title = lead.locator('.cinema-title');
+    await expect(title).toBeVisible();
+    await expect(lead.locator('.cinema-interact [data-watch-save]')).toBeVisible();
+    await expect(lead.locator('.cinema-place')).toHaveText('Easley');
+    const titleBox = (await title.boundingBox())!;
+    expect(titleBox.width).toBeGreaterThan((await lead.boundingBox())!.width * 0.85);
+    expect((await lead.locator('.cinema-byline').boundingBox())!.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
     await expect(lead.locator('.cinema-meet')).toHaveAttribute('href', /\/makers\//);
     await expect(queue).toBeVisible();
     if (isMobile) {
@@ -687,5 +694,65 @@ test('Watch shares desktop destinations, keeps mobile channels and links to the 
     await page.locator('.cinema-find summary').click();
     await expect(page.getByRole('searchbox', {name:'Search videos and makers'})).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    expect(errors).toEqual([]);
+});
+
+test('Watch poster offers controls before loading media and keeps explicit autoplay consent', async ({page}) => {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await configureWatchFixture(page, 'navigation');
+    await page.route('**/watch', route => route.continue({url:new URL('/qa/video', route.request().url()).href}));
+    await page.goto('/watch');
+    const lead = page.locator('[data-watch-lead]');
+    const next = page.locator('[data-queue-auto] input');
+    await expect(next).toBeVisible();
+    await expect(next).not.toBeChecked();
+    await next.check();
+    await expect(lead.locator('video')).toHaveCount(0);
+    await expect(lead.locator('.mm-poster [data-mm-progress]')).toBeVisible();
+    await lead.locator('.mm-poster [data-mm-action=toggle]').click();
+    await expect(lead.locator('.mm-poster')).toHaveCount(0);
+    await expect(lead.locator('[data-mm-action=autoplay]')).toBeChecked();
+    await next.uncheck();
+    await expect(lead.locator('[data-mm-action=autoplay]')).not.toBeChecked();
+    await expectPlayback(lead.locator('video[data-watch-player]'));
+});
+
+test('Watch starts away from the badge and supports touch controls across the picture', async ({page, isMobile}) => {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const errors = await loadVideoFixture(page, 'navigation');
+    const lead = page.locator('[data-watch-lead]');
+    const stage = lead.locator('.market-film-stage');
+    const video = stage.locator('video[data-watch-player]');
+    const hit = async (fraction: number) => {
+        const rect = (await stage.boundingBox())!;
+        const x = rect.x + rect.width * fraction;
+        const y = rect.y + rect.height / 2;
+        if (isMobile) await page.touchscreen.tap(x, y);
+        else await page.mouse.click(x, y);
+    };
+    await hit(.16);
+    await expectPlayback(video);
+    if (isMobile) {
+        await expect(stage).toHaveClass(/mm-sleep/, {timeout:5000});
+        await hit(.5);
+        await expect(stage).not.toHaveClass(/mm-sleep/);
+        await expect(video).toHaveJSProperty('paused', false);
+    }
+    await hit(.5);
+    await expect(video).toHaveJSProperty('paused', true);
+    await expect(stage.locator('.cinema-resume')).toBeVisible();
+    if (isMobile) {
+        // The ten-second fixture clamps each skip at its start or end.
+        for (const direction of [1, -1]) {
+            const side = direction > 0 ? .83 : .17;
+            await hit(side);
+            await hit(side);
+            await expect(stage.locator('.mm-toast')).toHaveText(direction > 0 ? '+10 s' : '-10 s');
+            await expect.poll(() => video.evaluate((v: HTMLVideoElement, dir) =>
+                Math.abs(v.currentTime - (dir > 0 ? v.duration : 0)), direction)).toBeLessThan(.2);
+        }
+    }
+    await hit(.5);
+    await expectPlayback(video);
     expect(errors).toEqual([]);
 });

@@ -1,6 +1,6 @@
 ## Markets & Makers / Community and Watch navigation
 
-Community keeps inline playback, a readable view count and a common left edge for video, title and top comment. Open in Watch carries playback position into the player and back. Desktop Watch shares the main destinations and adds a maker link and queue. Mobile keeps channel controls. Browser coverage checks alignment from 320 to 1920 pixels, reduced motion and playback handoff.
+Community keeps inline playback, a readable view count and a common left edge for video, title and top comment. Open in Watch carries playback position into the player and back. Desktop Watch shares the main destinations and adds a maker link and queue. Mobile keeps channel controls. Watch shows playback controls on the poster, a smaller play symbol with a full-size tap target, and a full-width title above the maker actions. Tap the picture to start, reveal controls, then tap the center to pause or resume. Double-tap either side on touchscreens to seek ten seconds. Browser coverage checks alignment from 320 to 1920 pixels, reduced motion and playback handoff.
 
 ## Markets & Makers / Watch titles and discovery
 

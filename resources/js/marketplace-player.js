@@ -41,6 +41,77 @@ const play = video => video.play().catch(() => {});
 const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
 let floating = null;
 
+function leadNext(feature, automatic = false) {
+    const card = feature?.querySelector('.cinema-up-next .cinema-video');
+    const link = card?.querySelector('.cinema-meta h2 a');
+    const external = automatic && !card?.querySelector('[data-watch-actions][data-external="0"]');
+    return nextFilm(location, link, [], external) ? link : null;
+}
+
+// Reduced motion and data saver keep the poster until the viewer asks to play.
+// Do not attach a media source, start a download or record a view just to show controls.
+export function posterControls(stage, cover, load) {
+    const feature = stage.closest('.watch-channel');
+    const queue = feature?.querySelector('[data-queue-auto]');
+    if (queue && leadNext(feature, true)) {
+        queue.querySelector('input').checked = false;
+        queue.hidden = false;
+    }
+    const length = (cover.querySelector('.film-duration')?.textContent || '')
+        .split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
+    const next = leadNext(feature);
+    const bar = document.createElement('div');
+    bar.className = 'mm-controls mm-poster';
+    bar.innerHTML = `<div class="mm-bottom">
+        ${length ? `<div class="mm-line"><div class="mm-track"><b></b></div>
+            <input data-mm-progress type="range" aria-label="Seek" min="0" max="${length}" value="0" step="0.1"></div>` : ''}
+        <div class="mm-buttons">
+            ${button('toggle','Play')}
+            ${next ? button('next','Next video') : ''}
+            <span class="mm-time"></span>
+            <button type="button" data-mm-action="settings" aria-label="Playback settings">1×</button>
+            ${button('theater','Theater mode')}
+            ${stage.requestFullscreen || stage.querySelector('template')?.content.querySelector('video')?.webkitEnterFullscreen ? button('fullscreen','Full screen') : ''}
+        </div></div>`;
+    const seek = bar.querySelector('input');
+    const time = bar.querySelector('.mm-time');
+    const update = () => {
+        time.textContent = clock(+seek.value) + ' / ' + clock(length);
+        seek.setAttribute('aria-valuetext', time.textContent);
+        bar.style.setProperty('--played', 100 * seek.value / length + '%');
+    };
+    if (seek) {
+        update();
+        seek.oninput = update;
+        seek.onchange = () => {
+            const start = +seek.value;
+            cover.click();
+            const player = load();
+            const jump = () => { player.currentTime = Math.min(start, Math.max(0, player.duration - .1)); };
+            if (player.readyState) jump();
+            else player.addEventListener('loadedmetadata', jump, {once:true});
+        };
+    }
+    bar.onclick = event => {
+        const control = event.target.closest('button');
+        if (!control) return;
+        const key = control.dataset.mmAction;
+        if (key === 'toggle') return cover.click();
+        if (key === 'next') return next.click();
+        if (key === 'theater') {
+            const wide = stage.closest('.cinema-lineup').classList.toggle('mm-theater');
+            control.setAttribute('aria-pressed', String(wide));
+            if (wide) stage.scrollIntoView({block:'center'});
+            return;
+        }
+        load();
+        stage.focus({preventScroll:true});
+        stage.querySelector('[data-mm-action="' + key + '"]')?.click();
+    };
+    stage.append(bar);
+    return bar;
+}
+
 export function attachPlayer(stage, video, detail, visited = null) {
     const host = stage.closest('[data-film]');
     const bar = document.createElement('div');
@@ -110,16 +181,23 @@ export function attachPlayer(stage, video, detail, visited = null) {
             play(video);
         };
         bar.append(tent);
+        // Fade only the artwork. The Play button stops accepting input immediately.
+        video.addEventListener('play', () => {
+            if (video.paused || video.muted || !emblem.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const mark = emblem.cloneNode(true);
+            mark.classList.add('cinema-release');
+            bar.append(mark);
+            const fade = mark.animate([{opacity:1}, {opacity:0}], {duration:190, easing:'ease-out'});
+            fade.onfinish = fade.oncancel = () => mark.remove();
+        });
+        video.addEventListener('pause', () => bar.querySelector('.cinema-release')?.remove());
     }
     const clip = stage.closest('[data-clip]');
     const address = clip?.dataset.shareUrl || (lead || host)?.querySelector('[data-share-post] input[type="url"]')?.value || location.href;
     if (clip && !clip.dataset.shareUrl) action('share').hidden = true;
     const next = (automatic = false) => {
         if (!feature) return null;
-        if (lead) {
-            const link = feature.querySelector('.cinema-up-next .cinema-meta h2 a');
-            return nextFilm(location, link, [], automatic && !feature.querySelector('.cinema-up-next .cinema-video:first-of-type [data-watch-actions][data-external="0"]')) ? link : null;
-        }
+        if (lead) return leadNext(feature, automatic);
         const queue = feature.querySelector('[data-watch-next]');
         if (queue && queue.dataset.queue !== 'empty') {
             const link = !queue.hidden && queue.querySelector('[data-watch-next-link][href]');
@@ -160,7 +238,7 @@ export function attachPlayer(stage, video, detail, visited = null) {
         const checkbox = queueSwitch.querySelector('input');
         const autoplay = action('autoplay');
         queueSwitch.hidden = false;
-        checkbox.checked = autoplay.checked;
+        autoplay.checked = checkbox.checked;
         checkbox.onchange = () => { autoplay.checked = checkbox.checked; };
         autoplay.onchange = () => { checkbox.checked = autoplay.checked; };
     }
@@ -170,6 +248,7 @@ export function attachPlayer(stage, video, detail, visited = null) {
             action('next').replaceChildren(icon('next'));
             action('toggle').after(action('next'));
         }
+        action('theater').setAttribute('aria-pressed', String(frame?.classList.contains('mm-theater')));
         action('theater').replaceChildren(icon('theater'));
         buttons.insertBefore(action('theater'), action('fullscreen'));
     }
@@ -513,7 +592,7 @@ export function attachPlayer(stage, video, detail, visited = null) {
         else return;
         e.preventDefault();reveal();
     });
-    let tap, previous=0, lastZone='', pressed;
+    let tap, previous=0, lastZone='', pressed, controlsHidden;
     video.addEventListener('click',e=>{
         if(!panel.hidden){settings(false);return;}
         const rect=video.getBoundingClientRect();
@@ -522,21 +601,28 @@ export function attachPlayer(stage, video, detail, visited = null) {
         const touch=pressed==='touch';
         const now=performance.now();
         clearTimeout(tap);
-        if(previous&&now-previous<320&&lastZone===zone){
-            previous=0;
-            if(touch&&zone!=='middle')skip(zone==='left'?-10:10);
+        if (touch && zone === 'middle') {
+            // A second tap immediately after waking the controls must still pause.
+            previous = 0;
+            if (controlsHidden) reveal();
+            else toggle();
+        } else if (previous && now - previous < 320 && lastZone === zone) {
+            previous = 0;
+            if (touch) skip(zone === 'left' ? -10 : 10);
             else fullscreen();
-        }else{
-            previous=now;lastZone=zone;
-            const asleep=stage.classList.contains('mm-sleep');
-            tap=setTimeout(()=>{
-                if(touch&&(asleep||zone!=='middle'))reveal();
-                else toggle();
-            },280);
+        } else {
+            previous = now;
+            lastZone = zone;
+            if (touch) reveal();
+            else tap = setTimeout(toggle, 320);
         }
         stage.focus({preventScroll:true});
     });
-    video.addEventListener('pointerdown',e=>pressed=e.pointerType);
+    video.addEventListener('pointerdown', e => {
+        pressed = e.pointerType;
+        // Focusing the stage can reveal controls before the click arrives.
+        controlsHidden = stage.classList.contains('mm-sleep');
+    });
     stage.addEventListener('pointermove',e=>{if(e.pointerType!=='touch')reveal();});
     stage.addEventListener('focusin',reveal);
     stage.addEventListener('focusout',e=>{if(!stage.contains(e.relatedTarget)&&!panel.hidden)settings(false);});

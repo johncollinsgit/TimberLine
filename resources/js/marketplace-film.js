@@ -1,4 +1,4 @@
-import {attachPlayer, clock} from './marketplace-player.js';
+import {attachPlayer, clock, posterControls} from './marketplace-player.js';
 import {receiveNext} from './marketplace-autoplay.js';
 import {storyPosition} from './marketplace-story-position.js';
 
@@ -22,6 +22,7 @@ export function mountFilm(stage, recordPlay, clip = null) {
     const detail = stage.closest('[data-film-detail]');
     if (!cover || !template) return;
     let video;
+    if (!clip && stage.closest('[data-watch-lead]')) posterControls(stage, cover, nativeVideo);
     let counted = false;
     const bindings = clip ? new AbortController() : null;
     const params = new URL(location.href).searchParams;
@@ -62,6 +63,7 @@ export function mountFilm(stage, recordPlay, clip = null) {
 
     function nativeVideo(visited = null, muted = false) {
         if (video) return video;
+        stage.querySelector('.mm-poster')?.remove();
         video = clip?.warmed ?? template.content.firstElementChild.cloneNode(true);
         if (muted) video.defaultMuted = video.muted = true;
         // A previous click can still have media events queued after it was paused.

@@ -1,6 +1,5 @@
-<svg class="cinema-tent" viewBox="0 0 64 64" aria-hidden="true" width="62" height="62">
-    <path d="M7 24 32 12 57 24Q32 21 7 24Z" fill="#fff5d9" stroke="#fff5d9" stroke-linejoin="round"/>
-    <path d="M8 25Q32 30 56 25M12 26v21m40-21v21" fill="none" stroke="#fff1cf" stroke-width="1.6" stroke-linecap="round"/>
-    <g fill="#ffda8c"><circle cx="17" cy="28" r="1.65"/><circle cx="24" cy="29.5" r="1.65"/><circle cx="32" cy="30" r="1.65"/><circle cx="40" cy="29.5" r="1.65"/><circle cx="47" cy="28" r="1.65"/></g>
-    <path d="M26 34Q26 32 28 33L42 41Q44 42 42 43L28 51Q26 52 26 50Z" fill="#fff8e6"/>
+<svg class="cinema-tent" viewBox="0 0 88 88" aria-hidden="true" width="88" height="88">
+    <path class="cinema-rim" fill="none" stroke="#f7e1b9" stroke-width="1.25" stroke-linejoin="round"
+        d="M44 2.5Q49 5 56 6.9A39 39 0 1 1 32 6.9Q39 5 44 2.5Z"/>
+    <path fill="#fffaf0" d="M34 30.8C34 28.2 36.3 27.1 38.6 28.4L61 41.5Q65.2 44 61 46.5L38.6 59.6C36.3 60.9 34 59.8 34 57.2Z"/>
 </svg>
