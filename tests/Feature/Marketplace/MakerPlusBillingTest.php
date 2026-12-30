@@ -169,6 +169,7 @@ it('resumes an unversioned five dollar checkout unchanged and keeps receipts and
     ]);
     $legacy = ['billing_offer' => 'monthly-v1'] + $this->consent;
     $this->get($workspace)->assertOk()->assertSee('Resume checkout')->assertSee('value="monthly-v1"', false)
+        ->assertSee('Finish setting up Maker Plus')->assertDontSee('Keep your market tools.')
         ->assertSeeText('$5 per shop per month')->assertDontSeeText('$8 per shop per month');
     $this->postJson($this->checkout, $this->consent)->assertConflict();
     Http::assertNothingSent();
@@ -253,7 +254,8 @@ it('unlocks only private planning after verified payment while the owner awaits 
         ->assertSee('href="'.$return.'">Check status', false)
         ->assertDontSee('Maker Plus tools')->assertDontSee('billing_consent', false)->assertDontSee('data-plus-ready', false);
     $this->call('HEAD', $return)->assertOk()->assertHeader('X-Maker-Plus-Ready', '0');
-    $this->get($workspace)->assertOk()->assertSee('Resume checkout')->assertDontSee('data-plus-confirming', false);
+    $this->get($workspace)->assertOk()->assertSee('Resume checkout')->assertDontSee('data-plus-confirming', false)
+        ->assertSee('Finish setting up Maker Plus')->assertDontSee('Keep your market tools.');
     expect($access->planningActive($this->shop))->toBeFalse();
     ($this->send)('checkout.session.completed', $this->stripe->session)->assertOk();
     expect($access->planningActive($this->shop))->toBeTrue()
@@ -318,17 +320,32 @@ it('requires an active owner with proof for pending shops, no unexpired legacy a
     Http::assertNothingSent();
 });
 
+it('identifies the pending shop with plain text beside the Stripe button', function () {
+    DB::table('maker_plus_trials')->delete();
+    $this->shop->update(['status' => 'pending', 'name' => "Café & Clay\n[Studio]"]);
+    $this->post($this->checkout, $this->consent + ['custom_text' => ['submit' => ['message' => 'Another shop']]])
+        ->assertRedirect('https://checkout.stripe.com/c/pay/fixture');
+    expect($this->stripe->starts[0]['request']['custom_text']['submit']['message'])
+        ->toBe('Maker Plus for Café & Clay Studio · $8/month plus applicable tax. Your total includes any tax due.');
+    $this->get(route('marketplace.public.plus.workspace', $this->shop->id))
+        ->assertOk()->assertSee('Finish setting up Maker Plus')->assertSee('Resume checkout')
+        ->assertSee('Continue free setup')->assertDontSee('Keep your market tools.');
+    expect(($this->active)())->toBeFalse();
+});
+
 it('starts the first month directly for a new shop, freezes the request and never grants from the browser', function () {
     config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
     DB::table('maker_plus_trials')->delete();
     $this->get(route('marketplace.public.plus.workspace', $this->shop->id))->assertOk()
         ->assertSee('Continue to Stripe')->assertSee('Renews monthly')->assertSee('plus applicable tax')->assertSee('value="monthly-v2"', false)
         ->assertSeeText('No trial.')->assertSeeText('AI application assistant')->assertSeeText('public market calendar and saved answers stay free')
+        ->assertSee('tax for your billing address')->assertDontSee('Finish setting up Maker Plus')
         ->assertDontSee('days free')->assertDontSee('No card')->assertDontSee('plus/start');
     $this->assertDatabaseCount('maker_plus_trials', 0);
     $this->stripe->fail = '/v1/checkout/sessions';
     $this->postJson($this->checkout, $this->consent)->assertStatus(503);
     $this->stripe->fail = null;
+    $this->shop->update(['name' => 'Renamed after the first attempt']);
     config(['marketplace.profile' => 'basket']);
     $this->post($this->checkout, $this->consent + ['price' => 'price_free', 'customer' => 'cus_other', 'maker_id' => 88])
         ->assertRedirect('https://checkout.stripe.com/c/pay/fixture');
@@ -341,6 +358,7 @@ it('starts the first month directly for a new shop, freezes the request and neve
         ->toMatchArray(['offer' => 'monthly-v2', 'monthly_usd_cents' => 800, 'tax_behavior' => 'exclusive', 'tax_code' => 'txcd_10103001']);
     $body = $this->stripe->starts[0]['request'];
     expect($body['mode'])->toBe('subscription')->and($body['line_items'][0]['price'])->toBe('price_plus')
+        ->and($body['custom_text']['submit']['message'])->toBe('Maker Plus for Oak Paper · $8/month plus applicable tax. Your total includes any tax due.')
         ->and((int) $body['line_items'][0]['quantity'])->toBe(1)
         ->and($body['subscription_data'])->toBe(['metadata' => ['maker_plus' => $row->uuid, 'maker_id' => (string) $this->shop->id, 'maker_plus_offer' => 'monthly-v2']])
         ->and($body['branding_settings'])->toEqual([

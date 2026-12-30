@@ -294,6 +294,9 @@
 .mplus .mplus-sample p {margin:0;font-size:.86rem;color:#4b5e50}
 .mplus .mplus-hint {text-wrap:pretty;line-height:1.45}
 .mplus .mplus-review {margin:0 0 .65rem;text-align:left}
+.mplus .mplus-price {background:#f2f5eb;border-radius:14px;padding:10px 14px;margin-bottom:.85rem}
+.mplus .mplus-price .mplus-rate {margin:0;text-wrap:pretty;color:#324e3e}
+.mplus .mplus-price .mplus-tax {margin:.25rem 0 0;font-size:.84rem;line-height:1.4;color:#465847;text-wrap:balance}
 .mplus .mplus-ready {
     display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:1rem;
     align-items:center;background:#e7eedf;border-radius:1rem;padding:1.25rem;margin:1rem 0;

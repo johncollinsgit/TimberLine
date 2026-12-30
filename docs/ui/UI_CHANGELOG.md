@@ -1,3 +1,7 @@
+## Markets & Makers / Joining and reviewing the monthly price
+
+Desktop signup starts with the email form on the left and the market illustration and welcome film on the right. On phones the selling terms sit above the email field. Add another shop opens setup directly. The Plus offer explains tax beside the price. Unfinished checkouts say “Finish setting up Maker Plus” and new Stripe sessions identify the shop beside the final button.
+
 ## Markets & Makers / Maker Plus at signup
 
 Verified makers can submit a free application and preview Maker Plus in the same step. The main button still opens free setup. The welcome film and workspace also offer a direct route to Plus. The offer shows nearby dates when available and lets owners preview which answers they can reuse. After Stripe confirms payment, the planner points to a market or the first private application. A delayed confirmation keeps the owner on a payment status screen.

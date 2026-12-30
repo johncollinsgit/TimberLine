@@ -4,22 +4,42 @@
     $example = \App\Services\Marketplace\MarketplaceRates::saleFees(5000, 1, false, $policy);
 @endphp
 <div class="maker-introduction">
-    <div class="intro-story">
-        <section class="intro-meadow">
-            <h1><span>What if your first </span><span>Saturday sale came </span><span>on <em>Thursday?</em></span></h1>
+    <div class="intro-actions">
+        <section class="intro-card" aria-labelledby="account-entry-title">
+            <div class="intro-form">
+                <h1 id="account-entry-title">Start your maker page</h1>
+                <p class="intro-cost">No listing fees. Pay when you sell.</p>
+                <a href="{{ route('marketplace.public.fees') }}" data-intro-fees>Selling fees
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+                </a>
+                @include('marketplace.partials.join-form', ['makerEntry' => true])
+                <div class="intro-return">Already have an account? <a class="account-sign-in" href="{{ route('marketplace.public.account', $context) }}">Sign in</a></div>
+            </div>
+            <a class="intro-demo" href="{{ route('marketplace.public.demo.soap') }}">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12S5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                Preview a maker shop
+            </a>
         </section>
+        <nav aria-label="More ways to visit">
+            <a href="{{ route('marketplace.public.join') }}">Change role</a>
+            <a href="{{ route('marketplace.public.markets') }}">Browse markets</a>
+        </nav>
+    </div>
+    <div class="intro-story">
+        <div class="intro-feature">
+            <section class="intro-meadow">
+                <h2><span>What if your first </span><span>Saturday sale came </span><span>on <em>Thursday?</em></span></h2>
+            </section>
+            @include('marketplace.partials.founder-welcome', ['welcome' => \App\Services\Marketplace\MakerWelcome::card()])
+        </div>
         <div class="intro-benefits">
             <section>
                 <span class="intro-icon">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11v10h16V11M2 8l3-5h14l3 5v1a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0zM9 21v-6h6v6"/></svg>
                 </span>
                 <div>
-                    <h2>No listing fees. Pay when you sell.</h2>
-                    <p>Take orders all week for market pickup or shipping.
-                        <a href="{{ route('marketplace.public.fees') }}" data-intro-fees>Selling fees
-                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
-                        </a>
-                    </p>
+                    <h2>Join free. Sell all week.</h2>
+                    <p>Add products by hand or import your shop. Offer market pickup or shipping once approved.</p>
                 </div>
             </section>
             <section>
@@ -46,25 +66,6 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
             </a>
         </section>
-    </div>
-    <div class="intro-actions">
-        <section class="intro-card" aria-labelledby="account-entry-title">
-            <div class="intro-form">
-                <h2 id="account-entry-title">Start your maker page</h2>
-                <p>Join free. Add a photo or import from your website. We review shops before they go public.</p>
-                @include('marketplace.partials.join-form', ['makerEntry' => true])
-                <div class="intro-return">Already have an account? <a class="account-sign-in" href="{{ route('marketplace.public.account', $context) }}">Sign in</a></div>
-            </div>
-            @include('marketplace.partials.founder-welcome', ['welcome' => \App\Services\Marketplace\MakerWelcome::card()])
-            <a class="intro-demo" href="{{ route('marketplace.public.demo.soap') }}">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12S5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-                Preview a maker shop
-            </a>
-        </section>
-        <nav aria-label="More ways to visit">
-            <a href="{{ route('marketplace.public.join') }}">Change role</a>
-            <a href="{{ route('marketplace.public.markets') }}">Browse markets</a>
-        </nav>
     </div>
     <dialog aria-labelledby="fee-example-title" data-intro-example>
         <h2 id="fee-example-title">What you pay</h2>

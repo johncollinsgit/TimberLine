@@ -150,6 +150,18 @@ final class MakerPlusBilling
         return null;
     }
 
+    /** Only the locked shop supplies the label. Stripe renders links in custom text. */
+    private function checkoutMessage(int $makerId): string
+    {
+        $name = Maker::findOrFail($makerId)->name;
+        $label = Str::squish(preg_replace("/[^\\p{L}\\p{M}\\p{N} &'’.,()–-]/u", ' ', $name));
+        $label = preg_match('/[\p{L}\p{N}]/u', $label) ? Str::limit($label, 80, '…') : 'shop #'.$makerId;
+        $cents = MakerPlusOffer::CURRENT->cents();
+        $price = '$'.number_format($cents / 100, $cents % 100 ? 2 : 0);
+
+        return "Maker Plus for {$label} · {$price}/month plus applicable tax. Your total includes any tax due.";
+    }
+
     private function reserve(int $makerId, int $identityId, string $version, object $verified): object
     {
         if ($row = $this->existingCheckout($makerId, $identityId, $version)) {
@@ -166,6 +178,7 @@ final class MakerPlusBilling
             'mode' => 'subscription', 'line_items' => [['price' => $verified->price_id, 'quantity' => 1]],
             'automatic_tax' => ['enabled' => 'true'], 'billing_address_collection' => 'required',
             'adaptive_pricing' => ['enabled' => 'false'],
+            'custom_text' => ['submit' => ['message' => $this->checkoutMessage($makerId)]],
             // Let hosted Checkout select eligible wallets. Freeze the branding with the first request.
             'branding_settings' => [
                 'display_name' => MarketplaceBrand::name(), 'background_color' => '#fffef9',

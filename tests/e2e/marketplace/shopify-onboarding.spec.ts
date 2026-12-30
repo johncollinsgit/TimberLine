@@ -42,7 +42,19 @@ test('email-first signup explains the offer and fees without losing the address'
     const form = page.locator('#community-access');
     await expect(form).toHaveAttribute('action', /\/join\/maker$/);
     await expect(page.locator('.maker-login')).toHaveCount(0);
-    await expect(page.getByText('No listing fees. Pay when you sell.')).toBeVisible();
+    const fees = page.getByText('No listing fees. Pay when you sell.');
+    await expect(fees).toBeVisible();
+    const emailBox = (await form.getByRole('textbox').boundingBox())!;
+    const story = (await page.locator('.intro-meadow').boundingBox())!;
+    const feeBox = (await fees.boundingBox())!;
+    expect(feeBox.y + feeBox.height).toBeLessThanOrEqual(emailBox.y);
+    expect(Math.abs(feeBox.x - emailBox.x)).toBeLessThan(2);
+    if (page.viewportSize()!.width > 900) {
+        expect(emailBox.x + emailBox.width).toBeLessThan(story.x);
+    } else {
+        expect(story.y + story.height).toBeLessThan(emailBox.y);
+        await expect(form.getByRole('button', {name: 'Continue with email'})).toBeInViewport({ratio: 1});
+    }
     await expect(page.locator('.intro-plus')).toContainText('$8/month');
     await expect(page.locator('.intro-plus')).toContainText('AI application assistant');
     await expect(page.locator('.founder-welcome')).toBeVisible();
@@ -54,6 +66,21 @@ test('email-first signup explains the offer and fees without losing the address'
     await expect(dialog).not.toBeVisible();
     await expect(form.getByRole('textbox')).toHaveValue('maker@example.test');
     await expect(form.getByRole('button', {name: 'Continue with email'})).toBeVisible();
+    expect(errors).toEqual([]);
+});
+
+test('adding a shop skips the second picker and keeps the way back', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    await open('another');
+    const setup = page.locator('[data-guide-step="website"]');
+    const shops = page.locator('[data-guide-step="shops"]');
+    await expect(shops).toBeHidden();
+    await expect(setup.getByLabel('Shop website')).toBeVisible();
+    await setup.getByRole('button', {name: 'Back'}).click();
+    await expect(shops).toBeVisible();
+    await expect(shops).toContainText('River Clay');
+    await shops.getByRole('button', {name: 'Add another maker page'}).click();
+    await expect(setup).toBeVisible();
     expect(errors).toEqual([]);
 });
 

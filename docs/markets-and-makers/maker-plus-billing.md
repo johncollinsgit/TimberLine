@@ -12,6 +12,10 @@ Count navigation and confirmation actions separately from entering details. For 
 
 On the tested card path the remaining actions are **Continue to Stripe**, **Card** and **Subscribe**. Payment options, saving details and bank authentication can change that count. Returning to the workspace cannot grant access. Only a verified payment unlocks the planner. If the webhook is late, the return screen checks status up to three times, then leaves a manual refresh link. Keep automatic tax on in the application and verify the private planner, selling gate, duplicate attempts and canceled return separately.
 
+Count **Subscribe** as the final, unpressed action when rehearsing live. A remembered payment method can skip **Card**. The offer shows the monthly base and explains that tax depends on the billing address. New Checkout sessions include the shop name and monthly base beside Stripe’s button. A retry keeps the original request, including any earlier label. Use **Resume checkout** to finish an open session. An open session alone confers no Plus access.
+
+For existing owners **Add another shop** goes directly to the import and manual setup choices. Back returns to the shop list. This route keeps the first-shop duplicate guard and existing store handoffs separate.
+
 ## Before changing the offer
 
 1. Inventory both the app and the dedicated Stripe account with read-only access. Group `maker_plus_subscriptions` by account, mode, price and status. Check open and pending Checkout attempts, active and past-due subscriptions, cancellations at period end, unresolved reviews and remaining paid or promised periods. Match the original session, subscription, customer and latest paid invoice for each shop. Resolve duplicates or missing evidence before opening enrollment. Keep personal identifiers out of reports.

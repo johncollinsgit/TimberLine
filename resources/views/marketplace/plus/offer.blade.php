@@ -1,5 +1,9 @@
 @php($rate = $rate ?? '$'.number_format($policy['plus_cents'] / 100, $policy['plus_cents'] % 100 ? 2 : 0))
-<h1 id="plus-title">{{ ($renew ?? false) ? 'Keep your market tools.' : 'Find markets. Apply faster.' }}</h1>
+<h1 id="plus-title">{{ match (true) {
+    $resume ?? false => 'Finish setting up Maker Plus',
+    $renew ?? false => 'Keep your market tools.',
+    default => 'Find markets. Apply faster.',
+} }}</h1>
 <ul class="mplus-list">
     <li>@include('marketplace.plus.tool-icon', ['icon'=>'markets']) Compare booth fees &amp; deadlines</li>
     <li>@include('marketplace.plus.tool-icon', ['icon'=>'tracker']) Track applications &amp; get alerts</li>
@@ -33,4 +37,7 @@
         </li>
     @endif
 </ul>
-<p class="mplus-rate"><strong>{{ $rate }}</strong> per shop per month, <span>plus applicable tax.</span> No trial.</p>
+<div class="mplus-price">
+    <p class="mplus-rate"><strong>{{ $rate }}</strong> per shop per month, <span>plus applicable tax.</span></p>
+    <p class="mplus-tax">No trial. Stripe calculates tax for your billing address.</p>
+</div>

@@ -1275,6 +1275,7 @@ test('export maker Shopify onboarding browser fixtures', function () {
     $maker = Maker::where('name', 'River Clay')->where('status', 'pending')->sole();
     $base = '/maker/'.$maker->id;
     $signup->assertRedirect($host.$base.'/shopify/setup');
+    $record('another', '/sell?start=another');
     $record('setup', $base.'/shopify/setup');
     $record('bring', $base.'/bring');
 
