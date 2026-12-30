@@ -23,6 +23,8 @@ For existing owners **Add another shop** goes directly to the import and manual 
 
 ## Personalized preview
 
+**Benefits** opens in the price panel. **Continue free setup** takes a pending shop straight to onboarding. The welcome film and setup screen skip the repeat Plus offer on this visit. The ordinary setup link keeps the planning shortcut.
+
 The public `/maker-plus` page describes the offer. The private shop workspace uses the submitted shop town. Match an unambiguous regional town center to venue coordinates or a known venue town center. Show a count of distinct markets within 25 miles over the next four months, with links to at most two public listings. Repeated dates under the same market name count once. Skip closed, unopened, canceled or already tracked opportunities. Show **Browse all markets** when the town cannot be matched or there are no new nearby options.
 
 An exact match between the maker’s explicit category and a hosted application category takes priority. Otherwise rank by visible deadline, distance and event date. The first card can show a public hosted deadline. External guide deadlines, private notes and booth fees stay gated. The offer cannot promise a booth or eligibility.

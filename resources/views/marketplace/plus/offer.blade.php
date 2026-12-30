@@ -49,7 +49,7 @@
 </ul>
 <div class="mplus-price">
     @if(isset($previewArea) && $billing['can_checkout'])
-        <p class="mplus-for" data-plus-billed-shop>Maker Plus for {{ $maker->name }}</p>
+        @include('marketplace.plus.included', ['billedShop' => $maker->name])
     @endif
     <p class="mplus-rate"><strong>{{ $rate }}</strong> per shop per month, <span>plus applicable tax.</span></p>
     <p class="mplus-terms">No trial. Cancel anytime.</p>

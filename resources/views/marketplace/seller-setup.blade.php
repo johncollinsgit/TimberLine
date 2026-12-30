@@ -3,7 +3,8 @@
 @php
     $sellingPaths = \App\Services\Marketplace\SellerLaunch::PATHS;
     $sellingPaths['marketplace'] = \App\Services\Marketplace\MarketplaceBrand::name();
-    $showPlanning = $maker->status === 'pending' && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request());
+    $showPlanning = $maker->status === 'pending' && request()->query('setup') !== 'free'
+        && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request());
 @endphp
 @push('head')
 <style>
@@ -87,7 +88,7 @@
     @endif
     @if($firstProduct)
         <section class="panel setup-first-product" aria-label="First product">
-            <div><strong>Start with a product</strong><small>Save a photo and details while we review your shop.</small></div>
+            <div><strong>Start with a product</strong></div>
             <a @class(['button', 'secondary' => $showPlanning]) href="{{ route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>'products','new'=>1]) }}#new-product">
                 @include('marketplace.partials.maker-glyph', ['glyph'=>'plus']) Add a product
             </a>

@@ -61,14 +61,21 @@
                     'rate' => $price,
                 ])
                 @if($billing['can_checkout'])
-                    <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
-                        @csrf
-                        <input type="hidden" name="billing_offer" value="{{ $billing['offer'] }}">
-                        <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : 'Continue to Stripe' }}</button>
-                    </form>
+                    <div class="mplus-choice-row">
+                        <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
+                            @csrf
+                            <input type="hidden" name="billing_offer" value="{{ $billing['offer'] }}">
+                            <button type="submit" class="button" name="billing_consent" value="yes">{{ $billing['status'] === 'checkout' ? 'Resume checkout' : 'Continue to Stripe' }}</button>
+                        </form>
+                        @if($maker->status === 'pending')
+                            <a class="button secondary" href="{{ route('marketplace.public.maker.setup', ['id' => $maker->id, 'setup' => 'free']) }}">Continue free setup</a>
+                        @else
+                            <a class="button secondary" href="{{ $finder }}">Find an event</a>
+                        @endif
+                    </div>
                 @else
                     @if($maker->status === 'pending')
-                        <a class="button secondary" href="{{ $finder }}">Find an event</a>
+                        <a class="button secondary" href="{{ route('marketplace.public.maker.setup', ['id' => $maker->id, 'setup' => 'free']) }}">Continue free setup</a>
                     @elseif($requested)
                         <p class="mplus-hint" role="status">Invitation requested</p>
                     @else
@@ -81,7 +88,9 @@
                 @endif
             </div>
         </section>
-        @include('marketplace.plus.included')
+        @unless($billing['can_checkout'])
+            @include('marketplace.plus.included')
+        @endunless
     @else
         <div class="mplus-heading">
             <h1>Maker Plus</h1>
@@ -177,14 +186,8 @@
             @endif
         </section>
     @endif
-    <div class="mplus-links">
-        @if($showOffer)
-            @if($maker->status === 'pending')
-                <a href="{{ route('marketplace.public.maker.setup', $maker->id) }}">Continue free setup</a>
-            @endif
-            <a href="{{ $finder }}">Browse free events</a>
-        @endif
-        @if($hasFilms)<a href="{{ route('marketplace.public.plus.films') }}">Maker Plus Clips</a>@endif
-    </div>
+    @if($hasFilms && ! $showOffer)
+        <div class="mplus-links"><a href="{{ route('marketplace.public.plus.films') }}">Maker Plus Clips</a></div>
+    @endif
 </div>
 @endsection

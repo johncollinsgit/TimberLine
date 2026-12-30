@@ -28,7 +28,7 @@
                     <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4.9a1.5 1.5 0 0 1 2.25-1.3l12 7.1a1.5 1.5 0 0 1 0 2.6l-12 7.1A1.5 1.5 0 0 1 6 19.1Z"/></svg>
                     Enter {{ $marketBrand::name() }}
                 </button>
-                @if($arrival && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request()))
+                @if($arrival && request()->query('setup') !== 'free' && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request()))
                     <a data-arrival-plus href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">
                         @include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Explore Maker Plus
                     </a>

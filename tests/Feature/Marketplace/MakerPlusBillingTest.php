@@ -80,6 +80,7 @@ beforeEach(function () {
 afterEach(fn () => Carbon::setTestNow());
 
 it('lets a first shop choose the offer on submit with no billing consent and a free route back', function () {
+    config(['marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
     $new = Identity::create(['email' => 'new-shop@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $new->id, 'marketplace_authenticated_at' => now()->timestamp]);
     $sell = 'https://marketsandmakers.test/sell';
@@ -95,10 +96,15 @@ it('lets a first shop choose the offer on submit with no billing consent and a f
     $this->get($workspace)->assertOk()->assertSeeText('In review')
         ->assertDontSeeText('Application received. Plus is optional.')->assertDontSeeText('Selling still requires shop approval')
         ->assertDontSeeText('Renews monthly')->assertDontSeeText('You review and submit.')
+        ->assertDontSeeText('Browse free events')->assertSeeTextInOrder(['Benefits', '$8 per shop', 'Continue to Stripe', 'Continue free setup'])
         ->assertSee('Continue free setup')->assertSee('value="monthly-v2"', false)
         ->assertSeeTextInOrder(['Your next application', '3 answers ready to reuse', 'Maker Plus for River Glass', '$8 per shop per month', 'Continue to Stripe'])
         ->assertSee('data-plus-area-empty', false)->assertSeeText('Browse all markets')
         ->assertSee('data-plus-sample', false)->assertSeeText('Blown glass')->assertDontSee('Oak Paper');
+    $launch = route('marketplace.public.maker.setup', $shop->id);
+    $this->get($launch.'?setup=free')->assertOk()->assertSee('data-arrival-enter', false)->assertDontSee('data-arrival-plus', false)
+        ->assertDontSee('aria-label="Market planning"', false)->assertSeeText('Add a product');
+    $this->get($launch)->assertOk()->assertSee('data-arrival-plus', false)->assertSee('aria-label="Market planning"', false);
     $this->post($sell, $details)->assertSessionHasErrors('name');
     expect($shop->status)->toBe('pending')->and(Maker::where('name', 'River Glass')->count())->toBe(1);
     $this->assertDatabaseCount('maker_plus_subscriptions', 0);
