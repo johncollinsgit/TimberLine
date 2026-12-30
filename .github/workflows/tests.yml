@@ -39,6 +39,8 @@ jobs:
       tier: ${{ steps.policy.outputs.tier }}
       head: ${{ steps.policy.outputs.head }}
       reason: ${{ steps.policy.outputs.reason }}
+      priority: ${{ steps.policy.outputs.priority }}
+      verify_media: ${{ steps.policy.outputs.verify_media }}
       verify_presentation: ${{ steps.policy.outputs.verify_presentation }}
     steps:
     - uses: actions/checkout@v6
@@ -75,13 +77,30 @@ jobs:
         changed=subprocess.check_output(['git','diff','--name-only',sys.argv[2],sys.argv[3]]).decode().splitlines()
         policy_inputs={'.github/workflows/tests.yml','scripts/ci/presentation-policy.py','scripts/ci/require-release-results.py','tests/ci/test_presentation_policy.py','tests/e2e/presentation-smoke.browser.mjs'}
         verify=report['tier']=='presentation' or bool(set(changed)&policy_inputs)
+        # Old base policies only recognize shared presentation files.
+        affected=report.get('affected','shared')
+        if affected not in {'shared','marketplace-media'}:
+            raise SystemExit('Unknown presentation test selection')
+        media=affected=='marketplace-media'
+        if report['tier']=='presentation' and any(p.startswith('resources/css/marketplace-') for p in changed) and not media:
+            raise SystemExit('Missing marketplace coverage')
+        priority=report.get('priority',[])
+        if not isinstance(priority,list) or not all(isinstance(p,str) and p.isascii() and p.isalpha() for p in priority):
+            raise SystemExit('Invalid PHP priority')
         with open(os.environ['GITHUB_OUTPUT'],'a') as output:
-            for key,value in {'tier':report['tier'],'head':sys.argv[3],'reason':report['reason'],'verify_presentation':str(verify).lower()}.items():
+            output.write('priority='+','.join(priority)+'\n')
+            for key,value in {'verify_media':str(media).lower(),'tier':report['tier'],'head':sys.argv[3],'reason':report['reason'],'verify_presentation':str(verify).lower()}.items():
                 output.write(f'{key}={value}\n')
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
             summary.write(f"Validation plan: **{report['tier']}** ({report['reason']}).\n")
+            if priority and report['tier']=='full':
+                summary.write("First in PHP shard manifests: "+', '.join(priority)+". Full coverage retained.\n")
+            if media:
+                summary.write("Additional coverage: Community, Watch and public navigation (Chromium + WebKit).\n")
         PYTHON
   build:
+    outputs:
+      media_result: ${{ steps.media.outcome }}
     name: Build and shared contracts
     runs-on: ubuntu-24.04
     environment: Testing
@@ -211,12 +230,34 @@ jobs:
         php artisan view:cache
         php -d memory_limit=1G vendor/bin/pest --compact tests/Feature/Auth/AuthTenantContextTest.php tests/Feature/Tenancy/TenantIsolationGuardrailTest.php tests/Feature/Tenancy/CrossTenantIdorGuardTest.php tests/Feature/ShopifyEmbeddedSurfaceIsolationTest.php
         node tests/e2e/presentation-smoke.browser.mjs
+    - name: Verify affected Community and Watch journeys
+      id: media
+      if: needs.plan.outputs.verify_media == 'true' && needs.plan.outputs.tier == 'presentation'
+      env:
+        MARKETPLACE_CONSOLE_FIXTURES: '1'
+      run: |
+        php artisan view:clear
+        node --test tests/e2e/marketplace-studio-package.test.mjs
+        php -d memory_limit=1G vendor/bin/pest --compact tests/Feature/Marketplace/MakerVideoTest.php
+        php -d memory_limit=1G vendor/bin/pest --compact tests/Feature/Marketplace/MarketManagementTest.php
+        specs=(
+          community-experience story-discussion story-finds story-playback studio-stories
+          video-upload videos watch-transcript public-navigation
+        )
+        filters=()
+        for spec in "${specs[@]}"; do
+          test -f "tests/e2e/marketplace/$spec.spec.ts"
+          filters+=("/$spec\.spec\.ts$")
+        done
+        npx playwright test -c playwright.marketplace.config.ts --output=test-results/media "${filters[@]}"
     - name: Retain presentation failure evidence
       if: failure() && needs.plan.outputs.verify_presentation == 'true'
       uses: actions/upload-artifact@v4
       with:
         name: presentation-failure-${{ github.run_id }}-${{ github.run_attempt }}
-        path: test-results/presentation-smoke/
+        path: |
+          test-results/presentation-smoke/
+          test-results/media/
         if-no-files-found: ignore
         retention-days: 3
     needs: plan
@@ -318,6 +359,8 @@ jobs:
         test -f apps/enterprise/public/build/manifest.json
         node --input-type=module -e "await import('sharp')"
     - name: Run PHP test shard in parallel
+      env:
+        PHP_TEST_PRIORITY: ${{ needs.plan.outputs.priority }}
       run: |-
         python3 scripts/ci/php-test-shards.py --index=${{ matrix.shard }} --total=6
         php -d memory_limit=1G ./vendor/bin/pest --parallel --compact --configuration=.phpunit-ci.xml

@@ -241,6 +241,17 @@ class ParallelReleaseTest(unittest.TestCase):
             self.assertEqual(config.find('php/env').get('value'), 'sqlite')
             self.assertEqual([entry.text for entry in config.findall('testsuites/testsuite/file')], groups[0])
 
+    def test_affected_products_only_reorder_each_complete_shard(self):
+        step = next(step for step in self.jobs['php']['steps'] if step.get('name') == 'Run PHP test shard in parallel')
+        self.assertEqual(step['env']['PHP_TEST_PRIORITY'], '${{ needs.plan.outputs.priority }}')
+        _, groups = shards.partition(ROOT, 6)
+        for files in groups:
+            self.assertEqual(shards.prioritize(files, ['']), files)
+            selected = shards.prioritize(files, ['Marketplace', 'Trajectory'])
+            self.assertCountEqual(selected, files)
+            relevant = [path for path in files if path.split('/')[2] in ('Marketplace', 'Trajectory')]
+            self.assertEqual(selected[:len(relevant)], relevant)
+
     def test_file_partition_refuses_unsupported_discovery_and_empty_shards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
