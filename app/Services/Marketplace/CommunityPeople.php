@@ -57,12 +57,17 @@ final class CommunityPeople
         $local = mb_strtolower(str_replace([',', '.'], '', $town));
         $areas = $enabled ? self::AREAS : ['all' => 'All areas'];
         $default = $enabled ? 'upstate' : 'all';
+        $townLabels = [$local];
         if ($local !== '') {
             $default = 'town';
             foreach (array_keys(self::TOWNS) as $key) {
-                if (in_array($local, $this->towns($key), true)) {
-                    $default = $key;
-                    break;
+                // Each triplet represents one public town, with or without a state suffix.
+                foreach (array_chunk($this->towns($key), 3) as $labels) {
+                    if (in_array($local, $labels, true)) {
+                        $default = $key;
+                        $townLabels = $labels;
+                        break 2;
+                    }
                 }
             }
             if ($default === 'town') {
@@ -88,7 +93,8 @@ final class CommunityPeople
                 ->orWhereRaw("lower($location) like ? escape '!'", [$pattern]));
         }
         if ($local !== '') {
-            $query->orderByRaw("case when $place = ? then 0 else 1 end", [$local]);
+            $bindings = implode(',', array_fill(0, count($townLabels), '?'));
+            $query->orderByRaw("case when $place in ($bindings) then 0 else 1 end", $townLabels);
         }
 
         return [$query, $location, $areas, $area, $search];
@@ -148,7 +154,21 @@ final class CommunityPeople
         }
         $selection = $this->selection($viewer, []);
 
-        return $selection ? $this->suggestions($viewer, $selection[0], $selection[1]) : null;
+        if (! $selection) {
+            return null;
+        }
+        [$query, $location] = $selection;
+        $nearby = $this->suggestions($viewer, $query, $location);
+        if ($nearby->isNotEmpty()) {
+            return $nearby;
+        }
+
+        // Only the unfiltered feed may broaden discovery. Keep the same blocks,
+        // visibility and relationship exclusions, and never imply proximity.
+        return $this->suggestions($viewer, $this->otherPeople($viewer), $location)
+            ->each(function ($person) {
+                $person->broaderDiscovery = true;
+            });
     }
 
     private function suggestions(Identity $viewer, Builder $query, string $location): Collection

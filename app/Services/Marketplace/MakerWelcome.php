@@ -49,6 +49,7 @@ final class MakerWelcome
 
         return [
             'label' => $welcome->title,
+            'runtime' => $welcome->duration > 0 ? gmdate('i:s', (int) $welcome->duration) : null,
             'action' => 'Watch clip',
             'url' => self::link($welcome),
             'video' => true,

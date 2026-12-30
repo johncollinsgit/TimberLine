@@ -521,6 +521,18 @@ test('the theater leads with the film and keeps browsing and preferences out of 
             expect(box.x + box.width).toBeLessThanOrEqual(screen.x + screen.width + 1);
         }
     }
+    const firstClip = rail.locator('.cinema-clip').first();
+    for (const width of [320,390,1024,1440]) {
+        await page.setViewportSize({width, height:844});
+        const clear = await firstClip.evaluate(card => {
+            const frame = card.querySelector('.cinema-frame')!.getBoundingClientRect();
+            const tools = card.querySelector('.cinema-tools')!.getBoundingClientRect();
+            const duration = card.querySelector('.cinema-frame span')!.getBoundingClientRect();
+            return tools.top > frame.top + frame.height * .7 && duration.right <= tools.left && tools.height >= 44;
+        });
+        expect(clear, 'Clip artwork and duration at ' + width).toBe(true);
+    }
+    await page.setViewportSize(viewport);
     const shelf = page.locator('#watch-shorts');
     const back = shelf.getByRole('button', {name:'Previous clips'});
     await expect(back).toBeDisabled();

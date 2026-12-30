@@ -1,4 +1,5 @@
 @php
+    $postTitle = $kind === 'video' ? \App\Services\Marketplace\WatchTitle::display($record) : ($record->title ?? $maker->name);
     $makerUrl = route('marketplace.public.maker', $maker->slug);
     $url = match ($kind) {
         'listing' => route('marketplace.public.product', $record->slug),
@@ -35,7 +36,7 @@
                 data-play-url="{{ route('marketplace.public.watch.play', $media) }}"
                 @if($record->captions) data-story-captions="{{ route('marketplace.public.watch.captions', $media) }}" @endif
             @endif
-            aria-label="Watch {{ $record->title }}{{ $clip ? ' in Clips' : '' }}">
+            aria-label="Watch {{ $postTitle }}{{ $clip ? ' in Clips' : '' }}">
             <img class="post-clip-backdrop" src="{{ $picture }}" alt="" loading="lazy">
             <img src="{{ $picture }}" alt="" width="720" height="{{ $clip ? 1280 : 405 }}" @if($loop->first) fetchpriority="high" @else loading="lazy" @endif>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></svg>
@@ -49,7 +50,7 @@
     @endif
     <div class="post-copy">
         <div class="post-title">
-            <h2><a href="{{ $url }}">{{ $kind === 'maker' ? ($maker->city ? 'Meet a maker in '.$maker->city : 'Meet the maker') : $record->title }}</a></h2>
+            <h2><a href="{{ $url }}">{{ $kind === 'maker' ? ($maker->city ? 'Meet a maker in '.$maker->city : 'Meet the maker') : $postTitle }}</a></h2>
             @if($kind === 'listing')<strong>${{ number_format($record->price_cents / 100, 2) }}</strong>@endif
         </div>
         @if(!empty($isStoryFeed))
@@ -84,6 +85,6 @@
     @endif
     <details data-share-post class="post-share">
         <summary aria-label="Share {{ $kind === 'video' ? 'video' : 'post' }}"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M5 12v8h14v-8"/></svg></summary>
-        <div><label><span @if(!empty($isStoryFeed)) class="sr-only" @endif>Link</span><input type="url" readonly value="{{ $url }}"></label><button type="button" hidden data-title="{{ $record->title ?? $maker->name }}">Share link</button><small role="status"></small></div>
+        <div><label><span @if(!empty($isStoryFeed)) class="sr-only" @endif>Link</span><input type="url" readonly value="{{ $url }}"></label><button type="button" hidden data-title="{{ $postTitle }}">Share link</button><small role="status"></small></div>
     </details>
 </article>

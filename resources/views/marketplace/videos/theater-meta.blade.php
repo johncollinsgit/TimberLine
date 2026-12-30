@@ -3,6 +3,6 @@
         @include('marketplace.partials.craft-avatar', ['maker' => $video->maker])
         <span>{{ $video->maker->name }}</span>
     </a>
-    <h2><a href="{{ $openUrl }}">{{ $video->title }}</a></h2>
+    <h2><a href="{{ $openUrl }}">{{ \App\Services\Marketplace\WatchTitle::display($video) }}</a></h2>
 </div>
 @include('marketplace.videos.disclosures')

@@ -49,7 +49,7 @@
             <section class="cinema-more">
                 @unless($searching)
                     <div class="cinema-row">
-                        <h2>{{ $lead ? 'More to watch' : 'Videos' }}</h2>
+                        <h2>{{ $lead ? ($personalized ? 'More for you' : 'More to watch') : 'Videos' }}</h2>
                         @unless(isset($filters['format']))
                             <a href="{{ route('marketplace.public.watch', [...$filters, 'format'=>'long']) }}">Long videos @include('marketplace.videos.theater-icon', ['icon'=>'next'])</a>
                         @endunless
