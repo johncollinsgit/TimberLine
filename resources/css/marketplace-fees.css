@@ -50,8 +50,10 @@
 }
 .maker-quick-start .maker-promise input[type=checkbox] { width: 20px; height: 20px; flex: none; }
 .maker-quick-start .guide-profile-fields label { min-width: 0; }
-.market-public-site .maker-quick-start .guide-profile-fields textarea {
-    height: auto; min-height: 4.4rem; max-height: 12rem; field-sizing: content;
+.market-public-site :is(.maker-guide, .maker-quick-start) .guide-profile-fields textarea {
+    display: block; width: 100%; min-width: 0; box-sizing: border-box; field-sizing: content;
+    height: auto; min-height: 5.5rem; max-height: 18rem; max-height: min(18rem, 50svh);
+    overflow-wrap: anywhere; scroll-margin-block: 5rem;
 }
 .maker-quick-start .guide-profile-fields :is(input,textarea) { scroll-margin-block: 5rem; }
 .maker-quick-start .guide-profile-fields :is(input,textarea):focus {
@@ -64,7 +66,16 @@
     .maker-quick-start .guide-profile-fields { display:grid; grid-template-columns:1fr 1fr; column-gap: 14px; }
     .maker-quick-start .guide-profile-fields label:last-child { grid-column: 1 / -1; }
 }
-.maker-guide .guide-sync { display: block; text-align: center; margin-top: .5rem; }
+.maker-guide button.guide-sync:disabled {
+    display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .25rem .625rem;
+    width: 100%; margin: .5rem auto 0; padding: .625rem .5rem; min-height: 44px;
+    border: 0; border-radius: 14px; background: #f1f1ed; color: #565e58;
+    font: inherit; font-size: .875rem; font-weight: 600; opacity: 1; cursor: default;
+}
+.maker-guide .guide-sync small {
+    padding: .125rem .5rem; border-radius: 99px; background: #e2e5df; color: #4e574e;
+    font-size: .75rem; line-height: 1.5;
+}
 .maker-guide .guide-divider { display: flex; align-items: center; gap: 12px; color: #556a60; margin: 14px 0; }
 .maker-guide .guide-divider::before, .maker-guide .guide-divider::after { content: ""; height: 1px; background: #d7dfd3; flex: 1; }
 .maker-guide .guide-primary.guide-website { background: #fffdf8; color: #173c30; border: 1px solid #819787; }
