@@ -340,6 +340,10 @@ it('exports the maker editor and shoppable player for the isolated browser fixtu
     $second->update(['source_post_url' => 'https://www.youtube.com/watch?v=acmevideo01',
         'studio_options' => ['youtube_published_at' => '2022-06-02T04:06:15Z']]);
     file_put_contents($directory.'/video-inline.html', $this->get($this->published.'/watch')->assertOk()->getContent());
+    $previousDesign = config()->getMany(['marketplace.basket_design_preview', 'marketplace.profile']);
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
+    file_put_contents($directory.'/video-navigation.html', $this->get($this->published.'/watch')->assertOk()->assertSee('data-watch-index')->assertSee('data-market-tent')->getContent());
+    config($previousDesign);
     $shorts = $this->get($this->published.'/watch?format=short')->assertOk();
     file_put_contents($directory.'/video-shorts.html', $shorts->getContent());
     file_put_contents($directory.'/video-shorts-next.html', $this->get($shorts->viewData('videos')->nextPageUrl())->assertOk()->getContent());

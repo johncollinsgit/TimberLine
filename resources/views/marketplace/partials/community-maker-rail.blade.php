@@ -25,6 +25,20 @@
             @endforeach
         </section>
     @endif
+    @isset($communityCalendar)
+        <div hidden data-suggestions-slot></div>
+        @if(isset($communityCircles) && $communityCircles->isNotEmpty())
+            <section class="stream-circles">
+                <div class="stream-section"><h2>Public Circles</h2><a href="{{ route('marketplace.public.social.hub') }}#circles">See all</a></div>
+                @foreach($communityCircles as $circle)
+                    <a class="stream-circle" href="{{ route('marketplace.public.social.circle', $circle->id) }}">
+                        @include('marketplace.partials.maker-glyph', ['glyph'=>'audience'])
+                        <strong>{{ $circle->name }}</strong><span>Visit</span>
+                    </a>
+                @endforeach
+            </section>
+        @endif
+    @endisset
     @if(!$starting && $makers->isNotEmpty())
     <div class="board-heading">
         <h2>{{ $following ? 'Your makers' : 'Meet your makers' }}</h2>

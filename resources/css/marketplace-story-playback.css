@@ -131,3 +131,41 @@
     transform-origin: left;
     transform: scaleX(0);
 }
+/* Keep the full player one deliberate action away, with no navigation on pause. */
+[data-basket-preview] #feed .feed-frame .feed-watch { display:none }
+[data-basket-preview] #feed.story-autoplay .feed-frame.seen .feed-watch {
+    display:inline-flex;
+    position:absolute;
+    align-items:center;
+    gap:8px;
+    top:10px;
+    right:11px;
+    min-height:44px;
+    padding:0 15px;
+    border-radius:24px;
+    background:#0b241ddd;
+    border:1px solid #ffffff70;
+    color:white;
+    font:600 13px/1.2 var(--mb-sans, sans-serif);
+    text-decoration:none;
+    pointer-events:auto;
+}
+[data-basket-preview] #feed .feed-watch::before {
+    content:"";
+    border-block:5px solid transparent;
+    border-left:8px solid currentColor;
+}
+[data-basket-preview] #feed .feed-watch:focus-visible { outline:3px solid white; outline-offset:2px }
+@media (min-width: 760px) {
+    [data-community-stream] #feed .feed-welcome {
+        margin-inline:auto;
+        width:min(100%, max(256px, min(40.5svh, 450px)));
+        --welcome-height: min(72svh, 800px);
+    }
+    [data-community-stream] #feed .feed-welcome,
+    [data-community-stream] #feed .story-short .feed-frame {
+        border-radius:16px;
+        overflow:hidden;
+    }
+    [data-community-stream] #feed .feed-welcome.seen .founder-welcome img { visibility:hidden }
+}
