@@ -11,7 +11,7 @@ Field starts dark, honors existing appearance choices, and lets a crew member cl
 ### Material receipts
 
 1. Apply `2026_12_29_190000_create_field_material_handoffs` with the paired API using the protected release process. Check the recorded MySQL baseline and the new table. The table retains retry keys after a request is deleted. Historical purchases are left alone.
-2. Serve the paired client only after the API is ready. Check `job.material_handoffs_enabled` and `X-Everbranch-Material-Receipts: 1`. New clients keep purchased requests open until receipt. Old clients keep the buying list. All server writes still check the active actor and tenant.
+2. Serve the paired client only after the API is ready. Check `job.material_handoffs_enabled` and `X-Everbranch-Material-Receipts: 1`. Receipt tracking is limited to Collins. New clients keep purchased requests open until receipt. Old clients keep the buying list. All server writes still check the active actor and tenant.
 3. Rehearse two buyers on a single request, then receive 8 of 10, interrupt the reply, and retry the same receipt key. Confirm the two outstanding items on both sides before receiving them. Check the existing warehouse quantities and role permissions.
 4. If a rollback is needed, restore the prior shell and compatible API through the protected process. Keep the receipt table, recorded events and older fingerprinted assets. Reconcile outstanding deliveries before processing further purchases.
 

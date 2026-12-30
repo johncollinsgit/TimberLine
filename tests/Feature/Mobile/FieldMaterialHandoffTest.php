@@ -19,7 +19,7 @@ use Laravel\Sanctum\Sanctum;
 beforeEach(function () {
     $this->withHeader('X-Everbranch-Material-Receipts', '1');
     Queue::fake();
-    $this->tenant = Tenant::create(['slug' => 'field-handoff', 'name' => 'Field Handoff']);
+    $this->tenant = Tenant::create(['slug' => 'collins-electric', 'name' => 'Field Handoff']);
     TenantAccessProfile::create(['tenant_id' => $this->tenant->id, 'plan_key' => 'base', 'operating_mode' => 'direct', 'source' => 'test']);
     TenantModuleEntitlement::create(['tenant_id' => $this->tenant->id, 'module_key' => 'field_service', 'availability_status' => 'available', 'enabled_status' => 'enabled', 'entitlement_source' => 'test']);
     [$this->crew, $this->manager, $this->admin, $this->receiver] = User::factory()->count(4)->create(['is_active' => true, 'email_verified_at' => now()]);
@@ -29,7 +29,7 @@ beforeEach(function () {
     $this->beFieldUser = fn (User $user) => Sanctum::actingAs($user, ['mobile:read', 'mobile:write']);
     ($this->beFieldUser)($this->crew);
     $this->job = FieldServiceJob::create(['tenant_id' => $this->tenant->id, 'title' => 'Pump wiring', 'status' => 'open', 'operational_status' => 'active']);
-    $this->base = '/api/mobile/v1/workspaces/field-handoff/field-service';
+    $this->base = '/api/mobile/v1/workspaces/collins-electric/field-service';
     $this->jobUrl = $this->base.'/jobs/'.$this->job->id;
     $this->materials = $this->jobUrl.'/materials/';
     $this->payload = ['name' => 'Conduit', 'quantity' => 3.25, 'unit' => 'ft', 'request_uuid' => (string) Str::uuid()];
@@ -227,4 +227,21 @@ it('keeps the old buying queue compatible while showing the new client a pending
         ->assertJsonCount(0, 'requested_materials');
     $this->patchJson($this->materials.$id, ($this->receipt)(3.25))->assertOk();
     $this->getJson($this->base.'/my-day')->assertOk()->assertJsonPath('today_jobs.0.material_readiness.requests', 0);
+});
+
+it('keeps legacy purchases outside Collins out of the receipt ledger even with the header', function () {
+    $other = Tenant::create(['slug' => 'legacy-company', 'name' => 'Other company']);
+    TenantAccessProfile::create(['tenant_id' => $other->id, 'plan_key' => 'base', 'operating_mode' => 'direct', 'source' => 'test']);
+    TenantModuleEntitlement::create(['tenant_id' => $other->id, 'module_key' => 'field_service', 'availability_status' => 'available', 'enabled_status' => 'enabled', 'entitlement_source' => 'test']);
+    $other->users()->attach($this->admin->id, ['role' => 'admin', 'membership_active' => true]);
+    ($this->beFieldUser)($this->admin);
+    $job = FieldServiceJob::create(['tenant_id' => $other->id, 'title' => 'Lighting', 'status' => 'open', 'operational_status' => 'active']);
+    $url = '/api/mobile/v1/workspaces/legacy-company/field-service/jobs/'.$job->id;
+    $this->getJson($url)->assertOk()->assertJsonPath('job.material_handoffs_enabled', false);
+    $id = $this->postJson($url.'/materials/requests', ['name' => 'Switch'])->assertCreated()
+        ->assertJsonPath('material.handoff', null)->json('material.id');
+    $this->patchJson($url.'/materials/'.$id, ['action' => 'claim'])->assertStatus(503);
+    $this->patchJson($url.'/materials/'.$id, ['status' => 'purchased'])->assertOk()
+        ->assertJsonPath('material.status', 'purchased')->assertJsonPath('material.handoff', null);
+    expect(FieldMaterialHandoff::count())->toBe(0);
 });

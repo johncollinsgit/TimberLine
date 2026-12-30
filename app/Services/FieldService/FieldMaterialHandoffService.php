@@ -5,32 +5,35 @@ namespace App\Services\FieldService;
 use App\Models\FieldMaterialHandoff;
 use App\Models\FieldServiceJob;
 use App\Models\FieldServiceMaterial;
+use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Auth\CollinsField;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class FieldMaterialHandoffService
 {
-    private ?bool $available = null;
+    private array $available = [];
 
     public function __construct(private FieldServiceJobNotificationService $notifications) {}
 
-    public function enabled(): bool
+    public function enabled(int $tenantId): bool
     {
-        return $this->available ??= Schema::hasTable('field_material_handoffs');
+        return $this->available[$tenantId] ??= Tenant::whereKey($tenantId)->where('slug', CollinsField::SLUG)->exists()
+            && Schema::hasTable('field_material_handoffs');
     }
 
     // The same tenant can have older store clients and the new Field shell.
     // This header selects a view of the queue. It never grants permissions.
-    public function tracksReceipts(): bool
+    public function tracksReceipts(int $tenantId): bool
     {
-        return request()->header('X-Everbranch-Material-Receipts') === '1';
+        return request()->header('X-Everbranch-Material-Receipts') === '1' && $this->enabled($tenantId);
     }
 
     public function relations(int $tenantId, string $prefix = '', bool $summary = false): array
     {
-        if (! $this->enabled()) {
+        if (! $this->enabled($tenantId)) {
             return [];
         }
 
@@ -44,7 +47,7 @@ class FieldMaterialHandoffService
 
     public function outstanding(int $tenantId, Builder $visibleJobs): Builder
     {
-        $includeDeliveries = $this->tracksReceipts() && $this->enabled();
+        $includeDeliveries = $this->tracksReceipts($tenantId);
 
         return FieldServiceMaterial::query()->forTenantId($tenantId)
             ->whereIn('field_service_job_id', $visibleJobs->select('field_service_jobs.id'))
@@ -60,7 +63,7 @@ class FieldMaterialHandoffService
     /** No handoff is inferred from historical purchases or unrelated inventory. */
     public function payload(FieldServiceMaterial $material, User $viewer, bool $canManage, bool $canUpdate = true): ?array
     {
-        if (! $this->enabled() || ! $material->isFieldRequest()) {
+        if (! $this->enabled($material->tenant_id) || ! $material->isFieldRequest()) {
             return null;
         }
         $material->loadMissing($this->relations($material->tenant_id));
@@ -91,7 +94,7 @@ class FieldMaterialHandoffService
 
     public function request(FieldServiceJob $job, User $user, array $attributes, ?string $uuid, array $officeIds): FieldServiceMaterial
     {
-        abort_if($uuid && ! $this->enabled(), 503, 'Please retry this request shortly.');
+        abort_if($uuid && ! $this->enabled($job->tenant_id), 503, 'Please retry this request shortly.');
 
         return DB::transaction(function () use ($job, $user, $attributes, $uuid, $officeIds) {
             if ($uuid) {
@@ -128,14 +131,14 @@ class FieldMaterialHandoffService
         if ($action === 'claim' || ($input['status'] ?? null) === 'purchased' || array_key_exists('notes', $input)) {
             abort_unless($canManage, 403);
         }
-        abort_if($action && ! $this->enabled(), 503, 'Please retry this update shortly.');
+        abort_if($action && ! $this->enabled($job->tenant_id), 503, 'Please retry this update shortly.');
 
         return DB::transaction(function () use ($job, $material, $user, $input, $action, $canManage) {
             $locked = FieldServiceMaterial::query()->forTenantId($job->tenant_id)->where('field_service_job_id', $job->id)
                 ->lockForUpdate()->findOrFail($material->id);
             $state = $this->payload($locked, $user, $canManage);
             abort_if($action && ! $state, 409, 'This material has no open request.');
-            $requester = array_filter([$locked->requested_by_user_id]);
+            $requester = $state ? array_filter([$locked->requested_by_user_id]) : [];
 
             if ($action === 'claim') {
                 if (($state['buyer']['id'] ?? null) === $user->id) {

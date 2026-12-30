@@ -224,7 +224,7 @@ class EverbranchMobileFieldServiceController extends Controller
 
         return response()->json(['job' => [
             ...$this->summary($job, $readiness, $owner, $canManage),
-            'material_handoffs_enabled' => $this->handoffs->enabled(),
+            'material_handoffs_enabled' => $this->handoffs->enabled($tenantModel->id),
             'description' => $job->description,
             'customer_email' => $access->canViewCustomerContact($user, $tenantModel) ? $job->customer_email : null,
             'customer_phone' => $access->canViewCustomerContact($user, $tenantModel) ? $job->customer_phone : null,
@@ -1606,11 +1606,11 @@ class EverbranchMobileFieldServiceController extends Controller
             ...($canSeeCrewHours ? ['hours' => ['total' => round($allSeconds / 3600, 2), 'running' => round($liveSeconds / 3600, 2), 'running_timer_count' => (int) ($job->running_timers_count ?? 0)]] : []),
             'material_readiness' => [
                 'total' => $materials->count(),
-                'needed' => $this->handoffs->tracksReceipts()
+                'needed' => $this->handoffs->tracksReceipts($job->tenant_id)
                     ? $materials->filter(fn ($material): bool => $material->awaitingMaterials())->count()
                     : $materials->where('status', 'needed')->count(),
                 'requests' => $materials->filter(fn ($material): bool => $material->isFieldRequest() && $material->awaitingMaterials())->count(),
-                'ready' => $materials->filter(fn ($material): bool => $material->isReady($this->handoffs->tracksReceipts()))->count(),
+                'ready' => $materials->filter(fn ($material): bool => $material->isReady($this->handoffs->tracksReceipts($job->tenant_id)))->count(),
             ],
             'source' => $job->external_source ?: 'everbranch',
             'maintenance' => $equipment ? ['equipment_name' => $equipment->name, 'installed_at' => $equipment->installed_at?->toDateString(), 'anniversary_at' => $anniversary?->toDateString(), 'last_serviced_at' => $equipment->last_serviced_at?->toDateString(), 'next_service_due_at' => $dueDate?->toDateString(), 'interval_days' => (int) $equipment->maintenance_interval_days, 'state' => $maintenanceState] : null,
@@ -1691,7 +1691,7 @@ class EverbranchMobileFieldServiceController extends Controller
             'is_request' => $isRequest,
             // Older clients combine the item's eligibility with the job permission.
             // New Field clients also receive an actor-specific check here.
-            'can_delete' => $isRequest && (! $this->handoffs->tracksReceipts() || ($canManage && $user->tokenCan('mobile:write'))),
+            'can_delete' => $isRequest && (! $this->handoffs->tracksReceipts($material->tenant_id) || ($canManage && $user->tokenCan('mobile:write'))),
             'handoff' => $this->handoffs->payload($material, $user, $canManage, $canUpdate),
             'requester' => $material->requestedBy ? ['id' => (int) $material->requestedBy->id, 'name' => (string) $material->requestedBy->name] : null,
             'created_at' => $material->created_at?->toIso8601String(),

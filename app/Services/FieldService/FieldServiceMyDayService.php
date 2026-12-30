@@ -63,7 +63,7 @@ class FieldServiceMyDayService
         if ($featured->isNotEmpty()) {
             $featured->take(3)->load(['assets' => fn ($assets) => $photos($assets)->latest('workspace_assets.id')->limit(1)]);
         }
-        if ($today->isNotEmpty() && $this->handoffs->tracksReceipts()) {
+        if ($today->isNotEmpty() && $this->handoffs->tracksReceipts($tenant->id)) {
             $first = $today->first();
             $visible = FieldServiceJob::query()->forTenantId($tenant->id)->whereKey($first->id);
             $first->setAttribute('open_request_count', $this->handoffs->outstanding($tenant->id, $visible)->count());
