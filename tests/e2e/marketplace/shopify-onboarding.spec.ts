@@ -388,6 +388,26 @@ test('the setup and picker stay within a narrow phone or tablet', async ({page, 
     expect(errors).toEqual([]);
 });
 
+test('the maker description grows and shrinks in signup and website review', async ({page, baseURL}) => {
+    const {open, errors} = await onboarding(page, baseURL!);
+    for (const screen of ['express', 'website']) {
+        await open(screen);
+        const story = page.getByLabel('What do you make?');
+        await story.fill('Soap');
+        const short = await story.evaluate(el => el.clientHeight);
+        const text = ['Goat milk soap', 'Lip balm', 'Body butter', 'Hand cream', 'Bath salts', 'Shampoo'].join('\n');
+        await story.fill(text);
+        await expect.poll(() => story.evaluate(el => el.clientHeight)).toBeGreaterThan(short);
+        expect(await story.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+        await story.fill(text.repeat(20));
+        expect(await story.evaluate(el => el.scrollHeight)).toBeGreaterThan(await story.evaluate(el => el.clientHeight));
+        await story.fill('Soap');
+        await expect.poll(() => story.evaluate(el => el.clientHeight)).toBe(short);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    }
+    expect(errors).toEqual([]);
+});
+
 test('website selection stays in place while filtering, editing options and reviewing', async ({page, baseURL}) => {
     const {open, errors} = await onboarding(page, baseURL!);
     await open('website');

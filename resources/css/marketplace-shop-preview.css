@@ -14,7 +14,7 @@
 .market-public-site .maker-guide [data-website-preview] { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 4px; }
 .market-public-site .maker-guide [data-website-preview] img { border-radius: 10px; object-fit: cover; }
 .market-public-site .maker-guide [data-website-preview] p { margin: 0; color: #7a431e; font-size: .92rem; max-width: 62ch; }
-.guide-profile-fields { min-width: 0; }
+.guide-profile-fields, .guide-profile-fields label { min-width: 0; }
 .market-public-site .maker-guide [data-guide-step="profile"]:has([data-product-picker]) .guide-profile-fields {
     display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:0 12px; align-items:end;
 }
@@ -64,9 +64,9 @@ html:has(.guide-product dialog:modal) { overflow:hidden; }
 }
 .market-public-site .maker-guide [data-guide-step="profile"]:has([data-product-picker]) .guide-next-action button { margin:0; width:auto; flex:none; padding-inline:22px; border-radius:12px; }
 @media (min-width:900px) {
-    .market-public-site .maker-guide [data-guide-step="profile"]:has([data-product-picker]) .guide-profile-fields { grid-template-columns:1fr .8fr 1.5fr; align-items:end; gap:16px; }
+    .market-public-site .maker-guide [data-guide-step="profile"]:has([data-product-picker]) .guide-profile-fields { grid-template-columns:1fr .8fr 1.5fr; align-items:start; gap:16px; }
     .guide-profile-fields label:last-child { grid-column:auto; }
-    .market-public-site .maker-guide .guide-profile-fields :is(input, textarea) { display:block; min-height:48px; height:48px; width:100%; }
+    .market-public-site .maker-guide .guide-profile-fields input { display:block; min-height:48px; height:48px; width:100%; }
 }
 @media (max-width:680px) {
     .market-public-site .guide-product-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }

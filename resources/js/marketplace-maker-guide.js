@@ -1,3 +1,23 @@
+// Older browsers need to measure imported text when its step first becomes visible.
+if (!CSS.supports('field-sizing', 'content')) {
+    for (const story of document.querySelectorAll('.guide-profile-fields textarea[name="story"]')) {
+        const fit = () => {
+            if (!story.clientWidth) return;
+            story.style.height = 'auto';
+            const border = story.offsetHeight - story.clientHeight;
+            story.style.height = story.scrollHeight + border + 'px';
+        };
+        let width;
+        new ResizeObserver(() => {
+            if (width === story.clientWidth) return;
+            width = story.clientWidth;
+            fit();
+        }).observe(story);
+        story.addEventListener('input', fit);
+        fit();
+    }
+}
+
 // Keep Enter in the short form from submitting a partially completed application.
 const fastForm = document.querySelector('.maker-quick-start form');
 if (fastForm) {

@@ -183,7 +183,12 @@
                 <button type="button" class="guide-primary guide-website guide-manual" data-guide-go="profile" data-skip-website>
                     @include('marketplace.partials.maker-glyph', ['glyph'=>'pen']) Enter details by hand
                 </button>
-                @if(!$canConnectShopify)<small class="guide-sync">Shopify setup is paused. You can connect later.</small>@endif
+                @unless($canConnectShopify)
+                    <button type="button" class="guide-sync" disabled>
+                        <span>Shopify inventory sync</span>
+                        <small>Coming soon</small>
+                    </button>
+                @endunless
                 @if($canConnectSquarespace)
                     <button type="button" class="guide-primary guide-website" data-guide-go="profile" data-skip-website data-connect-squarespace>
                         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 15l6-6M13 6l1-1a4.24 4.24 0 0 1 6 6l-3 3a4.24 4.24 0 0 1-6 0M11 18l-1 1a4.24 4.24 0 0 1-6-6l3-3a4.24 4.24 0 0 1 6 0"/></svg>

@@ -58,7 +58,7 @@ class ShopImportWebsite
     {
         $url = self::address($input);
         $deadline = microtime(true) + 9;
-        $html = $this->read($url);
+        [$url, $html] = $this->storefront($url);
         $scope = 'page';
         $partial = false;
         $platform = $this->platform($url, $html);
@@ -103,8 +103,9 @@ class ShopImportWebsite
                 }
                 $logo = $profile['logo'] ?? $meta('og:image');
                 $logo = str_starts_with($logo, '//') ? 'https:'.$logo : (str_starts_with($logo, '/') ? 'https://'.$label.$logo : $logo);
+                $name = ($profile['name'] ?? '') ?: ($meta('og:site_name') ?: $xpath->evaluate('string(//title)'));
                 $profile = [
-                    'name' => $this->plain(($profile['name'] ?? '') ?: ($meta('og:site_name') ?: $xpath->evaluate('string(//title)')), 160),
+                    'name' => $this->plain(is_string($name) ? html_entity_decode($name, ENT_QUOTES | ENT_HTML5, 'UTF-8') : '', 160),
                     'story' => $this->plain(($profile['story'] ?? '') ?: ($meta('description') ?: $meta('og:description')), 1000),
                     'city' => $this->plain($profile['city'] ?? '', 100),
                     'category' => $this->plain(($profile['category'] ?? '') ?: ($meta('product:category') ?: (collect($items)->pluck('category')->reject(fn ($category) => $category === 'Locally made')->first() ?? '')), 80),
@@ -347,9 +348,43 @@ class ShopImportWebsite
         }
     }
 
-    protected function read(string $url): string
+    /** Only the shop page may canonicalize www or a trailing slash. Never widen a product or collection. */
+    private function storefront(string $url): array
     {
-        return $this->fetch($url, 'text/html', 6000);
+        $deadline = microtime(true) + 6;
+        $host = parse_url($url, PHP_URL_HOST);
+        $alternate = str_starts_with($host, 'www.') ? substr($host, 4) : 'www.'.$host;
+        $path = rtrim(parse_url($url, PHP_URL_PATH) ?? '', '/');
+        $seen = [];
+
+        while (count($seen) < 3 && ! isset($seen[$url])) {
+            $remaining = (int) ceil(($deadline - microtime(true)) * 1000);
+            if ($remaining <= 0) {
+                break;
+            }
+            $seen[$url] = true;
+            $redirect = null;
+            $html = $this->read($url, $remaining, $redirect);
+            if ($redirect === null) {
+                return [$url, $html];
+            }
+
+            // cURL resolves relative Location headers without requesting the destination.
+            // Check the scheme before url() can upgrade a manually entered HTTP address.
+            $next = str_starts_with(strtolower($redirect), 'https://') ? self::url($redirect) : null;
+            if (! $next || ! in_array(parse_url($next, PHP_URL_HOST), [$host, $alternate], true)
+                || ! in_array(parse_url($next, PHP_URL_PATH) ?? '', [$path, $path.'/'], true)) {
+                break;
+            }
+            $url = $next;
+        }
+
+        return [$url, ''];
+    }
+
+    protected function read(string $url, int $milliseconds, ?string &$redirect): string
+    {
+        return $this->fetch($url, 'text/html', $milliseconds, $redirect);
     }
 
     protected function readCatalog(string $url, int $milliseconds): string
@@ -367,7 +402,7 @@ class ShopImportWebsite
         return $this->fetch($url, 'text/html, application/pdf', 6000);
     }
 
-    private function fetch(string $url, string $mime, int $milliseconds): string
+    private function fetch(string $url, string $mime, int $milliseconds, ?string &$redirect = null): string
     {
         if (! function_exists('curl_init') || app()->runningUnitTests()) {
             return '';
@@ -379,7 +414,7 @@ class ShopImportWebsite
         }
         $body = '';
         $curl = curl_init($url);
-        // Pin the checked address and refuse redirects, proxies and compressed bodies.
+        // Each hop pins a newly checked address. Never let cURL follow a redirect itself.
         curl_setopt_array($curl, [
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
             CURLOPT_RESOLVE => ["$host:443:$ip"],
@@ -399,7 +434,14 @@ class ShopImportWebsite
                 return strlen($chunk);
             },
         ]);
-        $ok = curl_exec($curl) && curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200
+        if (! curl_exec($curl)) {
+            return '';
+        }
+        $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        if ($mime === 'text/html' && in_array($status, [301, 302, 303, 307, 308], true)) {
+            $redirect = curl_getinfo($curl, CURLINFO_REDIRECT_URL) ?: null;
+        }
+        $ok = $status === 200
             && in_array(strtolower(trim(explode(';', (string) curl_getinfo($curl, CURLINFO_CONTENT_TYPE))[0])), explode(', ', $mime), true);
 
         return $ok ? $body : '';

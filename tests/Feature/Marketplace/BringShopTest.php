@@ -79,7 +79,7 @@ it('takes a maker straight to private shop setup after explicit agreement', func
 it('fills a private application from a collection while preserving edits and staging zero selected options', function () {
     $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
     {
-        protected function read(string $url): string
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
         {
             return '<html><head><script type="application/ld+json">{"@graph":[{"@type":"LocalBusiness","name":"Fir Works","description":"Hand thrown","address":{"addressLocality":"Old Town"},"logo":{"url":"/logo.jpg"},"category":"Pottery"},{"@type":"CollectionPage","name":"Winter kitchen","mainEntity":{"@type":"ItemList","itemListElement":[{"@type":"ListItem","item":{"@type":"Product","name":"Clay pitcher","offers":{"priceCurrency":"USD","price":45}}}]}},{"@type":"Product","name":"Cup","offers":{"priceCurrency":"USD","price":25}}]}</script></head></html>';
         }
@@ -108,7 +108,7 @@ it('fills a private application from a collection while preserving edits and sta
 it('allows a private website-only application draft with no products and expires preview access', function () {
     $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
     {
-        protected function read(string $url): string
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
         {
             return '<html><head><meta property="og:site_name" content="Blue Studio"><meta property="og:image" content="javascript:alert(1)"><meta name="description" content="Blue bowls"></head></html>';
         }
@@ -205,7 +205,7 @@ it('keeps personal data, invalid inputs and other owners out of a maker’s sele
 it('only reads structured product data from the supplied shop page', function () {
     $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
     {
-        protected function read(string $url): string
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
         {
             return '<html><head><script src="https://cdn.shopify.com/x.js"></script><script type="application/ld+json">{"@graph":[{"@type":"Product","name":"Studio cup","description":"<b>Glazed</b>","image":["/photo.png"],"offers":[{"priceCurrency":"USD","price":"18.00","name":"Natural"},{"priceCurrency":"EUR","price":"22"}]}]}</script></head></html>';
         }
@@ -235,7 +235,7 @@ it('takes a single website product straight from its photos and options to a pri
     {
         public bool $reachable = false;
 
-        protected function read(string $url): string
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
         {
             return $this->reachable ? <<<'HTML'
                 <html><head><script type="application/ld+json">
@@ -290,7 +290,7 @@ it('takes a single website product straight from its photos and options to a pri
 it('imports only the reviewed size and scent from a grouped website product', function () {
     $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
     {
-        protected function read(string $url): string
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
         {
             return <<<'HTML'
                 <html><head><script type="application/ld+json">
@@ -336,7 +336,7 @@ it('reads only explicit Shopify USD variants from an owner-supplied page and doe
     {
         public string $currency = 'USD';
 
-        protected function read(string $url): string
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
         {
             return <<<HTML
                 <html><head>
@@ -1040,7 +1040,9 @@ it('keeps manual setup available without sending new makers to a paused Shopify 
     $first = Identity::create(['email' => 'one@workshop.test', 'active' => true]);
     $second = Identity::create(['email' => 'two@workshop.test', 'active' => true]);
     $response = $this->withSession(['marketplace_identity' => $first->id])->get($sell)->assertOk()
-        ->assertSee('Enter details by hand')->assertSee('Shopify setup is paused')
+        ->assertSee('Enter details by hand')->assertSee('Fill from my website')
+        ->assertSee('class="guide-sync" disabled', false)->assertSee('Shopify inventory sync')->assertSee('Coming soon')
+        ->assertDontSee('data-connect-shopify')
         ->assertDontSee('Connect Shopify')->assertDontSee('Continue to Shopify');
     expect(preg_match('/data-profile-draft="([a-f0-9]{64})"/', $response->getContent(), $matches))->toBe(1);
     $this->get($sell)->assertSee($matches[1]);
@@ -1051,7 +1053,7 @@ it('keeps manual setup available without sending new makers to a paused Shopify 
 it('lets Shopify select the store for signup and later setup', function () {
     $host = 'https://marketsandmakers.test';
     config(['evergrove_channel.client_secret' => 'setup-fixture']);
-    $this->get($host.'/sell')->assertOk()->assertSee('Connect Shopify')->assertDontSee('name="store"', false);
+    $this->get($host.'/sell')->assertOk()->assertSee('Connect Shopify')->assertDontSee('class="guide-sync"', false)->assertDontSee('name="store"', false);
     $signup = $this->post($host.'/sell', ['name' => 'Birch Workshop', 'city' => 'Easley', 'story' => 'Ceramics',
         'maker_promise' => '1', 'connect_shopify' => '1'])->assertSessionHasNoErrors();
     $maker = Maker::where('name', 'Birch Workshop')->sole();
@@ -1114,6 +1116,97 @@ it('refreshes private stock without showing a stale pick after loss of access', 
     expect($variant->fresh()->visible)->toBeFalse();
 });
 
+it('resolves a shop address before fetching products and keeps collection scope on the canonical host', function () {
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        public array $pages = [];
+
+        public array $feeds = [];
+
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
+        {
+            $this->pages[] = $url;
+            expect($milliseconds)->toBeGreaterThan(0)->toBeLessThanOrEqual(6000);
+            $redirect = match ($url) {
+                'https://soap.example.test' => 'https://www.soap.example.test/?token=private#details',
+                'https://www.soap.example.test/collections/gifts' => 'https://soap.example.test/collections/gifts',
+                'https://soap.example.test/collections/gifts' => 'https://soap.example.test/collections/gifts/',
+                default => null,
+            };
+
+            return $redirect ? '' : '<html><head><meta property="og:site_name" content="Fir &amp;amp; Pine"><script>Shopify.currency = {"active":"USD"}</script></head></html>';
+        }
+
+        protected function readCatalog(string $url, int $milliseconds): string
+        {
+            $this->feeds[] = $url;
+
+            return '{"products":[{"id":5,"title":"Fir soap","variants":[{"id":4,"title":"Pine","price":"8.00","featured_image":{"src":"/pine.jpg"}}]}]}';
+        }
+    };
+    app()->instance(ShopImportWebsite::class, $website);
+    $apply = 'https://marketsandmakers.test/sell';
+    [$picker, $token] = ($this->previewLink)($apply, ['website' => 'soap.example.test', 'permission' => 1]);
+    $shop = $this->get($picker)->assertOk()->assertSeeText('Fir soap')->viewData('preview');
+    expect($shop['url'])->toBe('https://www.soap.example.test/')->and($shop['scope'])->toBe('shop')
+        ->and($shop['profile']['name'])->toBe('Fir & Pine')
+        ->and($shop['items'][0]['photo'])->toBe('https://www.soap.example.test/pine.jpg');
+    $this->post($apply, ['website' => $shop['url'], 'shop_preview' => $token, 'name' => 'Fir Soap', 'city' => 'Easley',
+        'story' => 'Local soap', 'maker_promise' => 1, 'selected' => [$shop['items'][0]['key']]])->assertSessionHasNoErrors();
+    $listing = Listing::sole();
+    expect($listing->title)->toBe('Fir soap')->and($listing->variant_label)->toBe('Pine')
+        ->and($listing->price_cents)->toBe(800)->and(Listing::publiclyVisible()->count())->toBe(0);
+
+    $collection = $website->preview('www.soap.example.test/collections/gifts');
+    expect($collection['scope'])->toBe('collection')->and($website->pages)->toBe([
+        'https://soap.example.test', 'https://www.soap.example.test/',
+        'https://www.soap.example.test/collections/gifts', 'https://soap.example.test/collections/gifts',
+        'https://soap.example.test/collections/gifts/',
+    ])->and($website->feeds)->toBe([
+        'https://www.soap.example.test/products.json?limit=60&page=1',
+        'https://soap.example.test/collections/gifts/products.json?limit=60&page=1',
+    ]);
+});
+
+it('refuses unsafe, repeated or out-of-scope storefront redirects before requesting them', function () {
+    $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        public array $pages = [];
+
+        public array $targets = [];
+
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
+        {
+            $this->pages[] = $url;
+            $redirect = array_shift($this->targets);
+
+            return '';
+        }
+    };
+    $start = 'https://soap.example.test/products/pine';
+    foreach ([
+        'http://www.soap.example.test/products/pine', 'https://different.test/products/pine',
+        'https://www.soap.example.test.other.test/products/pine', 'https://img.soap.example.test/products/pine',
+        'https://www.soap.example.test:8080/products/pine', 'https://user@www.soap.example.test/products/pine',
+        'https://127.0.0.1/products/pine', 'https://soap.example.test/', 'https://www.soap.example.test/collections/all',
+        $start.'?loop=1',
+    ] as $target) {
+        $website->pages = [];
+        $website->targets = [$target];
+        expect(fn () => $website->preview($start))->toThrow(Illuminate\Validation\ValidationException::class)
+            ->and($website->pages)->toBe([$start]);
+    }
+    $www = 'https://www.soap.example.test/products/pine';
+    $website->pages = [];
+    $website->targets = [$www, $start];
+    expect(fn () => $website->preview($start))->toThrow(Illuminate\Validation\ValidationException::class)
+        ->and($website->pages)->toBe([$start, $www]);
+    $website->pages = [];
+    $website->targets = [$www, $www.'/', $start.'/'];
+    expect(fn () => $website->preview($start))->toThrow(Illuminate\Validation\ValidationException::class)
+        ->and($website->pages)->toBe([$start, $www, $www.'/']);
+});
+
 it('previews the supplied public Shopify catalog instead of just the homepage feature', function () {
     $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
     {
@@ -1123,7 +1216,7 @@ it('previews the supplied public Shopify catalog instead of just the homepage fe
 
         public bool $closed = false;
 
-        protected function read(string $url): string
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
         {
             return '<html><head><meta property="og:site_name" content="Pine Works"><script>Shopify.currency = {"active":"'.$this->currency.'"}</script>
             <script type="application/json" data-product-json>{"title":"Christmas Garland","variants":[{"price":2300}]}</script></head></html>';

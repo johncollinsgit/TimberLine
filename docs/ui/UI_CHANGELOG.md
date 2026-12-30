@@ -1,3 +1,7 @@
+## Markets & Makers / Website import
+
+The website finder accepts shops that add or remove www. The maker description grows with typed and imported text on both phone and desktop. During signup, makers can still copy products and enter details by hand while the disabled Shopify inventory sync row shows “Coming soon.” Connected stores keep their existing controls.
+
 ## Markets & Makers / Night Watch map taps
 
 On a crowded Growth map, tapping a dot selects that maker or market even when a neighboring button overlaps it. The buttons keep their 44-pixel touch areas.
