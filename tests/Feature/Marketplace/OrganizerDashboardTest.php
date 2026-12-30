@@ -48,6 +48,7 @@ test('weekly proposals retain the local opening time across daylight saving, req
     $this->post($url, $fields)->assertRedirect()->assertSessionHasNoErrors();
     $this->post($url, [...$fields, 'weeks' => 2])->assertConflict();
     $dates = \App\Models\Marketplace\Operation::where('kind', 'market_date_request')->where('status', 'requested')->orderBy('id')->get();
+    expect(\App\Models\Marketplace\Audit::where('action', 'market.date_requested')->sole()->subject_id)->toEqual($dates->first()->id);
     expect($dates->pluck('payload.starts_at')->all())->toBe(['2040-03-04T14:00:00+00:00', '2040-03-11T13:00:00+00:00', '2040-03-18T13:00:00+00:00'])
         ->and(Market::count())->toBe(0);
 });

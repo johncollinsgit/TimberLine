@@ -84,6 +84,47 @@ final class NightWatchAlerts
         return $cases;
     }
 
+    /** Keep excess applications in the audit log for the next available SMS slot. */
+    private function applicationTexts(int $member, string $phone, int $slots): void
+    {
+        $start = config('marketplace_watch.applications_since');
+        if (! $start || $slots <= 0) {
+            return;
+        }
+        $since = CarbonImmutable::parse($start)->utc();
+        if ($activation = config('marketplace_watch.alerts_since')) {
+            $since = $since->max(CarbonImmutable::parse($activation))->utc();
+        }
+        $destinations = [
+            'maker.applied' => ['New maker application', 'index', ['tab' => 'makers', 'review' => 1]],
+            'seller_launch.submit' => ['Shop setup submitted', 'sellers', []],
+            'tr.claim_requested' => ['New shop claim', 'tr.claims', []],
+            'market.organizer_requested' => ['New organizer application', 'index', ['tab' => 'markets']],
+            'market.date_requested' => ['New market proposal', 'markets.date-requests', []],
+            'market.application_submit' => ['New vendor application', 'hq.watch', []],
+        ];
+        $tests = config('marketplace_watch.test_maker_ids', []);
+        $key = DB::getDriverName() === 'sqlite' ? "'watch-join-' || a.id" : "concat('watch-join-', a.id)";
+        $pending = DB::table('marketplace_audits as a')
+            ->where('a.created_at', '>=', $since)->whereNotNull('a.identity_id')->whereNotNull('a.subject_id')
+            ->whereIn('a.action', array_keys($destinations))
+            ->where(function ($q) use ($tests) {
+                $q->whereIn('a.action', ['market.organizer_requested', 'market.date_requested'])
+                    ->orWhere(fn ($q) => $q->whereIn('a.action', ['maker.applied', 'seller_launch.submit', 'tr.claim_requested'])
+                        ->whereNotIn('a.subject_id', $tests))
+                    ->orWhere(fn ($q) => $q->where('a.action', 'market.application_submit')
+                        ->where('a.details->status', 'submitted')->whereNotIn('a.details->maker_id', $tests));
+            })
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('marketplace_alert_deliveries as d')
+                ->where('d.identity_id', $member)->whereRaw("d.delivery_key = $key"))
+            ->oldest('a.id')->limit($slots)->get(['a.id', 'a.action']);
+        foreach ($pending as $event) {
+            [$label, $route, $params] = $destinations[$event->action];
+            $link = route('marketplace.operator.'.$route, $params);
+            $this->delivery->ownerText($member, 'watch-join-'.$event->id, $phone, MarketplaceMailBrand::name().' HQ: '.$label.'. '.$link.' Reply STOP to unsubscribe.');
+        }
+    }
+
     public function sweep(bool $test = false): void
     {
         if (! config('marketplace.enabled') || ! ($member = $this->recipient())) {
@@ -107,6 +148,10 @@ final class NightWatchAlerts
                 }
                 $this->delivery->ownerText($member->id, $key, $phone, MarketplaceMailBrand::name().' HQ: '.$entry['label'].'. '.$entry['url'].' Reply STOP to unsubscribe.');
                 $sent++;
+            }
+            if (! $test) {
+                // Handle safety cases first and reserve the last hourly slot for emergencies.
+                $this->applicationTexts($member->id, $phone, 4 - $sent);
             }
         }
 
