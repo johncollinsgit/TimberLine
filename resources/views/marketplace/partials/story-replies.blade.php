@@ -31,17 +31,18 @@
                 @else
                     <input type="hidden" name="actor" value="customer">
                 @endif
+                @php $commentName = app(\App\Services\Marketplace\CommunityAuthors::class)->commentName($viewer); @endphp
                 <details data-reply-personal>
-                    <summary>Public name · <span>Market member</span></summary>
-                    <label>Optional name<input type="text" name="public_name" maxlength="100" autocomplete="off" placeholder="Market member"></label>
-                    <small>Using your public profile name links to your profile when it’s discoverable.</small>
+                    <summary>Public name · <span>{{ $commentName ?: 'Market member' }}</span></summary>
+                    <label>Optional name<input type="text" name="public_name" maxlength="100" autocomplete="off" placeholder="Market member" value="{{ $commentName }}"></label>
+                    <small>Your profile name links to your profile. Clear it to appear as Market member.</small>
                 </details>
             </div>
             <textarea name="body" aria-label="Public comment" rows="2" required maxlength="{{ $film ? 1500 : 3000 }}" placeholder="{{ $question ? 'Write a reply…' : 'Add a comment…' }}"></textarea>
             @if($film)
                 <div class="story-reply-rules">
-                    <label><input type="checkbox" name="promise" value="1" required aria-label="I agree to the community rules"> I agree to the</label>
-                    <details><summary>community rules</summary>
+                    <label><input type="checkbox" name="promise" value="1" required aria-label="I agree to the community rules"> I agree to the community rules</label>
+                    <details><summary aria-label="Read community rules">Read</summary>
                         <small>Be kind and stay on topic. No campaigning, harassment or spam. Keep order numbers and contact details private.</small>
                     </details>
                 </div>

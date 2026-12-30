@@ -7,7 +7,7 @@
 [data-basket-preview] #feed.story-autoplay .feed-frame .post-clip > img:not(.post-clip-backdrop) {
     display: block;
     width: 100%;
-    max-height: min(65svh, 630px);
+    max-height: min(72svh, 800px);
     object-fit: contain;
     object-position: center;
 }
@@ -56,7 +56,17 @@
     aspect-ratio: 1.72;
     height: auto;
 }
-[data-basket-preview] #feed .feed-welcome video { background: #142a22; }
+[data-community-stream] #feed .feed-welcome { --welcome-height: min(110vw, 56svh, 580px); }
+[data-community-stream] #feed .feed-welcome :is(.founder-welcome img, video, .feed-overlay) {
+    height: var(--welcome-height);
+    aspect-ratio: auto;
+}
+[data-community-stream] #feed .feed-welcome.seen .founder-welcome img {
+    filter: blur(18px) brightness(.45);
+    clip-path: inset(0);
+}
+[data-community-stream] #feed .feed-welcome.seen .founder-welcome { background: #142a22; }
+[data-community-stream] #feed .feed-welcome.seen .founder-welcome :is(strong, small) { color: white; }
 [data-basket-preview] #feed .feed-frame .feed-ctrl {
     display: none;
     position: absolute;

@@ -50,6 +50,20 @@ beforeEach(function () {
     $this->like = fn ($item, $who) => DB::table('marketplace_community_likes')->insert(['entry_id' => $item->id, 'identity_id' => $who->id]);
 });
 
+it('uses the discoverable name across comment composers and never falls back to the account name', function () {
+    DB::table('marketplace_social_people')->insert(['identity_id' => $this->reader->id, 'public_name' => 'Clay friend', 'discoverable' => true]);
+    ($this->signIn)($this->reader);
+    $panels = [[$this->thread, $this->sheet], [$this->watch.$this->videoQuery, $this->sheet], [$this->thread, []], [$this->watch, []]];
+    foreach ($panels as [$path, $headers]) {
+        $this->get($path, $headers)->assertOk()->assertSee('value="Clay friend"', false)->assertDontSee('Private account name');
+    }
+
+    DB::table('marketplace_social_people')->where('identity_id', $this->reader->id)->update(['discoverable' => false]);
+    foreach ($panels as [$path, $headers]) {
+        $this->get($path, $headers)->assertOk()->assertDontSee('Clay friend')->assertDontSee('Private account name');
+    }
+});
+
 it('batches the same winning comments as the full public discussions and never promotes a runner-up after a block', function () {
     $threads = $this->cards;
     $service = app(StoryDiscussions::class);

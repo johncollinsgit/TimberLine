@@ -56,7 +56,35 @@ function clock(seconds) {
     return (minutes >= 60 ? Math.floor(minutes / 60) + ':' + two(minutes % 60) : minutes) + ':' + two(whole % 60);
 }
 
+function mountShelf(shelf) {
+    const rail = shelf.querySelector('.cinema-rail');
+    const paging = shelf.querySelector('.cinema-paging');
+    const [back, forward] = paging.querySelectorAll('[data-rail-step]');
+    const sync = () => {
+        const end = rail.scrollWidth - rail.clientWidth;
+        paging.hidden = end <= 1;
+        back.disabled = rail.scrollLeft < 1;
+        forward.disabled = rail.scrollLeft >= end - 1;
+    };
+    for (const button of [back, forward]) {
+        button.addEventListener('click', () => {
+            const [first, second] = rail.children;
+            if (!second) return;
+            const step = second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+            rail.scrollBy({
+                left: step * Number(button.dataset.railStep),
+                behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+            });
+        });
+    }
+    rail.addEventListener('scroll', sync, {passive: true});
+    new ResizeObserver(sync).observe(rail);
+    sync();
+}
+
 export async function mountWatch(root) {
+    root.querySelectorAll('[data-clip-shelf]').forEach(mountShelf);
+    const libraryCount = root.querySelector('[data-library-count]');
     const tools = root.querySelector('[data-watch-tools]');
     if (!tools) return;
     const key = 'mm.watch.v1.' + tools.dataset.scope;
@@ -175,6 +203,10 @@ export async function mountWatch(root) {
         consent.checked = state.remember;
         for (const id of actions.keys()) refreshCard(id);
         const lists = {queue: visible(state.queue), resume: visible(state.positions.map(row => row.id))};
+        if (libraryCount) {
+            libraryCount.textContent = lists.queue.length;
+            libraryCount.hidden = !lists.queue.length;
+        }
         tools.querySelector('[data-queue-empty]').hidden = lists.queue.length > 0;
         for (const [name, ids] of Object.entries(lists)) {
             tools.querySelector('[data-count="' + name + '"]').textContent = ids.length;

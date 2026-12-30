@@ -1,3 +1,7 @@
+## Markets & Makers / Community and Watch
+
+Community uses a wider desktop feed, taller portrait playback and a short invitation for guests. Scrolling past Share resumes eligible autoplay. Comments can use a public profile name or an anonymous byline. Watch keeps additional Clips in portrait shelves, places filters above results and shows the Watch Later count.
+
 ## Markets & Makers · Shop and Home
 
 Shop opens with the next public market or the visitor’s chosen date, then live collections, a featured maker and the catalog. The welcome, guitar and market film have separate controls. The location pin on Home follows the active film and respects reduced motion. See [Shop discovery](../markets-and-makers/shop-discovery.md).

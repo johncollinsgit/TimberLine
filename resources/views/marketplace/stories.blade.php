@@ -44,6 +44,12 @@
                 <a class="stories-people-tab" aria-label="Find people" href="{{ route('marketplace.public.community.people') }}">People</a>
             @endif
         </nav>
+        @if(($basketPreview ?? false) && !$identity && !$following && $firstPage)
+            <aside class="stream-join">
+                <span>Follow local makers and join the conversation.</span>
+                <a href="{{ route('marketplace.public.join.path', ['path'=>'shopper', 'return_to'=>'following']) }}">Join free</a>
+            </aside>
+        @endif
         @if(!$starting && $authors->isNotEmpty())
             @php($composePersonal = request('compose') === 'personal' && $authors->has('customer'))
             @if($basketPreview ?? false)

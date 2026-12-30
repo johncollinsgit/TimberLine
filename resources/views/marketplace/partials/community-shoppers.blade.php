@@ -20,7 +20,7 @@
                 <a class="friend-setup" href="{{ route('marketplace.public.social.hub') }}#preferences">Set up profile</a>
             @endunless
         @elseif($identity && !($noOtherProfiles ?? false))
-            <p class="friend-note">No new suggestions yet.</p>
+            <a class="friend-setup" href="{{ route('marketplace.public.social.hub') }}#circles">Meet people in Circles</a>
         @endif
     @endif
     @if($identity)

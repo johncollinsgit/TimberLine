@@ -16,8 +16,9 @@
             $rail = $shorts->reject(fn ($item) => $lead?->is($item))->values();
         }
         $more = $videos->getCollection()->reject(fn ($item) => $lead && $lead->is($item));
+        $extraClips = collect();
         if (($basketPreview ?? false) && $rail->count() > 6) {
-            $more = $more->concat($rail->slice(6))->sortByDesc('publish_at');
+            $extraClips = $rail->slice(6);
             $rail = $rail->take(6);
         }
     @endphp
@@ -25,6 +26,16 @@
         <h1 class="sr-only">{{ $maker ? 'Watch '.$maker->name : 'Watch the makers' }}</h1>
         @if($searching)
             <div class="cinema-row"><h2>Results for “{{ $filters['q'] }}”</h2><a href="{{ route('marketplace.public.watch') }}">Clear search</a></div>
+        @endif
+        @if($filters)
+            <nav class="cinema-browse" aria-label="Video filters">
+                @if($maker)<strong>{{ $maker->name }}</strong>@endif
+                @if($maker)<a href="{{ route('marketplace.public.watch', array_diff_key($filters, ['maker'=>true, 'playlist'=>true])) }}">See videos from all makers</a>@endif
+                @if(isset($filters['playlist']))<a href="{{ route('marketplace.public.watch', ['maker'=>$maker->slug]) }}">Playlist · {{ $filters['playlist'] }} ×</a>@endif
+                @foreach([''=>'All lengths', 'long'=>'Long videos', 'short'=>'Clips'] as $key => $label)
+                    <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'format'=>$key], 'strlen')) }}" @if(($filters['format'] ?? '') === $key) aria-current="page" @endif>{{ $label }}</a>
+                @endforeach
+            </nav>
         @endif
         @if($lead || $shorts->isNotEmpty())
             <div class="cinema-top">
@@ -34,18 +45,16 @@
                 @endif
             </div>
         @endif
-        @if($filters)
-            <nav class="cinema-browse" aria-label="Video filters">
-                @if($maker)<a href="{{ route('marketplace.public.watch', array_diff_key($filters, ['maker'=>true, 'playlist'=>true])) }}">See videos from all makers</a>@endif
-                @if(isset($filters['playlist']))<a href="{{ route('marketplace.public.watch', ['maker'=>$maker->slug]) }}">Playlist · {{ $filters['playlist'] }} ×</a>@endif
-                @foreach([''=>'All lengths', 'long'=>'Long videos', 'short'=>'Clips'] as $key => $label)
-                    <a href="{{ route('marketplace.public.watch', array_filter([...$filters, 'format'=>$key], 'strlen')) }}" @if(($filters['format'] ?? '') === $key) aria-current="page" @endif>{{ $label }}</a>
-                @endforeach
-            </nav>
-        @endif
         @if($more->isNotEmpty())
             <section class="cinema-more">
-                @unless($searching)<div class="cinema-row"><h2>More to watch</h2><a href="{{ route('marketplace.public.watch', [...$filters, 'format'=>'long']) }}">Long videos @include('marketplace.videos.theater-icon', ['icon'=>'next'])</a></div>@endunless
+                @unless($searching)
+                    <div class="cinema-row">
+                        <h2>{{ $lead ? 'More to watch' : 'Videos' }}</h2>
+                        @unless(isset($filters['format']))
+                            <a href="{{ route('marketplace.public.watch', [...$filters, 'format'=>'long']) }}">Long videos @include('marketplace.videos.theater-icon', ['icon'=>'next'])</a>
+                        @endunless
+                    </div>
+                @endunless
                 <div class="cinema-grid">
                     @foreach($more as $video)
                         @include('marketplace.videos.theater-card', ['spotlight'=>false])
@@ -58,8 +67,18 @@
                 @else<h2>The makers are getting ready.</h2><a href="{{ route('marketplace.public.makers') }}">Explore the maker directory</a>@endif
             </div>
         @endif
+        @if($extraClips->isNotEmpty())
+            @include('marketplace.videos.theater-rail', ['items'=>$extraClips, 'additional'=>true])
+        @endif
         {{ $videos->links('marketplace.partials.pagination') }}
-        <a class="cinema-invite" href="{{ route('marketplace.public.sell') }}">Share your own maker videos</a>
+        <nav class="cinema-discover" aria-label="Explore beyond Watch">
+            <a href="{{ route('marketplace.public.stories') }}">Explore Community</a>
+            @if($scope === 'guest')
+                <a href="{{ route('marketplace.public.sell') }}">Join as a maker</a>
+            @else
+                <a href="{{ route('marketplace.public.makers') }}">Find makers</a>
+            @endif
+        </nav>
     </div>
 </div>
 @endsection

@@ -25,7 +25,7 @@ function changeThread(form, button, nextKey) {
     fields.reply_to.value = next;
     fields.body.value = draft?.body || '';
     fields.actor.value = draft?.actor || button?.dataset.replyActor || 'customer';
-    fields.public_name.value = draft?.name || '';
+    fields.public_name.value = draft?.name ?? fields.public_name.defaultValue;
     fields.promise.checked = draft?.agreed || false;
     fields.body.dataset.prompt ??= fields.body.placeholder;
     fields.body.placeholder = next ? 'Write a reply…' : fields.body.dataset.prompt;
@@ -168,7 +168,7 @@ document.addEventListener('click', event => {
     forgetPending(form);
     form.reset();
     form.elements.body.value = '';
-    form.elements.public_name.value = '';
+    form.elements.public_name.value = form.elements.public_name.defaultValue;
     form.elements.request_key.value = crypto.randomUUID();
     form.elements.promise.checked = false;
     drafts.delete(form);

@@ -55,6 +55,7 @@ it('opens a player before the Clips shelf and links the same films from Communit
         ->assertSeeInOrder(['data-watch-lead', 'data-film-stage', 'Full video', 'cinema-shorts', 'Along the stalls'])
         ->assertSee('id="watch-card-'.$short->id.'"', false)->assertDontSee('private/raw.mp4');
     $watch->assertSeeInOrder(['aria-label="Video channels"', '/watch"', 'aria-current="page"', '/watch/clips', '/watch/live', 'class="cinema-search"'], false);
+    $watch->assertSee('Join as a maker')->assertSee('Explore Community');
     $live = $this->get($this->origin.'/watch/live')->assertOk()->assertSee('aria-label="Video channels"', false)
         ->assertSeeInOrder(['aria-label="Video channels"', '/watch/live"', 'aria-current="page"'], false)->assertSee('data-watch-tools')->assertDontSee('class="site-header"', false);
     $full = $this->get($this->origin.'/watch/'.$long->id)->assertOk()->assertSee('data-watch-back')->assertDontSee('cinema-destinations')
@@ -158,10 +159,23 @@ it('can lead with a clip without duplicating clips or exposing removed renders',
         ($this->film)('Another short '.$n);
     }
     $watch = $this->get($this->origin.'/watch')->assertOk()->assertSee('data-watch-lead')->assertSee('Open Clips')
-        ->assertSee('cinema-shorts')->assertSee('cinema-more')->assertDontSee('Missing film')->getContent();
+        ->assertSee('cinema-shorts')->assertSee('cinema-more')->assertSee('More Clips')
+        ->assertSee('aria-controls="more-clips-rail"', false)->assertSee('id="more-clips-rail"', false)
+        ->assertSee('data-library-count')->assertSee('Join as a maker')->assertDontSee('Missing film')->getContent();
     expect(substr_count($watch, 'id="watch-card-'.$first->id.'"'))->toBe(1)
         ->and(substr_count($watch, 'id="watch-card-'))->toBe(9);
     $this->get($this->origin.'/stories')->assertOk()->assertDontSee('Missing film')->assertSee('First short');
+    $shopper = Identity::create(['email' => 'watch-index@example.test', 'active' => true]);
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $this->withVite();
+    }
+    $index = $this->withSession(['marketplace_identity' => $shopper->id])->get($this->origin.'/watch')
+        ->assertOk()->assertSee('Find makers')->assertDontSee('Join as a maker')->assertSee('More Clips');
+    if (getenv('BASKET_PREVIEW_FIXTURES')) {
+        $directory = storage_path('framework/testing/basket-review');
+        File::ensureDirectoryExists($directory);
+        File::put($directory.'/watch-index-member.html', $index->getContent());
+    }
     config(['marketplace.basket_design_preview' => false]);
     $this->get($this->origin.'/watch')->assertOk()->assertDontSee('data-watch-index')->assertDontSee('data-watch-lead');
 });

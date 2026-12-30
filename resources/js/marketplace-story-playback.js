@@ -38,7 +38,11 @@ export function mountStoryPlayback(feed, recordPlay) {
     let current, pending, timer, frameRequest, leaving = false;
     const enabled = () => !motion.matches && !navigator.connection?.saveData && navigator.onLine !== false;
     const covered = () => leaving || document.hidden || document.querySelector('dialog[open]')
-        || feed.querySelector('details[open]');
+        || Array.from(feed.querySelectorAll('details[open]')).some(panel => {
+            // Keep offscreen report forms intact without blocking clips below.
+            const rect = panel.getBoundingClientRect();
+            return rect.bottom > 0 && rect.top < innerHeight && rect.height > 0;
+        });
 
     // Like Watch, draw only plain cue text, above the persistent controls.
     function showCaptions(item) {

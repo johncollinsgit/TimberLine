@@ -1,9 +1,25 @@
 /* Only the light Community feed. Watch and the original theme keep their palettes. */
 @media (min-width:1001px) {
-    .stories-layout[data-community-stream] { --stories-width:clamp(480px,41vw,566px); column-gap:clamp(22px,2.6vw,38px) }
+    .stories-layout[data-community-stream] { --stories-width:clamp(480px,46vw,700px);
+        --rail: minmax(0,clamp(240px,21vw,320px));
+        grid-template-columns:var(--rail) var(--stories-width) var(--rail);
+        column-gap:clamp(22px,2.6vw,44px) }
 }
 @media (min-width:701px) and (max-width:1000px) {
     .stories-layout[data-community-stream] { --stories-width:clamp(440px,58vw,540px) }
+}
+[data-community-stream] .stream-join {
+    display:flex; align-items:center; gap:12px; justify-content:space-between;
+    margin:12px 0; padding:10px 12px 10px 16px; background:#edf2e8; border-radius:18px;
+    font:550 15px/1.35 var(--sans); color:#214732;
+}
+[data-community-stream] .stream-join a {
+    display:inline-flex; flex:none; align-items:center; min-height:44px; padding:0 16px; border-radius:99px;
+    background:#214732; color:white; font:600 14px var(--sans); text-decoration:none;
+}
+[data-community-stream] .stream-join a:hover {background:#143522}
+@media(max-width:700px) {
+    [data-community-stream] .stream-join {margin:8px 10px 12px; font-size:14px}
 }
 [data-community-stream] .stories-main .stories-filter { justify-content:space-between; flex-wrap:wrap; gap:0 }
 [data-community-stream] .stories-main .stories-filter a { min-width:44px; min-height:44px; padding-inline:6px; text-align:center; flex:1 0 auto }
