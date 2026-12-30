@@ -125,18 +125,22 @@ async function check(engine) {
                     await next.press('ArrowLeft');
                     await page.locator('[data-slide=travelers-rest]').waitFor();
                     await search.clear();
-                    const films = page.locator('.mb-film');
+                    const films = page.locator('.mb-slide[data-film]');
+                    const player = page.locator('video.mb-film');
                     assert.equal(await films.count(), 5, message + ' local market films');
+                    assert.equal(await player.count(), 1, message + ' shared inline market player');
                     for (const [index, id] of ['anderson', 'saluda', 'banner-elk', 'travelers-rest'].entries()) {
                         await page.locator('.mb-film-dot').nth((index + 2) % 5).tap();
                         await page.locator('[data-slide=' + id + ']').waitFor();
+                        assert.equal(await page.locator('.mb-film-still.is-current').getAttribute('src'), '/images/marketplace/films/' + id + '.webp');
                         const place = await page.locator('.mb-slide:visible .mb-film-place').boundingBox();
                         const gap = place.y - before.y - before.height;
                         assert.ok(gap >= 0 && gap <= 16, message + ' location separated from search');
                         assert.equal(await page.locator('.mb-slide:visible').count(), 1, message + ' multiple actions');
                         assert.deepEqual(await ribbon.boundingBox(), before, message + ' search shifted');
                     }
-                    assert.ok(await films.evaluateAll(items => items.every(f => !f.src && f.paused && f.poster)), message + ' reduced motion downloaded video');
+                    assert.ok(await films.evaluateAll(items => items.every(f => f.dataset.poster && f.dataset.film)), message + ' missing scene assets');
+                    assert.ok(await player.evaluate(f => !f.src && !f.autoplay && f.paused), message + ' reduced motion downloaded video');
                     await dots.first().press('ArrowLeft');
                     await page.locator('[data-slide=banner-elk]').waitFor();
                     await dots.last().press('ArrowRight');
@@ -311,11 +315,11 @@ async function check(engine) {
             };
         });
         await page.goto('https://marketsandmakers.test/review/retry');
-        const retry = page.getByRole('button', {name:'Play video', exact:true});
-        await retry.waitFor();
+        await page.locator('.mb-feature.uses-photos').waitFor();
+        assert.equal(await page.getByRole('button', {name:'Play video', exact:true}).count(), 0);
         assert.equal(await page.locator('.mb-feature .home-personal').count(), 0);
         assert.ok(await page.locator('.mb-film-controls').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-        await retry.tap();
+        await page.locator('.mb-feature h1').tap();
         await page.getByRole('button', {name:'Pause slideshow'}).waitFor();
         const played = await page.evaluate(() => window.playAttempts);
         assert.equal(played.length, 2);

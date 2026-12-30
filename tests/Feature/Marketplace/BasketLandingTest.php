@@ -77,7 +77,7 @@ it('uses public products, markets and the existing destinations in the gated dis
         ->assertSee('Shop handmade')->assertSee('Find a market')->assertSee('Search markets, makers & goods')
         ->assertSee('Shop by craft')->assertSee('Start a shop')->assertSee('List a market')
         ->assertSee('Speckled stoneware')->assertSee('$28.00')->assertSee('Spring Market')->assertSee('Western NC')
-        ->assertDontSee('class="home-personal"', false)->assertSee('muted playsinline loop preload="none"', false)
+        ->assertDontSee('class="home-personal"', false)->assertSee('autoplay muted playsinline loop preload="none"', false)
         ->assertDontSee('Your community')->assertDontSee('What brings you by?');
     $home->assertSeeTextInOrder(['Travelers Rest, SC', 'Greenville, SC', 'Anderson, SC', 'Saluda, NC', 'Banner Elk, NC',
         'Find us between', 'Saturdays.', 'Shop handmade', 'Find a market'])
@@ -85,8 +85,12 @@ it('uses public products, markets and the existing destinations in the gated dis
         ->assertSee('class="mb-film-progress"', false)->assertSee('class="mb-film-dot"', false);
     expect(substr_count($home->getContent(), 'class="mb-film-dot"'))->toBe(5);
     expect(substr_count($home->getContent(), 'class="mb-film-place"'))->toBe(5);
+    expect(substr_count($home->getContent(), '<video class="mb-film"'))->toBe(1);
+    $home->assertSee('class="mb-film-still is-current" src="/images/marketplace/films/travelers-rest.webp"', false)
+        ->assertDontSee('>Play video</span>', false);
     foreach (['travelers-rest', 'greenville', 'anderson', 'saluda', 'banner-elk'] as $film) {
-        $home->assertSee('poster="/images/marketplace/films/'.$film.'.webp"', false);
+        $home->assertSee('data-poster="/images/marketplace/films/'.$film.'.webp"', false)
+            ->assertSee('data-film="/images/marketplace/films/'.$film.'"', false);
         foreach (['.webp', '.mp4', '-portrait.mp4'] as $suffix) {
             expect(filesize(public_path('images/marketplace/films/'.$film.$suffix)))->toBeGreaterThan(0);
         }
