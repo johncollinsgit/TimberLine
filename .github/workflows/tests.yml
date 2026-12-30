@@ -40,6 +40,7 @@ jobs:
       head: ${{ steps.policy.outputs.head }}
       reason: ${{ steps.policy.outputs.reason }}
       priority: ${{ steps.policy.outputs.priority }}
+      parallel_setup: ${{ steps.policy.outputs.parallel_setup }}
       verify_media: ${{ steps.policy.outputs.verify_media }}
       verify_presentation: ${{ steps.policy.outputs.verify_presentation }}
     steps:
@@ -87,7 +88,9 @@ jobs:
         priority=report.get('priority',[])
         if not isinstance(priority,list) or not all(isinstance(p,str) and p.isascii() and p.isalpha() for p in priority):
             raise SystemExit('Invalid PHP priority')
+        parallel=report['tier']=='full' and report.get('parallel_setup') is True
         with open(os.environ['GITHUB_OUTPUT'],'a') as output:
+            output.write('parallel_setup='+str(parallel).lower()+'\n')
             output.write('priority='+','.join(priority)+'\n')
             for key,value in {'verify_media':str(media).lower(),'tier':report['tier'],'head':sys.argv[3],'reason':report['reason'],'verify_presentation':str(verify).lower()}.items():
                 output.write(f'{key}={value}\n')
@@ -95,6 +98,8 @@ jobs:
             summary.write(f"Validation plan: **{report['tier']}** ({report['reason']}).\n")
             if priority and report['tier']=='full':
                 summary.write("First in PHP shard manifests: "+', '.join(priority)+". Full coverage retained.\n")
+            if parallel:
+                summary.write("Unchanged toolchain inputs. Install Node and build the pinned label tool concurrently.\n")
             if media:
                 summary.write("Additional coverage: Community, Watch and public navigation (Chromium + WebKit).\n")
         PYTHON
@@ -169,7 +174,24 @@ jobs:
         fi
     - name: Install PHP dependencies
       run: composer install --no-interaction --prefer-dist --optimize-autoloader
+    - name: Prepare independent Node and label dependencies
+      if: needs.plan.outputs.parallel_setup == 'true' && needs.plan.outputs.tier == 'full'
+      shell: bash
+      run: |
+        set -euo pipefail
+        (
+          rustup target add x86_64-unknown-linux-musl
+          CARGO_BUILD_TARGET=x86_64-unknown-linux-musl CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld scripts/labels/install-vtracer.sh "$RUNNER_TEMP/label-tools"
+          (cd "$RUNNER_TEMP/label-tools" && sha256sum vtracer-0.6.5 > vtracer-0.6.5.sha256)
+          echo "WHOLESALE_LABEL_VTRACER=$RUNNER_TEMP/label-tools/vtracer-0.6.5" >> "$GITHUB_ENV"
+        ) &
+        tracer_pid=$!
+        status=0
+        npm ci || status=$?
+        wait "$tracer_pid" || status=$?
+        exit "$status"
     - name: Install Node dependencies
+      if: needs.plan.outputs.parallel_setup != 'true' || needs.plan.outputs.tier != 'full'
       run: npm ci
     - name: Verify property client recovery and types
       run: |
@@ -191,7 +213,7 @@ jobs:
         CARGO_BUILD_TARGET=x86_64-unknown-linux-musl CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld scripts/labels/install-vtracer.sh "$RUNNER_TEMP/label-tools"
         (cd "$RUNNER_TEMP/label-tools" && sha256sum vtracer-0.6.5 > vtracer-0.6.5.sha256)
         echo "WHOLESALE_LABEL_VTRACER=$RUNNER_TEMP/label-tools/vtracer-0.6.5" >> "$GITHUB_ENV"
-      if: needs.plan.outputs.tier == 'full'
+      if: needs.plan.outputs.tier == 'full' && needs.plan.outputs.parallel_setup != 'true'
     - name: Retain pinned Linux label tracer
       uses: actions/upload-artifact@v4
       with:
@@ -360,6 +382,8 @@ jobs:
         node --input-type=module -e "await import('sharp')"
     - name: Run PHP test shard in parallel
       env:
+        PR_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_HEAD: ${{ github.event.pull_request.head.sha }}
         PHP_TEST_PRIORITY: ${{ needs.plan.outputs.priority }}
       run: |-
         python3 scripts/ci/php-test-shards.py --index=${{ matrix.shard }} --total=6

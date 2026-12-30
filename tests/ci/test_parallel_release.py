@@ -252,6 +252,47 @@ class ParallelReleaseTest(unittest.TestCase):
             relevant = [path for path in files if path.split('/')[2] in ('Marketplace', 'Trajectory')]
             self.assertEqual(selected[:len(relevant)], relevant)
 
+    def test_cross_product_dependencies_and_cycles_only_change_order(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, content in {
+                'app/Media/WatchController.php': r'use App\Marketplace\A;',
+                'routes/media.php': r"use App\Media\WatchController; Route::get('/watch', [WatchController::class, 'index']);",
+                'tests/Feature/Team/HttpTest.php': "get('/watch')",
+                'app/Marketplace/A.php': r'use App\Shared\B;',
+                'app/Shared/B.php': r'use App\Marketplace\A;',
+                'tests/Feature/Team/TTest.php': r'use App\Shared\B;',
+                'tests/Feature/Team/OtherTest.php': 'untouched',
+            }.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(content)
+            subprocess.run(['git', 'init', '-q'], cwd=root, check=True)
+            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
+            files = ['tests/Feature/Team/OtherTest.php', 'tests/Feature/Team/TTest.php']
+            linked = shards.dependent_tests(root, files, ['app/Marketplace/A.php'])
+            self.assertEqual(linked, {files[1]})
+            http = 'tests/Feature/Team/HttpTest.php'
+            self.assertEqual(shards.dependent_tests(root, [http], ['app/Marketplace/A.php']), {http})
+            self.assertEqual(shards.prioritize(files, ['Marketplace'], linked), files[::-1])
+
+    def test_parallel_setup_retains_commands_and_propagates_either_failure(self):
+        steps = {step['name']: step for step in self.jobs['build']['steps'] if 'name' in step}
+        parallel = steps['Prepare independent Node and label dependencies']
+        tracer = steps['Build pinned custom-label vector tracer']
+        npm = steps['Install Node dependencies']
+        self.assertIn("needs.plan.outputs.parallel_setup == 'true'", parallel['if'])
+        self.assertIn("needs.plan.outputs.tier == 'full'", parallel['if'])
+        for step in [tracer, npm]:
+            self.assertIn("needs.plan.outputs.parallel_setup != 'true'", step['if'])
+        self.assertIn(tracer['run'].strip().replace('\n', '\n  '), parallel['run'])
+        self.assertIn("npm ci || status=$?", parallel['run'])
+        bash = 'C:/Program Files/Git/bin/bash.exe' if sys.platform == 'win32' else 'bash'
+        for node_exit, rust_exit in [(0, 0), (1, 0), (0, 1), (1, 1)]:
+            command = parallel['run'].replace('npm ci', f'(exit {node_exit})')
+            command = command.replace(tracer['run'].strip().replace('\n', '\n  '), f'false_command() {{ return {rust_exit}; }}; false_command; true')
+            result = subprocess.run([bash, '-c', command])
+            self.assertEqual(result.returncode, node_exit or rust_exit)
+
     def test_file_partition_refuses_unsupported_discovery_and_empty_shards(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

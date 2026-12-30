@@ -3,6 +3,8 @@
 
 import argparse
 import os
+import re
+import subprocess
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -53,15 +55,61 @@ def partition(root, total):
     return tree, [sorted(group) for group in groups]
 
 
-def prioritize(files, products):
+def dependent_tests(root, files, changed):
+    """Reverse App class references, including consumers outside the named product.
+
+    Dynamic resolution may be invisible here. This affects order only.
+    """
+    # Read tracked blobs in one pass, avoiding thousands of per-file opens.
+    matches = subprocess.run(
+        ['git', 'grep', '-z', '--cached', '-o', '-E', r'App(\\[A-Za-z_][A-Za-z0-9_]*)+',
+         '--', 'app/*.php', 'tests/*.php', 'routes/*.php'], cwd=root, capture_output=True)
+    reverse = {}
+    if matches.returncode == 0:
+        for row in matches.stdout.splitlines():
+            path, _, reference = row.partition(b'\0')
+            if reference.startswith(b'App\\'):
+                dependency = 'app/' + reference.decode()[4:].replace(chr(92), '/') + '.php'
+                reverse.setdefault(dependency, set()).add(os.fsdecode(path))
+    # HTTP tests often reference a route instead of importing its controller.
+    routes = subprocess.run(['git', 'grep', '-z', '--cached', '-E', 'Controller::class',
+                             '--', 'routes/*.php'], cwd=root, capture_output=True)
+    controllers = {}
+    for path in reverse:
+        if path.endswith('Controller.php'):
+            controllers.setdefault(Path(path).stem, set()).add(path)
+    endpoints = {}
+    for row in routes.stdout.splitlines():
+        match = re.search(rb"""Route::\w+\(['"](/[^'"{?]+)['"],\s*\[(\w+Controller)::class""", row)
+        if match:
+            endpoint, controller = match.groups()
+            endpoints.setdefault(endpoint, set()).update(controllers.get(controller.decode(), ()))
+    if endpoints:
+        urls = subprocess.run(['git', 'grep', '-z', '--cached', '-o', '-E', '/[a-zA-Z0-9_/-]+',
+                               '--', 'tests/*.php'], cwd=root, capture_output=True)
+        for row in urls.stdout.splitlines():
+            path, _, endpoint = row.partition(b'\0')
+            for dependency in endpoints.get(endpoint, ()):
+                reverse.setdefault(dependency, set()).add(os.fsdecode(path))
+    seen = set(changed)
+    pending = list(seen)
+    while pending:
+        for consumer in reverse.get(pending.pop(), ()):
+            if consumer not in seen:
+                pending.append(consumer)
+                seen.add(consumer)
+    return seen.intersection(files)
+
+
+def prioritize(files, products, linked=()):
     # Stable partition inside the assigned shard. Never filter discovery or
     # move a test between runners, even on mixed or unrecognized changes.
     prefixes = tuple(f'tests/{suite}/{name}/' for name in products if name
                      for suite in ('Feature', 'Unit', 'Integration'))
-    return sorted(files, key=lambda path: not path.startswith(prefixes))
+    return sorted(files, key=lambda path: (path not in linked, not path.startswith(prefixes)))
 
 
-def write_config(root, index, total, output, products=()):
+def write_config(root, index, total, output, products=(), changed=()):
     if not 1 <= index <= total:
         raise ValueError('Shard index must be between one and the shard count')
     if output.parent.resolve() != root.resolve():
@@ -70,7 +118,11 @@ def write_config(root, index, total, output, products=()):
     suites = tree.getroot().find('testsuites')
     suites.clear()
     suite = ET.SubElement(suites, 'testsuite', {'name': f'CI shard {index}/{total}'})
-    selected = prioritize(groups[index - 1], products)
+    files = groups[index - 1]
+    linked = dependent_tests(root, files, changed) if changed else set()
+    selected = prioritize(files, products, linked)
+    if changed:
+        print(f'{len(linked)} changed or dependent tests first in shard {index}')
     for path in selected:
         ET.SubElement(suite, 'file').text = path
     ET.indent(tree, space='    ')
@@ -83,6 +135,13 @@ if __name__ == '__main__':
     parser.add_argument('--index', type=int, required=True)
     parser.add_argument('--total', type=int, default=6)
     args = parser.parse_args()
+    changed = []
+    revisions = [os.environ.get(name, '') for name in ('PR_BASE', 'PR_HEAD')]
+    if all(re.fullmatch('[0-9a-f]{40}', sha) for sha in revisions):
+        diff = subprocess.run(['git', 'diff', '--name-only', '-z', *revisions, '--', 'app', 'tests'],
+                              capture_output=True)
+        if diff.returncode == 0:
+            changed = [os.fsdecode(path) for path in diff.stdout.split(b'\0') if path.endswith(b'.php')]
     selected = write_config(Path.cwd(), args.index, args.total, Path.cwd() / '.phpunit-ci.xml',
-                            os.environ.get('PHP_TEST_PRIORITY', '').split(','))
+                            os.environ.get('PHP_TEST_PRIORITY', '').split(','), changed)
     print(f'Shard {args.index}/{args.total}: {len(selected)} configured test files')

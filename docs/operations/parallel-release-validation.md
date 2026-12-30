@@ -185,3 +185,20 @@ git diff --check
 The Python contract tests need PyYAML 6.0.3 and tinycss2 1.4.0. A full protected PR run is required
 before merging a workflow change. A live deploy must still report the exact
 merged revision before it is described as complete.
+
+### Dependency hints on larger releases
+
+For PRs with PHP changes under app or tests, each shard searches the Git
+index for direct and transitive App class references and literal controller
+routes used by HTTP tests. Changed and linked files precede the broader
+product matches. This is conservative ordering only. Dynamic bindings,
+route prefixes and runtime-generated URLs can be missed. No test is dropped.
+
+The trusted base policy also identifies product changes with independent
+Node and pinned Rust setup. For full plans with up to 300 regular added or
+modified application, resource, fixture or documentation files on the
+allowlist, both commands run concurrently on the same build runner. Both
+must succeed before the build proceeds. The artifact checksum, upload,
+run-scoped downloads and all protected gates remain required. Unknown paths,
+workflow changes, toolchain changes, deletes and missing hints use the
+original sequential setup. No new runner or credential is required.

@@ -226,6 +226,17 @@ def affected_products(paths):
     return products
 
 
+def independent_setup(paths):
+    """Only ordinary application changes with unchanged Node and Rust inputs."""
+    roots = ('app/', 'resources/', 'public/', 'tests/Feature/', 'tests/Unit/',
+             'tests/e2e/', 'database/', 'routes/', 'config/', 'docs/', 'scripts/qa/')
+    return bool(paths) and all(
+        path.startswith(roots) and path.endswith(('.php', '.ts', '.tsx', '.js', '.mjs', '.css',
+                                                 '.md', '.svg', '.png', '.jpg', '.webp', '.sql', '.sha256'))
+        and not path.endswith(('.config.js', '.config.ts', '.config.mjs'))
+        for path in paths)
+
+
 def classify(base, head):
     result = {'tier': 'full', 'base': base, 'head': head, 'reason': 'unproven_diff'}
     if not all(re.fullmatch(r'[0-9a-f]{40}', sha or '') for sha in [base, head]):
@@ -235,7 +246,12 @@ def classify(base, head):
         entries = git('diff', '--name-status', '--no-renames', '-z', base, head).decode('utf-8').rstrip('\0').split('\0')
         if not entries or len(entries) % 2:
             return result
-        result['priority'] = affected_products(entries[1::2])
+        paths = entries[1::2]
+        result['priority'] = affected_products(paths)
+        if (result['priority'] and len(paths) <= 300 and set(entries[::2]) <= {'M', 'A'}
+                and independent_setup(paths)):
+            rows = git('--literal-pathspecs', 'ls-tree', '-r', '-z', head, '--', *paths).split(b'\0')[:-1]
+            result['parallel_setup'] = len(rows) == len(paths) and all(row.startswith(b'100644 ') for row in rows)
         if len(entries) // 2 > 12:
             result['reason'] = 'large_diff'
             return result
@@ -260,7 +276,7 @@ def classify(base, head):
         affected = 'marketplace-media' if MEDIA_STYLES.intersection(files) else 'shared'
         return {**result, 'tier': 'presentation', 'reason': 'verified_presentation_only',
                 'files': files, 'affected': affected}
-    except (subprocess.CalledProcessError, UnicodeError, ValueError, IndexError):
+    except (subprocess.CalledProcessError, OSError, UnicodeError, ValueError, IndexError):
         return result
 
 
