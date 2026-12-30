@@ -108,6 +108,8 @@ html[data-basket-preview] .market-guest-account #main:has(> .maker-introduction)
     .intro-story, .intro-actions, .intro-card { display: contents; }
     .intro-meadow { border-radius: 17px; min-height: 155px; padding: 17px 15px; }
     .maker-introduction h1 { font-size: clamp(25px,7.25vw,37px); line-height: 1.12; }
+    .intro-benefits { order: 2; }
+    .intro-meadow { margin-bottom: 12px; }
     .intro-benefits section { grid-template-columns: 38px 1fr; gap: 11px; padding: 12px 2px; }
     .intro-benefits h2 { font-size: 17px; }
     .maker-introduction p { font-size: 15px; line-height: 1.38; }

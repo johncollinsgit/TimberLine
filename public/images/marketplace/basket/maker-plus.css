@@ -241,3 +241,16 @@
     .op-grid .op-chip[download] span {display:none}
     .op-grid .op-row .op-body {gap:.24rem 1rem}
 }
+
+/* Keep price, review status and the Stripe action together on short phones. */
+@media(max-width:740px) {
+    .mplus .mplus-start {margin-top:.6rem}
+    .mplus .mplus-copy .mplus-hint {text-wrap:balance}
+}
+@media(max-width:740px) and (max-height:760px) {
+    .mplus-photo {height:clamp(82px,14svh,106px)}
+    .mplus .mplus-copy {padding:14px}
+    .mplus .mplus-list {gap:.4rem;margin:.8rem 0}
+    .mplus-list svg {width:24px;height:24px}
+    .mplus p.mplus-rate {margin-bottom:.4rem}
+}

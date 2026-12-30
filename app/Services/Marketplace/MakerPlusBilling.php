@@ -86,7 +86,7 @@ final class MakerPlusBilling
             && preg_match('/^bpc_[A-Za-z0-9]+$/D', (string) config('maker_plus_billing.portal'));
     }
 
-    /** For the approved owner's workspace. Never expose provider references or portal links in the page. */
+    /** For the active owner's workspace. Never expose provider references or portal links in the page. */
     public function summary(int $makerId, int $identityId): array
     {
         $row = $this->attempts($makerId)->first();
@@ -108,12 +108,16 @@ final class MakerPlusBilling
         ];
     }
 
-    private function owner(int $makerId, int $identityId): void
+    private function owner(int $makerId, int $identityId, bool $portal = false): void
     {
-        $maker = Maker::where('status', 'approved')->lockForUpdate()->findOrFail($makerId);
-        abort_unless(Identity::where('active', true)->lockForUpdate()->find($identityId)
-            && $maker->memberships()->where('identity_id', $identityId)->where('active', true)
-                ->where('role', 'owner')->lockForUpdate()->first(), 403);
+        $maker = Maker::lockForUpdate()->findOrFail($makerId);
+        $member = Identity::where('active', true)->lockForUpdate()->find($identityId);
+        abort_unless($member, 403);
+        $statuses = MakerPlusAccess::workspaceStatuses(request(), $member);
+        abort_unless(in_array($maker->status, $statuses, true)
+            || ($portal && $maker->status === 'suspended' && in_array('pending', $statuses, true)), 404);
+        abort_unless($maker->memberships()->where('identity_id', $identityId)->where('active', true)
+            ->where('role', 'owner')->lockForUpdate()->first(), 403);
     }
 
     private function workspace(int $makerId): string
@@ -209,14 +213,14 @@ final class MakerPlusBilling
     public function portal(int $makerId, int $identityId): string
     {
         $row = DB::transaction(function () use ($makerId, $identityId) {
-            $this->owner($makerId, $identityId);
+            $this->owner($makerId, $identityId, portal: true);
             $row = $this->attempts($makerId)->lockForUpdate()->first();
             abort_unless($row && $this->canManage($row, $identityId), 403);
 
             return $row;
         }, 3);
         $url = $this->stripe->portal($row, $this->workspace($makerId));
-        DB::transaction(fn () => $this->owner($makerId, $identityId), 3);
+        DB::transaction(fn () => $this->owner($makerId, $identityId, portal: true), 3);
 
         return $url;
     }

@@ -364,7 +364,13 @@ a.shop-product-link:active .shop-maker-photo { opacity: .9; }
 .hosted-watch-back[hidden] { display: none; }
 .hosted-watch-back.button { min-height: 44px; margin: 12px 0 0 calc(max(0px, (100% - 900px) / 2) + 5%); border-radius: 10px; }
 .hosted-watch-back:not([hidden]) + .page-shell.hosted-product { padding-top: 16px; min-height: auto; }
-.store-preview-note { display: grid; gap: 10px; }
+.store-preview-note { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.store-preview-note small { font-size: .94rem; color: #455844; }
+.store-preview-note a { text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.store-selection .hosted-product-details:has(.store-preview-note) .store-question { order: 0; }
+@media (min-width: 1000px) {
+    .page-shell.narrow.hosted-product.store-selection:has(.store-gallery) { width: 92%; max-width: 1100px; padding-block: 42px; }
+}
 .store-preview-note .button { min-height: 44px; border-radius: 10px; }
 .hosted-product-maker form { margin: 0; }
 .hosted-product-maker form small:not(:empty) { display: block; margin-top: 4px; }

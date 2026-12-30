@@ -166,10 +166,15 @@ class AccountController extends Controller
         }
         $maker = $this->returnMaker($request)?->slug;
         $retryIntent = $this->retryIntent($request);
+        // The quick path uses the existing email sign-in. Explicit password setup always wins.
+        $quickMaker = ! $socialLogin && $request->input('entry') === 'signup' && $this->role($request) === 'maker'
+            && $request->boolean('maker_guide') && $request->boolean('quick_maker')
+            && ! $request->boolean('password_setup') && ! $request->filled('claim_maker');
         $context = array_filter([
             'remember_workspace' => $request->input('entry') === 'signup' ? 1 : null,
             'returning' => $request->input('entry') === 'signin' && ! $request->filled('role') ? 1 : null,
-            'password_setup' => $request->boolean('password_setup') || (! $socialLogin && $request->input('entry') === 'signup') ? 1 : null,
+            'quick_maker' => $quickMaker ? 1 : null,
+            'password_setup' => $request->boolean('password_setup') || (! $quickMaker && ! $socialLogin && $request->input('entry') === 'signup') ? 1 : null,
             'maker' => $maker,
             'role' => $this->role($request) !== 'customer' ? $this->role($request) : null,
             'security' => $request->boolean('security') ? 1 : null,
@@ -203,7 +208,7 @@ class AccountController extends Controller
         }
 
         if ($request->boolean('maker_guide') && ! isset($context['claim_maker']) && $request->input('entry') === 'signup' && $request->input('role') === 'maker') {
-            return redirect()->route('marketplace.public.sell')->with('maker_link_sent', true);
+            return redirect()->route('marketplace.public.sell')->with('maker_link_sent', true)->with('quick_maker', $quickMaker);
         }
 
         return redirect()->route('marketplace.public.account', $retryIntent)->with('email_step', $this->emailStep($request))->with('status', $request->input('entry') === 'signin' ? 'If you have a market account, check your email for your link.' : 'Check your email for a sign-in link.');
@@ -277,6 +282,7 @@ class AccountController extends Controller
 
         $response = $sessions->afterPrimary($request, $identity, $link, [
             'password_setup' => $request->boolean('password_setup'), 'remember_workspace' => $request->boolean('remember_workspace'),
+            'quick_maker' => $request->boolean('quick_maker'),
             'social_login' => $this->socialLogin($request, $link),
             ...MemberSession::makerClaimIntent($request->only('role', 'claim_maker')),
             ...MemberSession::organizerIntent($request->only('role', 'claim_market', 'action')),

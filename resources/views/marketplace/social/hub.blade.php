@@ -31,7 +31,7 @@
         @if($viewer)
             <a class="button compact secondary" href="{{ $prefs?->discoverable ? route('marketplace.public.social.profile', ['person',$viewer->id]) : '#preferences' }}" aria-label="{{ $prefs?->discoverable ? 'View my community profile' : 'Set up my community profile' }}">{{ $prefs?->discoverable ? 'My profile' : 'Set up profile' }}</a>
         @else
-            <a class="button compact" href="{{ route('marketplace.public.join',['role'=>'customer']) }}">Join the community</a>
+            <a class="button compact circle-join" href="{{ route('marketplace.public.join.path', 'shopper') }}" aria-label="Join the community">Join free</a>
         @endif
     </header>
     <nav class="network-switch" aria-label="Community pages" data-network-switch="{{ $initialPanel }}">
@@ -115,7 +115,9 @@
                 {{ $yourCircles->links('marketplace.partials.pagination') }}
             </section>
         @endif
-        <h2 class="circle-directory-heading">Browse circles</h2>
+        @if($viewer || $circles->isNotEmpty())
+            <h2 class="circle-directory-heading">Browse circles</h2>
+        @endif
         @forelse($circles as $circle)
             <article class="community-entry community-circle-card">
                 @if($photo = $founderPhotos->get($circle->founder_maker_id))
@@ -149,7 +151,16 @@
                 </div>
             </article>
         @empty
-            @if($viewer && !$yourCircles->total())
+            @if(!$viewer)
+                <div class="circle-welcome">
+                    <img src="/images/marketplace/welcome/makers-meadow.webp" alt="">
+                    <div>
+                        <h2>Find your local crowd</h2>
+                        <p>Explore nearby markets or join free to start a circle around your favorite craft.</p>
+                        <a class="button compact secondary" href="{{ route('marketplace.public.market-feed') }}">Explore market updates</a>
+                    </div>
+                </div>
+            @elseif(!$yourCircles->total())
                 <div class="network-prompt">
                     <img src="/images/marketplace/welcome/makers-meadow.webp" alt="" loading="lazy">
                     <div><h3>Bring your people together</h3>

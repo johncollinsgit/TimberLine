@@ -64,7 +64,7 @@ test('the fee guide links to the public offer without selecting a shop or prepar
     $this->get($this->entry)->assertOk()->assertSeeText('$6.25 per shop per month, plus applicable tax')->assertDontSeeText('free for 21 days');
 });
 
-test('the chooser only shows approved shops the current member still owns', function () {
+test('without sign-in proof the chooser only shows approved shops the current member still owns', function () {
     $first = ($this->shop)('River Studio');
     $second = ($this->shop)('Blue Glass');
     ($this->shop)('Pending Studio', 'pending');
@@ -84,6 +84,17 @@ test('the chooser only shows approved shops the current member still owns', func
     $this->get($url($first))->assertNotFound();
     $second->update(['status' => 'pending']);
     $this->get($this->entry)->assertOk()->assertSee('Review shop setup')->assertDontSee('Open Maker Plus');
+});
+
+test('the verified shop chooser includes pending owners but excludes staff, unbilled suspensions and previews', function () {
+    ($this->shop)('River Studio');
+    ($this->shop)('Pending Studio', 'pending');
+    ($this->shop)('Suspended Studio', 'suspended');
+    ($this->shop)('Staff Studio', 'pending', 'staff');
+    $this->withSession(['marketplace_identity' => $this->member->id, 'marketplace_authenticated_at' => now()->timestamp])
+        ->get($this->entry)->assertOk()->assertSee('Pending Studio')->assertSee('River Studio')
+        ->assertDontSee('Staff Studio')->assertDontSee('Suspended Studio');
+    $this->withSession(['marketplace_preview' => true])->get($this->entry)->assertRedirect();
 });
 
 test('staff and shoppers may set up their own shop without seeing another shop’s workspace', function () {

@@ -21,6 +21,24 @@ class MakerPlus
             ->where('identity_id', $member->id)->where('active', true)->where('role', 'owner'));
     }
 
+    public function workspaceShops(Identity $member, bool $includeBillingOnly = false): ModelBuilder
+    {
+        $statuses = MakerPlusAccess::workspaceStatuses(request(), $member);
+
+        return Maker::whereHas('memberships', fn ($q) => $q
+            ->where('identity_id', $member->id)->where('active', true)->where('role', 'owner'))
+            ->where(function ($query) use ($statuses, $includeBillingOnly, $member) {
+                $query->whereIn('status', $statuses);
+                // A shop suspension must not cut off the payer's route to cancellation.
+                if ($includeBillingOnly && in_array('pending', $statuses, true)) {
+                    $query->orWhere(fn ($q) => $q->where('status', 'suspended')
+                        ->whereIn('id', DB::table(MakerPlusBilling::TABLE)->select('maker_id')
+                            ->where('identity_id', $member->id)->whereNotNull('subscription_id')
+                            ->whereNotIn('status', ['expired', 'canceled'])));
+                }
+            });
+    }
+
     public function digestReady(): bool
     {
         return ReminderChannels::emailReady('maker_digest');

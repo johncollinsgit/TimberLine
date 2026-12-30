@@ -101,6 +101,9 @@
                 'market' => 'Claim a market or propose a date. We review requests before publishing.',
                 default => 'One account can use more than one workspace.'
             } }}</p>
+            @if(!$pendingProvider && in_array($role, ['market', 'customer'], true) && $marketBrand::tent())
+                @include('marketplace.partials.join-film')
+            @endif
             @if(!$pendingProvider && $role !== 'customer' && !$makerInvitation)
                 <a class="join-demo-link" href="{{ $role === 'market' ? route('marketplace.public.demo.market') : route('marketplace.public.demo.soap') }}">
                     @include('marketplace.partials.icon', ['name' => $role === 'market' ? 'pin' : 'bag'])

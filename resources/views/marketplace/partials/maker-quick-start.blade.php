@@ -1,0 +1,20 @@
+<section class="maker-guide maker-quick-start" aria-labelledby="quick-title">
+    <h1 id="quick-title">Start your shop</h1>
+    <p>Free to list. Add products now or later. Your shop stays private until approved.</p>
+    <a class="guide-primary guide-website" href="{{ route('marketplace.public.sell') }}">
+        @include('marketplace.partials.maker-glyph', ['glyph'=>'markets'])
+        {{ $canConnectShopify ? 'Import from website or Shopify' : 'Import from my website' }}
+    </a>
+    <div class="guide-divider">Or enter your details</div>
+    <form action="{{ route('marketplace.public.apply') }}" method="post">
+        @csrf
+        <input type="hidden" name="quick_maker" value="1">
+        @include('marketplace.applications.onboarding')
+        <div class="guide-profile-fields">
+            @include('marketplace.partials.maker-basic-fields')
+        </div>
+        @include('marketplace.partials.maker-promise')
+        <button class="guide-primary" type="submit">Submit application</button>
+        <div class="guide-cost">Pay when you sell. <a href="{{ route('marketplace.public.fees') }}" target="_blank" rel="noopener">Selling fees</a></div>
+    </form>
+</section>

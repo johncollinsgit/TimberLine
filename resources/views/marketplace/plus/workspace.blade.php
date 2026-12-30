@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus · '.$maker->name)
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=3">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=4">
     @if($eligible) @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js']) @endif
 @endpush
 @section('content')
@@ -48,6 +48,9 @@
             </div>
             <div class="mplus-copy">
                 @include('marketplace.plus.offer', ['renew' => $trial || $billing['status'], 'rate' => $price])
+                @if($maker->status === 'pending')
+                    <p class="mplus-hint">Plan markets now. Selling still requires shop approval.</p>
+                @endif
                 @if($billing['can_checkout'])
                     <form class="mplus-start" action="{{ route('marketplace.public.plus.checkout', $maker->id) }}" method="post">
                         @csrf
@@ -56,7 +59,9 @@
                     </form>
                     <p class="mplus-hint">Renews monthly after you confirm on Stripe.<br>Cancel anytime in Manage billing.</p>
                 @else
-                    @if($requested)
+                    @if($maker->status === 'pending')
+                        <a class="button secondary" href="{{ $finder }}">Find an event</a>
+                    @elseif($requested)
                         <p class="mplus-hint" role="status">Invitation requested</p>
                     @else
                         <form class="mplus-start" action="{{ route('marketplace.public.plus.invite', $maker->id) }}" method="post">

@@ -28,7 +28,7 @@
                 <p>Bring your shop or your market to the community.</p>
             </div>
             <nav aria-label="Sell or host a market">
-                <a href="{{ route('marketplace.public.join.path', 'maker') }}" data-home-path="sell">Start a shop</a>
+                <a href="{{ route('marketplace.public.join.path', 'maker') }}" data-home-path="sell">Sell with us</a>
                 <a href="{{ route('marketplace.public.organizer.setup') }}" data-home-path="organizer.setup">List a market</a>
             </nav>
         </section>

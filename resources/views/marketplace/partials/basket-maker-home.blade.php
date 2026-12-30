@@ -153,6 +153,11 @@
                 : route('marketplace.public.maker.shop-preview', $maker->id),
         ])
     @endif
+    @if($draft && $canPlanMarkets && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request()))
+        <nav class="mb-maker-extras" aria-label="Market planning">
+            <a href="{{ route('marketplace.public.plus.workspace', $maker->id) }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'star']) Maker Plus</a>
+        </nav>
+    @endif
     @if($approved)
         <nav class="mb-maker-extras" aria-label="Shop management">
             @if($canPlanMarkets)

@@ -66,8 +66,9 @@ final class MakerEventFinder
     public function forDashboard(Maker $maker): array
     {
         $listing = $this->upcoming($maker);
-        $owner = $maker->status === 'approved' && $this->access->canPlanMarketDates(request(), $maker);
-        $plus = $owner && app(MakerPlusAccess::class)->active($maker->id);
+        $owner = $this->access->canPlanMarketDates(request(), $maker)
+            && in_array($maker->status, MakerPlusAccess::workspaceStatuses(request(), $this->access->identity(request())), true);
+        $plus = $owner && app(MakerPlusAccess::class)->planningActive($maker);
         $listing['events'] = $listing['events']->map(function ($row) use ($plus) {
             $row['guide'] = $this->guides->listing($row['guide'], $plus);
 
@@ -80,7 +81,7 @@ final class MakerEventFinder
         return $listing + [
             'plusOwner' => $owner, 'plusActive' => $plus,
             'noteDates' => $member ? $notes->links($member, $listing['events']->pluck('market'), $plus) : [],
-            'canContribute' => $member && $notes->past($maker, $member)->exists(),
+            'canContribute' => $maker->status === 'approved' && $member && $notes->past($maker, $member)->exists(),
         ];
     }
 

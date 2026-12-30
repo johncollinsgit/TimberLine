@@ -1,3 +1,9 @@
+## Markets & Makers / First shop and welcome films
+
+Start a shop opens a passwordless email signup with a short manual application and the existing import route. A verified owner can subscribe to private Maker Plus tools during review. Approval still controls selling and public shop visibility. Shopper and organizer signup include optional 19-second films with the existing guitar track, inline controls and a return to the form.
+
+Circles restores the visible join action. Watch holds its poster through startup. Product previews link to maker availability and shop details, empty bags offer collections, and advertising shows six selectable examples with duration and reporting information. An inquiry remains free.
+
 ## Markets & Makers / Community and Watch navigation
 
 Community keeps inline playback, a readable view count and a common left edge for video, title and top comment. Open in Watch carries playback position into the player and back. Desktop Watch shares the main destinations and adds a maker link and queue. Mobile keeps channel controls. Watch shows playback controls on the poster, a smaller play symbol with a full-size tap target, and a full-width title above the maker actions. Tap the picture to start, reveal controls, then tap the center to pause or resume. Double-tap either side on touchscreens to seek ten seconds. Browser coverage checks alignment from 320 to 1920 pixels, reduced motion and playback handoff.

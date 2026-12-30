@@ -1234,6 +1234,7 @@ test('export maker Shopify onboarding browser fixtures', function () {
     $owner = Identity::create(['email' => 'new@market.example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $owner->id]);
     $record('sell', '/sell');
+    $record('express', '/sell?start=quick');
     $items = [];
     $files = app(\App\Services\Marketplace\ShopImportFile::class);
     foreach (['Clay cup' => 'ceramics', 'Fir candle' => 'candles', 'Woven napkin' => 'handwoven', 'Garden print' => 'art-prints',

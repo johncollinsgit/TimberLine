@@ -2,6 +2,10 @@
 @section('title', 'Your bag')
 @push('head')
 <style>
+.bag-collections{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(42%,175px),1fr));gap:14px;margin-block:18px}
+.bag-collections a{display:grid;gap:8px;font-weight:600;color:var(--leaf);text-decoration:none}
+.bag-collections img{width:100%;height:auto;aspect-ratio:1.45;object-fit:cover;border-radius:14px}
+.bag-collections a:is(:hover,:focus-visible){text-decoration:underline}
 .page-shell.bag{width:100%;max-width:1050px;padding:16px clamp(12px,3vw,32px) 24px;min-height:0;overflow-wrap:anywhere}
 .market-public-site:has(.bag.page-shell) .notice:not(.error){margin:6px auto 0;padding:6px 12px;font-size:14px;max-width:min(986px,calc(100% - 24px));line-height:1.3}
 .bag h1{font-size:clamp(24px,3vw,30px);margin:0}

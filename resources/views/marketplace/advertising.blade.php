@@ -20,6 +20,17 @@
 .ad-desk legend {margin-bottom:.6rem}
 .ad-desk .ad-pick {display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:.7rem;align-items:center;line-height:1.25;min-height:76px;padding:.55rem .7rem .55rem .55rem;margin:0;background:#fff;border:1px solid #cdd8cd;border-radius:.85rem}
 .ad-desk label.ad-pick {cursor:pointer}
+.ad-desk .ad-pick input {margin:0;justify-self:end}
+.ad-desk .ad-preview {display:none;gap:14px;align-items:center;grid-template-columns:minmax(85px,30%) 1fr;margin:12px 0 0;padding:10px;background:#f1f4eb;border-radius:16px}
+.ad-desk .ad-preview img {width:100%;height:clamp(110px,14vw,164px);object-fit:cover;border-radius:10px}
+.ad-desk .ad-preview figcaption {display:grid;gap:.3rem;line-height:1.35}
+.ad-desk .ad-preview small {color:#415744;font-size:.85rem}
+.ad-desk .ad-preview strong {font:600 1.2rem/1.2 var(--market-display)}
+.ad-desk .ad-preview span {font-size:.95rem}
+.ad-desk .ad-example-label {font-weight:650;color:#275138}
+@foreach(array_keys(\App\Services\Marketplace\MarketplaceAdvertising::PLACEMENTS) as $place)
+.ad-desk fieldset:has(input[value="{{ $place }}"]:checked) .sample-{{ $place }} {display:grid}
+@endforeach
 .ad-desk .ad-pick:has(:checked) {background:#edf4e9;box-shadow:inset 0 0 0 2px #175140}
 .ad-desk .ad-pick:focus-within {outline:3px solid #4b735d;outline-offset:2px}
 .ad-desk .ad-pick img {width:56px;height:56px;object-fit:cover;border-radius:.6rem}
@@ -75,6 +86,14 @@
         'mondays' => ['Market Mondays', 'One sponsored roundup spot', 'categories/flowers.jpg'],
         'region' => ['Regional sponsor', 'One region for one month', 'welcome/makers-meadow.webp'],
     ];
+    $examples = [
+        'maker_feed' => ['Sunday stoneware', 'Shop the collection', 'In the public feed · Dates by agreement'],
+        'home' => ['A candle for slow mornings', 'View product', 'On Home · Dates by agreement'],
+        'shop' => ['Meet the metalsmith', 'Visit shop', 'Below collections · Dates by agreement'],
+        'market' => ['Find us in Booth 12', 'View market', 'For your confirmed market date'],
+        'mondays' => ['Fresh flowers this Saturday', 'Meet the grower', 'One sponsored roundup'],
+        'region' => ['Handmade in the Upstate', 'Explore the collection', 'One region · One month'],
+    ];
     $hasCampaigns = $maker && $campaigns->isNotEmpty();
 @endphp
 <div class="page-shell ad-desk">
@@ -108,7 +127,7 @@
             @endforeach</div>
         </div>
     @else
-        <div class="ad-wrap"><p>Choose a placement. You approve the ad, dates and price before it runs.</p>
+        <div class="ad-wrap"><p>Choose a placement to see an example. Inquiries are free. You approve the ad, dates and price before it runs.</p>
             <div><a class="button" href="{{ route('marketplace.public.account', ['role' => 'maker']) }}">Sign in as a maker</a></div>
         </div>
     @endif
@@ -136,15 +155,34 @@
             <legend>{{ $maker ? 'Choose a placement' : 'Where your work could appear' }}</legend>
             <div class="ad-picks">
                 @foreach($picks as $key => [$name, $description, $image])
-                    @if($maker)<label class="ad-pick">@else<div class="ad-pick">@endif
+                    <label class="ad-pick">
                         <img src="/images/marketplace/{{ $image }}" width="56" height="56" alt="">
                         <span><strong>{{ $name }}</strong>
                             <b>&#36;{{ number_format($prices[$key] / 100, $prices[$key] % 100 ? 2 : 0) }}</b>
                             <small>{{ $description }}</small>
                         </span>
-                        @if($maker)<input type="radio" form="placement-request" name="placement" value="{{ $key }}" required @checked(old('placement') === $key)></label>@else</div>@endif
+                        @if($maker)
+                            <input type="radio" form="placement-request" name="placement" value="{{ $key }}" required @checked(old('placement') === $key)>
+                        @else
+                            <input type="radio" name="example" value="{{ $key }}" @checked($loop->first)>
+                        @endif
+                    </label>
                 @endforeach
             </div>
+            <div aria-live="polite">
+                @foreach($examples as $key => [$headline, $action, $duration])
+                    <figure class="ad-preview sample-{{ $key }}">
+                        <img loading="lazy" src="/images/marketplace/{{ $picks[$key][2] }}" alt="">
+                        <figcaption>
+                            <small>Example · Local Ad</small>
+                            <strong>{{ $headline }}</strong>
+                            <span class="ad-example-label">{{ $action }}</span>
+                            <small>{{ $duration }}</small>
+                        </figcaption>
+                    </figure>
+                @endforeach
+            </div>
+            <p class="fine-print">Review dates and cost before booking. Track views, clicks and attributed sales in Stats.</p>
         </fieldset>
         @if($maker)
             <form id="placement-request" method="post" class="panel ad-form" action="{{ route('marketplace.public.maker.advertising', $maker->id) }}">

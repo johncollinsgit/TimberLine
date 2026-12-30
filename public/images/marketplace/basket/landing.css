@@ -250,6 +250,15 @@ html[data-basket-preview] body.mm-film-home .site-header .market-tabs a:hover {
 }
 .mb-feature-actions a { background: #fcf9f2; color: #173c2c; }
 .mb-feature-actions a + a { color: white; border-color: #ffffffa8; background: #0d1c133d; backdrop-filter: blur(12px); }
+.mb-feature-actions a.mb-start-shop {
+    background: #f5dfb9; color: #1b382b; border-color: transparent;
+}
+@media (max-width: 485px) {
+    .mb-feature .mb-feature-actions { gap: 6px; }
+    .mb-feature .mb-feature-actions a {
+        flex: 1 1 auto; padding-inline: 8px; font-size: clamp(13px,3.5vw,15px); text-align: center;
+    }
+}
 .mb-film-controls {
     position: absolute;
     align-self: center;

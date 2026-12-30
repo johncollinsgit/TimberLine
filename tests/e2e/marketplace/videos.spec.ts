@@ -697,6 +697,28 @@ test('Watch shares desktop destinations, keeps mobile channels and links to the 
     expect(errors).toEqual([]);
 });
 
+test('Watch keeps a non-interactive poster until the film is ready', async ({page}) => {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await loadVideoFixture(page, 'navigation');
+    const lead = page.locator('[data-watch-lead]');
+    // Hold the source locally so this handshake also runs in WebKit's separate media process.
+    const src = await lead.locator('template[data-video-template]').evaluate((template: HTMLTemplateElement) => {
+        const video = template.content.querySelector('video')!;
+        const src = video.src;
+        video.removeAttribute('src');
+        return src;
+    });
+    await lead.locator('.mm-poster [data-mm-action=toggle]').click();
+    const poster = lead.locator('.film-first-frame');
+    await expect(poster).toBeVisible();
+    await expect(poster).toHaveCSS('pointer-events','none');
+    await expect(poster).toHaveAttribute('src', (await lead.locator('.film-cover img').getAttribute('src'))!);
+    const video = lead.locator('video[data-watch-player]');
+    await video.evaluate((v: HTMLVideoElement, src) => { v.muted = true; v.src = src; return v.play(); }, src);
+    await expectPlayback(video);
+    await expect(poster).toHaveCount(0);
+});
+
 test('Watch poster offers controls before loading media and keeps explicit autoplay consent', async ({page}) => {
     await page.emulateMedia({reducedMotion:'reduce'});
     await configureWatchFixture(page, 'navigation');

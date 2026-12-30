@@ -9,7 +9,7 @@
 @endunless
 @push('head')
     @if($basketPreview ?? false)
-        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=8">
+        <link rel="stylesheet" href="/images/marketplace/basket/landing.css?v=9">
         @if($term === '')
             <link rel="preload" as="image" href="/images/marketplace/{{ $identity ? 'welcome/makers-meadow' : 'films/travelers-rest' }}.webp" fetchpriority="high">
             @unless($identity)

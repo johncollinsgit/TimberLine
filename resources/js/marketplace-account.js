@@ -1,4 +1,5 @@
 import '../css/marketplace-account.css';
+import './marketplace-join-film';
 import '../css/marketplace-maker-introduction.css';
 
 const fees = document.querySelector('[data-intro-example]');

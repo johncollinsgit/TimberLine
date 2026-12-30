@@ -16,6 +16,34 @@ function takeSignInPosition(detail, params) {
     return null;
 }
 
+// Mobile browsers can clear the native poster before they present the first frame.
+function bridgePoster(stage, cover, video) {
+    const image = cover.querySelector('img');
+    if (!image || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return;
+    const poster = image.cloneNode(false);
+    poster.className = 'film-first-frame';
+    poster.loading = 'eager';
+    poster.alt = '';
+    stage.append(poster);
+    const events = new AbortController();
+    const options = {once:true, signal:events.signal};
+    let frame, fallback;
+    const clear = () => {
+        events.abort();
+        clearTimeout(fallback);
+        if (frame !== undefined) video.cancelVideoFrameCallback?.(frame);
+        poster.remove();
+    };
+    video.addEventListener('error', clear, options);
+    video.addEventListener('emptied', clear, options);
+    // Paused returns and browsers with no frame callback still need to reveal the picture.
+    video.addEventListener('loadeddata', () => {
+        fallback = setTimeout(clear, 600);
+    }, options);
+    if (video.requestVideoFrameCallback) frame = video.requestVideoFrameCallback(clear);
+    else video.addEventListener('playing', clear, options);
+}
+
 export function mountFilm(stage, recordPlay, clip = null) {
     const cover = stage.querySelector('[data-load-film]');
     const template = stage.querySelector('[data-video-template]');
@@ -112,6 +140,7 @@ export function mountFilm(stage, recordPlay, clip = null) {
         cover.hidden = true;
         try {
             attachPlayer(stage, video, clip ? null : detail, visited);
+            if (clip || stage.closest('[data-watch-lead]')) bridgePoster(stage, cover, video);
             if (clip) {
                 const help = stage.querySelector('.mm-settings details p');
                 if (help) help.textContent = 'Up and down or Page Up and Page Down change clips. Space or K plays and pauses. Left and right seek. J and L skip 10 seconds. M toggles sound. C toggles captions. F opens full screen, where up and down adjust volume. P opens picture in picture.';

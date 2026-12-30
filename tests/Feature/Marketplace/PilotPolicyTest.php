@@ -89,7 +89,7 @@ it('shows the optional Maker Plus price per shop and keeps the original offer an
         ->assertViewHas('values', fn ($policy) => $policy['plus_cents'] === 1500);
     foreach (['/sell', '/seller-fees'] as $path) {
         $this->get($this->site.$path)->assertOk()->assertSeeText('Verified Maker and Organizer badges are free.')
-            ->assertSeeText('Maker Plus')->assertSeeText('$8 per shop per month')->assertSeeText('Optional for approved shops.')
+            ->assertSeeText('Maker Plus')->assertSeeText('$8 per shop per month')->assertSeeText('Optional, even during shop review.')
             ->assertDontSeeText('day trial')->assertDontSeeText('No card or automatic charge.');
     }
     $this->post($settings, ['plus_cents' => '8.50', 'trial_days' => 21] + pilotForm())->assertRedirect($settings);

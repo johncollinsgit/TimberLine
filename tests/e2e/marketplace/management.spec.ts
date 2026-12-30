@@ -170,6 +170,8 @@ test('maker opens their sales trend, changes periods and reaches advertising', a
         for (const place of ['maker_feed','home','shop','market','mondays','region']) {
             const card=page.locator('.ad-pick').filter({has:page.locator('input[value="'+place+'"]')});
             await card.click();
+            await expect(page.locator('.ad-preview:visible')).toHaveCount(1);
+            await expect(page.locator('.sample-'+place)).toBeVisible();
             await expect(form.locator('.quote-'+place)).toBeVisible();
             await expect(form.locator('.ad-pricing strong:visible')).toHaveCount(1);
             expect(await form.evaluate(element=>{

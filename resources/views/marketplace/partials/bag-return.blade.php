@@ -10,6 +10,16 @@
             </div>
         </div>
     </section>
+    @if($savedFinds->isEmpty() && !$recentMaker)
+        <nav aria-label="Browse collections" class="bag-collections">
+            @foreach(['candles' => 'Candles', 'ceramics' => 'Pottery', 'jewelry' => 'Jewelry', 'art-prints' => 'Art & Prints'] as $slug => $label)
+                <a href="{{ route('marketplace.public.shop.category', $slug) }}">
+                    <img src="/images/marketplace/categories/{{ $slug }}.jpg" alt="" width="240" height="158">
+                    {{ $label }}
+                </a>
+            @endforeach
+        </nav>
+    @endif
     @if($savedFinds->isNotEmpty())
         <section class="panel" aria-labelledby="bag-saved-title">
             <div class="bag-return-header">

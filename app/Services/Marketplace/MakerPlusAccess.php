@@ -2,11 +2,37 @@
 
 namespace App\Services\Marketplace;
 
+use App\Models\Marketplace\Identity;
+use App\Models\Marketplace\Maker;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 final class MakerPlusAccess
 {
+    public static function verifiedSession(Request $request): bool
+    {
+        $member = app(MarketplaceAccess::class)->identity($request);
+
+        return $member && CommunityPublishing::verified($request, $member);
+    }
+
+    /** A completed member sign-in may open private tools before shop approval. */
+    public static function workspaceStatuses(Request $request, Identity $member): array
+    {
+        return CommunityPublishing::verified($request, $member) ? ['approved', 'pending'] : ['approved'];
+    }
+
+    /** Private owner tools only. A pending shop cannot use legacy trials or public Plus badges. */
+    public function planningActive(Maker $shop): bool
+    {
+        if ($shop->status === 'pending') {
+            return app(MakerPlusBilling::class)->paid()->where('maker_id', $shop->id)->exists();
+        }
+
+        return $this->active($shop->id);
+    }
+
     /** The payer never substitutes for the currently authorized shop owner. */
     public function eligible(): Builder
     {

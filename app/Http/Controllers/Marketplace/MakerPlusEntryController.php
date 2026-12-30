@@ -15,7 +15,7 @@ final class MakerPlusEntryController
     {
         abort_if($request->attributes->has('studio_maker'), 403);
         $member = $access->identity($request);
-        $shops = $member ? $plus->ownedShops($member)->orderBy('name')->orderBy('id')->get(['id', 'name', 'city']) : collect();
+        $shops = $member ? $plus->workspaceShops($member, includeBillingOnly: true)->orderBy('name')->orderBy('id')->get(['id', 'name', 'city', 'status']) : collect();
         if ($shops->count() === 1) {
             return to_route('marketplace.public.plus.workspace', $shops->first()->id)
                 ->header('Cache-Control', 'private, no-store');
