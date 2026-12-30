@@ -1,3 +1,7 @@
+## Markets & Makers / Night Watch map taps
+
+On a crowded Growth map, tapping a dot selects that maker or market even when a neighboring button overlaps it. The buttons keep their 44-pixel touch areas.
+
 ## Markets & Makers / Personal Maker Plus preview and Night Watch growth
 
 Maker signup offers inbox shortcuts and suggests a town only from the maker’s public profile. The Plus preview shows matches near the shop and the answers a maker can reuse. The shop’s review status sits next to its name. The monthly price appears once above the Stripe button.
