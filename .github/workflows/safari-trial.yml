@@ -7,7 +7,7 @@ permissions:
 jobs:
   safari:
     name: Watch history and Trajectory charts
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
