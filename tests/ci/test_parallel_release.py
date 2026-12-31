@@ -63,6 +63,13 @@ class ParallelReleaseTest(unittest.TestCase):
         for check in required:
             if check['name'] == 'Run PHP tests in parallel':
                 continue  # Full coverage is now divided into the six shards below.
+            if check['name'] == 'Verify Marketplace management in Chromium and WebKit':
+                # Retain the original fixture and Playwright command on each independent runner.
+                for project, label in [('chromium', 'Verify Marketplace management in Chromium'),
+                                       ('webkit', 'Verify WebKit Marketplace management')]:
+                    self.assertEqual(by_name[label]['run'].strip(), check['run'].strip()+' --project='+project)
+                    self.assertEqual(by_name[label].get('env', {}), check['env'])
+                continue
             with self.subTest(check=check['name']):
                 self.assertIn(check['name'], by_name)
                 actual = by_name[check['name']]['run']
@@ -112,13 +119,14 @@ class ParallelReleaseTest(unittest.TestCase):
     def test_product_browser_jobs_are_independently_retryable(self):
         browser = self.jobs['browser']
         groups = browser['strategy']['matrix']['group']
-        self.assertCountEqual(groups, ['teams', 'commerce', 'workspace', 'marketplace',
+        self.assertCountEqual(groups, ['teams', 'commerce', 'workspace', 'marketplace', 'marketplace-webkit',
                                        'trajectory', 'trajectory-startup', 'website', 'fleet-property'])
         self.assertEqual(browser['runs-on'], 'ubuntu-24.04')
         self.assertEqual(browser['environment'], 'Testing')
         self.assertFalse(browser['strategy']['fail-fast'])
         owners = {
             'marketplace': ('Prepare Watch and maker Studio', 'Verify Marketplace management'),
+            'marketplace-webkit': ('Prepare WebKit Watch and maker Studio', 'Verify WebKit Marketplace management'),
             'trajectory': ('Verify Trajectory mobile household', 'Verify Trajectory sales tax',
                            'Verify Trajectory money flow', 'Verify Trajectory visual analysis',
                            'Verify Trajectory SimpleFIN', 'Verify Trajectory chart explanations',
@@ -140,7 +148,23 @@ class ParallelReleaseTest(unittest.TestCase):
                     self.assertNotIn('continue-on-error', step)
         names = [step.get('name', '') for step in browser['steps']]
         self.assertLess(names.index('Prepare Watch and maker Studio browser fixtures'),
-                        names.index('Verify Marketplace management in Chromium and WebKit'))
+                        names.index('Verify Marketplace management in Chromium'))
+        webkit = names.index('Prepare WebKit Watch and maker Studio browser fixtures')
+        self.assertLess(webkit, names.index('Verify WebKit Marketplace management'))
+        original = names.index('Prepare Watch and maker Studio browser fixtures')
+        self.assertEqual(browser['steps'][original]['run'], browser['steps'][webkit]['run'])
+        self.assertIn('MakerVideoTest.php', browser['steps'][webkit]['run'])
+        self.assertIn('marketplace-studio-package.test.mjs', browser['steps'][webkit]['run'])
+
+    def test_marketplace_jobs_include_every_browser_project(self):
+        import re
+        source = (ROOT / 'playwright.marketplace.config.ts').read_text()
+        projects = re.findall(r"""\bname:\s*['"]([^'"]+)['"]""", source)
+        jobs = self.jobs['browser']['steps']
+        flags = [step['run'].strip().split('--project=')[-1] for step in jobs
+                 if 'npx playwright test -c playwright.marketplace.config.ts' in step.get('run', '')]
+        self.assertCountEqual(flags, projects)
+        self.assertCountEqual(flags, ['chromium', 'webkit'])
 
     def test_stable_required_checks_depend_on_all_work_and_always_verify_success(self):
         for job_id, name, dependencies in [('ci', 'ci (8.4)', ['plan', 'build', 'php', 'browser']),
@@ -305,6 +329,9 @@ class ParallelReleaseTest(unittest.TestCase):
         groups = shards.assign(costs, 3)
         self.assertCountEqual([f for group in groups for f in group], costs.keys())
         self.assertFalse(any('a' in g and 'b' in g for g in groups))
+        for group in groups:
+            self.assertEqual(group, sorted(group, key=lambda path: (-costs[path], path)))
+        self.assertEqual(shards.assign({'a': 1, 'z': 500}, 1), [['z', 'a']])
 
     def test_workers_require_verified_same_run_install_or_clean_npm_ci(self):
         for job in ('php', 'browser'):
