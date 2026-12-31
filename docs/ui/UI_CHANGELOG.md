@@ -2,9 +2,9 @@
 
 Shop headers frame an existing photo beside the maker’s name, with a stacked phone layout and a product link. Owners can compare the two crops, resume a website or CSV selection, review listing visibility and stock, preview a post and Clips, or request a reminder. Night Watch lists unresolved import failures and stalled shops under Growth → Makers.
 
-## Markets & Makers / Checkout announcement
+## Markets & Makers / Shopper opening
 
-The guest banner and early access form show the late January 2027 checkout target. Visitors can browse now and request an email when checkout opens. The announcement does not change checkout availability.
+The guest banner and early access form announce the market opening for shoppers in late January 2027. Visitors can browse makers now and request an email when the market opens.
 
 ## Markets & Makers / First sale
 

@@ -32,12 +32,12 @@ beforeEach(function () {
 it('keeps the welcome dialog on guest discovery screens and off signups, bags and signed-in pages', function () {
     $this->get($this->site.'/')->assertOk()->assertSeeInOrder(['class="site-header"', 'data-opening-trigger', 'aria-controls="mm-opening"'], false)
         ->assertDontSee('data-welcome')
-        ->assertSeeInOrder(['Checkout planned for late January 2027', 'Notify me', 'Checkout planned for late January 2027', 'Email me when checkout opens'])
+        ->assertSeeInOrder(['Market opens to shoppers in late January 2027', 'Notify me', 'Market opens to shoppers in late January 2027', 'Email me when the market opens'])
         ->assertSee('/join/maker')->assertSee('/join/organizer');
     $this->get($this->site.'/markets')->assertOk()->assertSeeInOrder(['</main>', 'data-opening-trigger'], false);
     $this->get($this->site.'/makers')->assertOk()->assertSee('data-opening-trigger')->assertDontSee('data-welcome');
     $this->get($this->site.'/early-access')->assertOk()->assertSee('data-opening-form')->assertDontSee('data-opening-trigger')
-        ->assertSeeText('Checkout planned for late January 2027')->assertSeeText('Email me when checkout opens');
+        ->assertSeeText('Market opens to shoppers in late January 2027')->assertSeeText('Email me when the market opens');
     foreach (['/join/maker', '/join/organizer', '/cart'] as $path) {
         $this->get($this->site.$path)->assertOk()->assertDontSee('data-opening-trigger');
     }
@@ -57,7 +57,7 @@ it('captures one encrypted request per email and never enrolls or messages shopp
     $url = $this->site.'/early-access';
     $this->postJson($url, ['email' => 'nope'])->assertUnprocessable();
     $first = $this->postJson($url, ['email' => ' Shopper@example.test '])->assertOk()
-        ->assertJsonPath('message', 'You’re on the list. We’ll email you when checkout opens.');
+        ->assertJsonPath('message', 'You’re on the list. We’ll email you when the market opens.');
     $this->postJson($url, ['email' => 'shopper@example.test'])->assertExactJson($first->json());
     $entry = Operation::where('kind', 'mm_opening_email')->sole();
     expect($entry->payload['email'])->toBe('shopper@example.test')
