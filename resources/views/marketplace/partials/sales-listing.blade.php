@@ -24,7 +24,8 @@
          @if(request('detail') === 'product-'.$listing->id || (!$operator && $errors->listing->any() && $listing->id === (int) old('listing_id'))) open @endif>
     <summary>
         <span class="ms-item">
-            @include('marketplace.partials.sales-image', ['photo'=>($privateDraft ? $listing->editorImages() : $listing->images)[0] ?? null])
+            @php($coverPhoto = ($privateDraft ? $listing->editorImages() : $listing->images)[0] ?? null)
+            @include('marketplace.partials.sales-image', ['photo'=>$coverPhoto ? \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($coverPhoto, true) : null])
             <span><strong data-ms-name>{{ $listing->title ?: 'Untitled product' }}</strong>
                 <small>{{ $source }}{{ !$operator && filled($listing->variant_label) ? ' · '.$listing->variant_label : '' }} · {{ $listing->published_revision ? 'Published' : 'Not published' }}</small>
             </span>

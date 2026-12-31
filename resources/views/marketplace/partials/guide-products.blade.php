@@ -17,14 +17,14 @@
             @php
                 $first = $options->first();
                 $count = $options->count();
-                $photo = $options->firstWhere('photo', '!=', null)['photo'] ?? null;
+                $photo = $preview['galleries'][$first['product']][0] ?? $options->firstWhere('photo', '!=', null)['photo'] ?? null;
                 $low = $options->min('price');
                 $high = $options->max('price');
             @endphp
             <article class="guide-product">
                 <button type="button" data-select-group aria-pressed="false" aria-label="Select {{ $first['title'] }}">
                     <span class="guide-product-image">
-                        @if($photo)<img src="{{ $photo }}" width="360" height="300" loading="lazy" referrerpolicy="no-referrer" alt="">@endif
+                        @if($photo)<img src="{{ \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($photo) }}" width="360" height="300" loading="lazy" referrerpolicy="no-referrer" alt="">@endif
                         @include('marketplace.partials.maker-glyph', ['glyph' => 'bag'])
                         <span class="guide-product-check" aria-hidden="true"></span>
                     </span>
@@ -38,7 +38,7 @@
                         @foreach($options as $item)
                             <label>
                                 <input type="checkbox" name="selected[]" value="{{ $item['key'] }}" @checked(isset($checked[$item['key']]))>
-                                @if($item['photo'])<img src="{{ $item['photo'] }}" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer">@endif
+                                @if($item['photo'])<img src="{{ \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($item['photo'], true) }}" alt="" width="40" height="40" loading="lazy" referrerpolicy="no-referrer">@endif
                                 <span>{{ filled($item['option']) ? $item['option'] : $item['title'] }}@if(($item['reference']['quantity'] ?? null) === 0) · 0 in stock @endif</span>
                                 <b>${{ number_format($item['price']/100,2) }}</b>
                             </label>

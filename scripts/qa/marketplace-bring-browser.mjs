@@ -60,8 +60,9 @@ for(const [name, engine] of Object.entries({chromium, webkit})) {
             const modal = page.getByRole('dialog');
             const choose = option => modal.getByRole('checkbox',{name:new RegExp(option)});
             const openOptions = async () => {
-                await group.locator('summary').first().click();
-                await group.locator('.bring-variants summary').first().click();
+                const collection = group.locator('summary').first();
+                assert.equal(await collection.getAttribute('aria-haspopup'), 'dialog');
+                await collection.click();
                 await modal.waitFor();
             };
             assert.equal(await count.innerText(), '0 chosen');

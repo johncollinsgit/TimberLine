@@ -111,6 +111,18 @@ class ShopIntake
             ->get(['slug', 'title', 'variant_label'])->keyBy('slug');
         $added = 0;
         $measures = $references = [];
+        $families = [];
+        if (! empty($source['galleries'])) {
+            // Later selections from the same store can join an earlier private
+            // family without renaming or overwriting the maker's existing options.
+            $products = [];
+            foreach ($source['items'] as $item) {
+                $products[$slugFor($item['key'])] = $item['product'];
+            }
+            foreach ($maker->listings()->whereIn('slug', array_keys($products))->whereNotNull('variant_family_id')->get(['slug', 'variant_family_id']) as $existing) {
+                $families[$products[$existing->slug]] = $existing->variant_family_id;
+            }
+        }
         foreach ($source['items'] as $item) {
             if (! in_array($item['key'], $selected, true)) {
                 continue;
@@ -120,11 +132,17 @@ class ShopIntake
                 continue;
             }
             $slug = $slugFor($item['key']);
+            $gallery = $source['galleries'][$item['product']] ?? [];
+            $images = array_values(array_unique(array_filter([$item['photo'], ...$gallery])));
             $listing = $maker->listings()->firstOrCreate(['slug' => $slug], [
                 'title' => $item['title'], 'variant_label' => filled($item['option']) ? $item['option'] : null, 'description' => $item['description'],
-                'category' => $item['category'], 'images' => $item['photo'] ? [$item['photo']] : [], 'price_cents' => $item['price'],
+                'category' => $item['category'], 'images' => $images, 'price_cents' => $item['price'],
                 'shipping' => false, 'status' => 'pending',
             ]);
+            if ($listing->wasRecentlyCreated && isset($source['galleries'][$item['product']]) && filled($item['option'])) {
+                $families[$item['product']] ??= $listing->id;
+                $listing->update(['variant_family_id' => $families[$item['product']]]);
+            }
             $added += (int) $listing->wasRecentlyCreated;
             if ($listing->wasRecentlyCreated && ! empty($item['reference'])) {
                 $references[$listing->id] = $item['reference'];

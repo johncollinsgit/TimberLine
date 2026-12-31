@@ -181,7 +181,7 @@
         inputs.forEach(input => input.checked = value);
         changed();
     }
-    // Shopify collections are a single editing step. Only Done commits to the original form.
+    // Each collection is a single editing step. Only Done commits to the original form.
     function chooseProducts(collection, trigger) {
         const available = new Set(collection.entries);
         const products = collection.products.filter(p => p.options.some(option => available.has(option)));

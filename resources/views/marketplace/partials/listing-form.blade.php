@@ -39,13 +39,14 @@
     <div class="listing-media pe-gallery" data-listing-media>
         @php($photos = $editing?->editorImages() ?? [])
         <div class="pe-photo" @if(!$photos) hidden @endif>
-            <img data-main-photo @if($photos) src="{{ $photos[0] }}" @endif alt="{{ $editing?->title ?: 'Product preview' }}" loading="lazy" referrerpolicy="no-referrer">
+            <img data-main-photo @if($photos) src="{{ \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($photos[0]) }}" @endif alt="{{ $editing?->title ?: 'Product preview' }}" loading="lazy" referrerpolicy="no-referrer">
         </div>
         @if(count($photos) > 1)
             <div class="pe-gallery-strip" aria-label="Product photos">
                 @foreach($photos as $photo)
                     <button type="button" aria-label="Show photo {{ $loop->iteration }}" aria-pressed="{{ $loop->first ? 'true' : 'false' }}" data-show-photo>
-                        <img src="{{ $photo }}" alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer">
+                        @php($thumb = \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($photo, true))
+                        <img src="{{ \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($photo) }}" @if($thumb !== $photo) srcset="{{ $thumb }} 1x" @endif alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer">
                     </button>
                 @endforeach
             </div>

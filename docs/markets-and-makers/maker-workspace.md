@@ -2,6 +2,14 @@
 
 ## Getting to the shop
 
+### Squarespace website import
+
+In **Use your website**, paste the storefront homepage, shop, category or product URL. Confirm permission, preview the collection, choose options and save private drafts. A homepage can identify a same-site shop at `/shop`, `/store`, `/products`, `/shop-online` or `/online-store`. For a custom path, paste the shop page itself. The importer reads one public Squarespace JSON page within the existing time and size limits. A partial catalog needs a narrower link or a product export. A single product never expands into neighboring products.
+
+Product cards show the cover. Each variant uses its assigned photo first and keeps the gallery. Active USD sale prices and option labels belong to each variant. Repeating an import leaves existing drafts alone. Changing a title or price preserves larger galleries. Replacing photos still allows six new images. Copies keep public photo URLs, so check them before removing originals. Stock and delivery remain manual. This flow does not use the [Squarespace inventory connection](../operations/marketplace-squarespace.md).
+
+### Sign-in and connection status
+
 Maker signup starts with email. Keep `MARKETPLACE_MAKER_PROVIDER_SIGNUP` off until a new maker can complete each provider handoff. Existing members retain their sign-in options. New public Shopify connections require the partner app and `MARKETPLACE_SHOPIFY_PUBLIC_INSTALL` in production. Confirm store eligibility, actual installation and callback before enabling it. The Shopify path uses the embedded channel and an online shop owner session. A store URL by itself grants no access. The handoff uses a short-lived one-use proof. Keep mailbox verification and existing account protections in place. No Shopify access token belongs in the browser redirect or member identity.
 
 Website import accepts up to two HTTPS redirects on the starting page to add or remove www or a trailing slash. Each hop repeats the public address check within the same time budget. Other hosts, path changes, loops, and redirects from catalog and blank application requests stay blocked. URL queries and fragments are discarded. A Shopify collection stays scoped to that collection. A public website import is a snapshot. Inventory sync still needs the authenticated channel and permissions. When public installs are off, signup shows Shopify inventory sync as disabled with a Coming soon label. Website import and manual entry remain available. Every import starts in the maker’s private catalog. Website previews use a short-lived, identity-bound reference. Refresh the results, open a second preview and confirm each selection still resolves to the original source. A missing or expired preview should ask the maker to retry.

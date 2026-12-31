@@ -331,6 +331,91 @@ it('imports only the reviewed size and scent from a grouped website product', fu
         ->and($listing->description)->toBe('Poured in small batches.')->and(Listing::publiclyVisible()->count())->toBe(0);
 });
 
+it('imports a Squarespace storefront with grouped private options, USD sale prices and editable galleries', function () {
+    $web = new class(app(ShopImportFile::class)) extends ShopImportWebsite
+    {
+        public array $requests = [];
+
+        public array $catalog = [];
+
+        protected function read(string $url, int $milliseconds, ?string &$redirect): string
+        {
+            return '<script src="https://static1.squarespace.com/site.js"></script><title>Stoneware</title>'
+                .'<a href="https://unrelated.example.test/shop">No</a><a href="//other.example.test/store">No</a>'
+                .'<a href="/shop">Shop</a><meta property="og:title" content="Incorrect starting price">'
+                .'<meta property="product:price:currency" content="USD"><meta property="product:price:amount" content="1.00">';
+        }
+
+        protected function readCatalog(string $url, int $milliseconds): string
+        {
+            $this->requests[] = $url;
+
+            return json_encode($this->catalog);
+        }
+    };
+    app()->instance(ShopImportWebsite::class, $web);
+    $cdn = 'https://images.squarespace-cdn.com/content/v1/maker/';
+    $photos = array_map(fn ($i) => ['id' => 'photo-'.$i, 'assetUrl' => $cdn.$i.'.jpg'], range(1, 7));
+    $clay = ['id' => 'glaze-1', 'sku' => 'shared', 'priceMoney' => ['currency' => 'USD', 'value' => '25.50'],
+        'optionValues' => [['value' => 'Sand'], ['value' => '8 oz']], 'mainImageId' => 'photo-2', 'qtyInStock' => 0, 'unlimited' => true];
+    $blue = ['id' => 'glaze-2', 'sku' => 'shared', 'priceMoney' => ['currency' => 'USD', 'value' => '27.00'],
+        'onSale' => true, 'salePriceMoney' => ['currency' => 'USD', 'value' => '22.75'], 'attributes' => ['Color' => 'Blue'],
+        'mainImage' => $photos[3], 'qtyInStock' => 0, 'unlimited' => false];
+    $cup = ['id' => 'cup', 'workflowState' => 1, 'title' => 'Cup', 'fullUrl' => '/shop/p/cup', 'excerpt' => '<p>Hand thrown</p>',
+        'categoryIds' => ['pots'], 'assetUrl' => $cdn.'cover.jpg',
+        'items' => [...$photos, $photos[0], ['id' => 'other', 'assetUrl' => 'https://other.test/a.jpg']],
+        'structuredContent' => ['_type' => 'StoreItem', 'variants' => [$clay, $blue]]];
+    $plate = ['id' => 'plate', 'workflowState' => 1, 'title' => 'Plate', 'fullUrl' => '/shop/p/plate',
+        'structuredContent' => ['_type' => 'StoreItem', 'variants' => [['id' => 'plate-v1', 'priceMoney' => ['value' => '18.00', 'currency' => 'USD']]]]];
+    $base = ['collection' => ['enabled' => true, 'typeName' => 'products', 'fullUrl' => '/shop'],
+        'nestedCategories' => ['categories' => [['id' => 'pots', 'displayName' => 'Ceramics', 'fullUrl' => '/shop/pots', 'active' => true]]]];
+    $web->catalog = $base + ['items' => [$cup, $plate]];
+    $input = ['source' => 'website', 'website' => 'studio.example.test/?track=ignore#top', 'permission' => 1];
+    $this->post($this->url.'/preview', $input)->assertSessionHasNoErrors()->assertRedirect($this->url);
+    $draft = ($this->draft)();
+    $source = $draft->payload;
+    [$sand, $ocean, $dish] = $source['items'];
+    expect($web->requests)->toBe(['https://studio.example.test/shop?format=json'])
+        ->and($source['scope'])->toBe('shop')->and($source['partial'])->toBeFalse()
+        ->and($source['items'])->toHaveCount(3)->and($sand)->toMatchArray(['title' => 'Cup', 'option' => 'Sand · 8 oz',
+            'category' => 'Ceramics', 'price' => 2550, 'photo' => $cdn.'2.jpg', 'description' => 'Hand thrown'])
+        ->and($sand['reference'])->not->toHaveKey('quantity')
+        ->and($ocean)->toMatchArray(['price' => 2275, 'photo' => $cdn.'4.jpg', 'option' => 'Blue'])
+        ->and($ocean['reference']['quantity'])->toBe(0)
+        ->and($ocean['key'])->not->toBe($sand['key'])->and($ocean['product'])->toBe($sand['product'])
+        ->and($dish['option'])->toBe('')->and($dish['photo'])->toBeNull()->and(Listing::count())->toBe(0);
+    $this->get($this->url)->assertOk()->assertSee($cdn.'cover.jpg')->assertSee($cdn.'2.jpg')->assertSee('0 in stock');
+    $this->post($this->url.'/save', ['revision' => $draft->result['revision'], 'selected' => [$ocean['key']], 'next' => 'review'])
+        ->assertRedirect($this->url.'?review=1');
+    $this->post($this->url.'/confirm', ['revision' => $draft->fresh()->result['revision'], 'confirm' => 1])->assertSessionHasNoErrors()
+        ->assertSessionHas('status', 'Saved privately · 1 product · 1 option');
+    $copy = Listing::sole();
+    expect($copy->images)->toHaveCount(8)->and($copy->images[0])->toBe($cdn.'4.jpg')
+        ->and($copy->price_cents)->toBe(2275)->and($copy->variant_label)->toBe('Blue')
+        ->and($copy->status)->toBe('pending')->and($copy->stock_quantity)->toBe(0)->and($copy->squarespaceVariant)->toBeNull();
+    $url = Str::beforeLast($this->url, '/bring').'/listings';
+    $edit = ['listing_id' => $copy->id, 'title' => 'My cup', 'description' => 'Ceramic', 'category' => 'Pots',
+        'price' => '24', 'variant_label' => 'Blue', 'shipping' => 1];
+    $this->post($url, $edit)->assertSessionHasNoErrors();
+    $this->post($url, $edit + ['image_urls' => implode("\n", array_column($photos, 'assetUrl'))])->assertSessionHasErrors('photos', errorBag: 'listing');
+    $web->catalog = $base + ['item' => $cup, 'pagination' => ['prevItem' => $plate]];
+    $single = $web->preview('studio.example.test/shop/p/cup');
+    expect(array_column($single['items'], 'key'))->toBe([$sand['key'], $ocean['key']]);
+    $intake = app(\App\Services\Marketplace\ShopIntake::class);
+    expect($intake->createDrafts($this->maker->fresh(), $single, [$sand['key'], $ocean['key']]))->toBe(1)
+        ->and(Listing::count())->toBe(2)->and(Listing::where('variant_family_id', $copy->id)->count())->toBe(2)
+        ->and($copy->fresh()->images)->toBe($copy->images)->and($copy->fresh()->price_cents)->toBe(2400)
+        ->and(Listing::publiclyVisible()->count())->toBe(0);
+    $web->catalog = $base + ['items' => [$cup, $plate]];
+    expect($web->preview('studio.example.test/shop/pots')['items'])->toHaveCount(2);
+    $web->catalog['items'][0]['structuredContent']['variants'][1]['salePriceMoney']['currency'] = 'CAD';
+    $web->catalog['items'][1]['workflowState'] = 0;
+    $filtered = $web->preview('studio.example.test/shop');
+    expect($filtered['partial'])->toBeTrue()->and(array_column($filtered['items'], 'key'))->toBe([$sand['key']]);
+    expect(fn () => $web->preview('studio.example.test/shop/p/other'))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect($web->requests)->toBe(array_map(fn ($s) => 'https://studio.example.test/shop'.$s.'?format=json', ['', '/p/cup', '/pots', '', '/p/other']));
+});
+
 it('reads only explicit Shopify USD variants from an owner-supplied page and does not import starting prices', function () {
     $website = new class(app(ShopImportFile::class)) extends ShopImportWebsite
     {
