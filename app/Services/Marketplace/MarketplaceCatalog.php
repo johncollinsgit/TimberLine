@@ -103,7 +103,9 @@ class MarketplaceCatalog
                     || $listing->shopify_product_gid || $listing->squarespaceVariant()->exists() || ShopifyLocationStock::boundIds(collect([$listing])))) {
                     throw ValidationException::withMessages(['additional_variants' => 'Manage variants in your connected catalog.']);
                 }
-                $labels = collect($options)->pluck('label')->prepend($data['variant_label'] ?? '');
+                // Delivery-only edits omit the name. An explicit blank still needs validation.
+                $label = array_key_exists('variant_label', $data) ? $data['variant_label'] : $listing?->variant_label;
+                $labels = collect($options)->pluck('label')->prepend($label ?? '');
                 if ($listing?->variant_family_id) {
                     $labels = $labels->concat($maker->listings()->where('variant_family_id', $listing->variant_family_id)
                         ->whereKeyNot($listing->id)->pluck('variant_label'));

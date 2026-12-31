@@ -3,10 +3,13 @@
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Marketplace\ImportChecks;
 use App\Services\Marketplace\MakerLaunchGuide;
 use App\Services\Marketplace\MakerSetupReminder;
@@ -58,6 +61,7 @@ it('distinguishes selection, saved drafts, public listings and confirmed invento
     $selection = app(ShopIntake::class)->draft($this->shop);
     $selection->fill(['status' => 'draft', 'payload' => ['type' => 'website'], 'result' => ['selected' => ['bowl', 'mug']]])->save();
     $this->withSession($this->asOwner)->get($this->guide)->assertOk()->assertSee('Review 2 selected options')->assertSee('review=1');
+    $this->get($this->base.'/launch')->assertOk()->assertSee('Review 2 selected options')->assertSee('review=1')->assertDontSeeText('Start with a product');
     expect($guide->report($this->shop, $this->member)['saved'])->toBe(0);
     $selection->delete();
     $product = Listing::create($this->item);
@@ -209,4 +213,53 @@ it('shows the last failed import immediately and clears it on the next successfu
     expect($guide->attention()[0])->toMatchArray(['who' => 'Support', 'step' => 'Import failed']);
     \App\Models\Marketplace\Audit::create($log + ['action' => \App\Services\Marketplace\PilotReviews::IMPORT_SUCCESS]);
     expect($guide->attention())->toBeEmpty();
+});
+
+it('resumes a saved selection from either setup page without creating products or offering a blocked pickup test', function (string $source, int $count) {
+    $this->shop->update(['status' => 'approved', 'private_details' => ['delivery' => ['pickup' => true, 'processing_days' => 5]]]);
+    $launch = app(SellerLaunch::class);
+    $launch->save($this->shop, $launch->revision([]), $this->member->id, 'choose', fn () => ['path' => 'marketplace']);
+    $draft = app(ShopIntake::class)->draft($this->shop);
+    $draft->fill(['status' => 'draft', 'payload' => ['type' => $source], 'result' => ['selected' => range(1, $count)]])->save();
+
+    $this->withSession($this->asOwner);
+    foreach ([$this->guide, $this->base.'/launch'] as $url) {
+        $this->get($url)->assertOk()->assertSeeText('Review '.$count.' selected '.($count === 1 ? 'option' : 'options'))
+            ->assertSee('/bring?review=1')->assertSeeText($url === $this->guide ? 'Find a pickup market' : 'Find a market')->assertSee('?tab=markets')
+            ->assertSee('/delivery')->assertDontSeeText('Test pickup')->assertDontSeeText('Set offers');
+    }
+    $this->get($this->base.'?tab=markets')->assertOk()->assertSeeText('Find an event');
+    $this->get($this->base.'/delivery')->assertOk();
+    expect($draft->fresh()->result['selected'])->toHaveCount($count)
+        ->and($this->shop->listings()->exists())->toBeFalse()
+        ->and($launch->plan($this->shop))->toBe(['path' => 'marketplace']);
+    $draft->delete();
+    $this->get($this->base.'/launch')->assertOk()->assertSeeText('Open products')->assertDontSeeText('Your saved import');
+    Http::assertNothingSent();
+})->with([['website', 55], ['csv', 1]]);
+
+it('distinguishes requested, confirmed, unverified and expired pickup locations for the current maker', function () {
+    $this->shop->update(['status' => 'approved', 'private_details' => ['delivery' => ['pickup' => true]]]);
+    $launch = app(SellerLaunch::class);
+    $launch->save($this->shop, $launch->revision([]), $this->member->id, 'choose', fn () => ['path' => 'marketplace']);
+    $product = Listing::create(['status' => 'pending', 'stock_quantity' => 0] + $this->item);
+    $place = PickupLocation::create(['name' => 'Town square', 'address' => 'Main Street', 'instructions' => 'Walk up',
+        'shopify_location_gid' => 'gid://shopify/Location/556', 'active' => true]);
+    $market = Market::create(['name' => 'Saturday Market', 'slug' => 'saturday', 'status' => 'published', 'kind' => 'market',
+        'created_by' => User::factory()->create()->id, 'starts_at' => now()->addWeek(), 'ends_at' => now()->addWeek()->addHours(4),
+        'address' => 'Main Street', 'timezone' => 'America/New_York', 'pickup_location_id' => $place->id]);
+    $other = Maker::create(['name' => 'Next door', 'slug' => 'next-door', 'city' => 'Easley', 'story' => 'Bowls', 'status' => 'approved']);
+    $market->makers()->attach($other->id, ['status' => 'approved']);
+    $market->makers()->attach($this->shop->id, ['status' => 'applied']);
+    $this->withSession($this->asOwner)->get($this->guide)->assertOk()->assertSeeText('Find a pickup market')->assertDontSeeText('Review pickup');
+    $this->get($this->base.'?tab=products')->assertOk()->assertSeeText('Set up pickup or shipping')
+        ->assertSee('/delivery?step=items&listing='.$product->id)->assertDontSee('operator will assign');
+    $this->get($this->base.'/delivery?step=items&listing='.$product->id)->assertOk()->assertSeeText('Find a market');
+    $market->makers()->updateExistingPivot($this->shop->id, ['status' => 'approved']);
+    $this->get($this->guide)->assertOk()->assertSeeText('Pickup address review')->assertDontSeeText('Find a pickup market');
+    $place->update(['tax_address' => ['line1' => '1 Main St', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US']]);
+    $this->get($this->guide)->assertOk()->assertSeeText('Review pickup')->assertDontSeeText('Find a pickup market')->assertSee('/delivery?step=items');
+    $market->update(['pickup_cutoff_at' => now()->subMinute()]);
+    $this->get($this->guide)->assertOk()->assertSeeText('Find a pickup market')->assertDontSeeText('Review pickup');
+    Http::assertNothingSent();
 });

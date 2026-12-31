@@ -41,6 +41,7 @@ final class MakerLaunchGuide
         $plan = $this->launch->plan($maker);
         $path = $plan['path'] ?? null;
         $tasks = [];
+        $pickupGap = null;
         if ($selection) {
             $tasks[] = [$selection['step'], $selection['url']];
         } elseif (! $saved && ! in_array($path, ['shopify', 'community'], true)) {
@@ -56,17 +57,27 @@ final class MakerLaunchGuide
             if (! $published) {
                 $tasks[] = ['Review private products', $catalog];
             }
-            if (! (clone $options)->inStock()->exists() || ($published && ! $stocked)) {
-                $tasks[] = ['Check stock', $catalog];
-            }
         }
         if (in_array($path, ['marketplace', 'both'], true)) {
             $methods = array_intersect_key($this->launch->methods($maker, $plan), array_flip(['pickup', 'shipping']));
             if (! $methods) {
                 $tasks[] = ['Set up pickup or shipping', route('marketplace.public.maker.delivery', $maker->id)];
             }
+            $pickupGap = isset($methods['pickup']) && ! $this->launch->passed($maker, $plan, 'pickup')
+                ? $this->launch->pickupGap($maker) : null;
+            if ($methods && $saved && (! $pickupGap || isset($methods['shipping']))
+                && (! (clone $options)->inStock()->exists() || ($published && ! $stocked))
+                && (clone $options)->where('status', '!=', 'draft')->exists()) {
+                $tasks[] = ['Delivery & stock', route('marketplace.public.maker.delivery', ['id' => $maker->id, 'step' => 'items'])];
+            }
             foreach ($methods as $key => $label) {
                 if (! $this->launch->passed($maker, $plan, $key)) {
+                    if ($key === 'pickup' && $pickupGap) {
+                        $tasks[] = $pickupGap === 'location' ? ['Find a pickup market', $dashboard.'?tab=markets'] : ['Pickup address review', null];
+                        $tasks[] = ['Change delivery', route('marketplace.public.maker.delivery', $maker->id)];
+
+                        continue;
+                    }
                     $tested = ($plan['tests'][$key]['signature'] ?? null) === $this->launch->signature($maker, $key);
                     $tasks[] = $tested && isset($plan['submitted']) ? [$label.' approval', null] : ['Review '.strtolower($label), $setup];
                 }
@@ -79,6 +90,7 @@ final class MakerLaunchGuide
                         'offline', 'platform_blocked', 'expired' => ['Payout access', null],
                         'verifying' => ['Stripe verification', null],
                         'managed' => ['Payouts managed separately', null],
+                        'new' => ['Set up payouts', $dashboard.'?tab=earnings#payout-setup'],
                         default => ['Review payouts', $dashboard.'?tab=earnings#payout-setup'],
                     };
                 }
@@ -97,7 +109,7 @@ final class MakerLaunchGuide
                 $tasks[] = ['Review Shopify connection', $setup];
             }
         }
-        if ($path !== 'community' && ! isset($plan['submitted']) && $path) {
+        if (! $pickupGap && $path !== 'community' && ! isset($plan['submitted']) && $path) {
             $tasks[] = ['Finish shop setup', $setup];
         }
         $next = collect($tasks)->first(fn ($task) => $task[1] !== null);

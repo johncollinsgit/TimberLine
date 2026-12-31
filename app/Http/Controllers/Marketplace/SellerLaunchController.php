@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Marketplace;
 use App\Http\Controllers\Controller;
 use App\Models\Marketplace\Maker;
 use App\Services\Marketplace\MakerAgreement;
+use App\Services\Marketplace\MakerLaunchGuide;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
@@ -34,7 +35,10 @@ class SellerLaunchController extends Controller
             $status = $onboarding->status($maker, $access->identity($request));
             $data['payoutStatus'] = $status === 'ready' && ! $onboarding->destination($id) ? 'support' : $status;
         }
+        $data['pickupGap'] = isset($data['methods']['pickup']) && ! $data['checked']['pickup']['tested']
+            ? $launch->pickupGap($maker) : null;
         $data['nextStep'] = $this->nextStep($maker, $data);
+        $data['firstProduct'] = $data['firstProduct'] && ! $data['nextStep'];
 
         return response()->view('marketplace.seller-setup', ['maker' => $maker, ...$data])
             ->header('Cache-Control', 'private, no-store');
@@ -43,6 +47,15 @@ class SellerLaunchController extends Controller
     private function nextStep(Maker $maker, array $setup): ?array
     {
         $path = $setup['plan']['path'] ?? null;
+        $canImport = ! in_array($path, ['community', 'shopify'], true) && ! $setup['studioSetup'];
+        $emptyCatalog = $setup['firstProduct'] || ($maker->status === 'approved' && $setup['listings']->isEmpty() && ! $maker->listings()->exists());
+        if ($canImport && $emptyCatalog) {
+            $selection = app(MakerLaunchGuide::class)->selection($maker);
+            if (! empty($selection['selected'])) {
+                return ['Your saved import', $selection['step'], $selection['url']];
+            }
+        }
+
         if ($maker->status !== 'approved' || ! $path) {
             return null;
         }
@@ -52,16 +65,24 @@ class SellerLaunchController extends Controller
         $hasDelivery = isset($setup['methods']['pickup']) || isset($setup['methods']['shipping']);
         $untested = collect($setup['checked'])->search(fn (array $method) => ! $method['tested']);
         $payout = $setup['payoutStatus'] ?? null;
+        $needsProduct = $setup['native'] && $setup['listings']->isEmpty();
+        $pending = $needsProduct && ! $studio && $maker->listings()->where('status', 'pending')->exists();
 
         return match (true) {
             $path === 'community' => ['Your maker page is live', 'View your page', route('marketplace.public.maker', ['slug' => $maker->slug, 'visitor' => 1])],
-            $setup['native'] && $setup['listings']->isEmpty() => ['Prepare a product for sale', 'Open products', $dashboard('products')],
+            $needsProduct && ! $pending => ['Prepare a product for sale', 'Open products', $dashboard('products')],
             $setup['native'] && $setup['pendingAgreements'] > 0 => ['Your selling terms are ready', 'Review maker agreement', $dashboard('agreements')],
             $studio && $studio['prep'] === null => ['Set studio pickup prep time', 'Open delivery settings', route('marketplace.public.maker.delivery', $maker->id)],
             $setup['native'] && ! $hasDelivery => ['Set up delivery', 'Choose pickup or shipping', route('marketplace.public.maker.delivery', $maker->id)],
             isset($setup['methods']['shopify']) && (! $setup['connected'] || $setup['hosted']->isEmpty() || ! $setup['terms']) => ['Get your Shopify products ready', 'Open Shopify catalog', route('marketplace.public.selected-catalog', $maker->id)],
             in_array($payout, ['new', 'reserved', 'incomplete', 'bank_schedule', 'verifying'], true) => ['Finish configuring payouts', 'Open finances', $dashboard('earnings').'#payout-setup'],
             ! empty($studio['waiting']) => ['Studio pickup needs attention', 'Review studio pickup', '#setup-test-pickup'],
+            $untested === 'pickup' && $setup['pickupGap'] === 'location' => ['No pickup location yet', 'Find a pickup market', $dashboard('markets')],
+            $untested === 'pickup' && $setup['pickupGap'] === 'address' => ['Pickup address needs review', 'Change delivery', route('marketplace.public.maker.delivery', $maker->id)],
+            $pending && ! $maker->listings()->where('status', 'pending')->inStock()->exists() => [
+                'Choose a product to sell', 'Delivery & stock', route('marketplace.public.maker.delivery', ['id' => $maker->id, 'step' => 'items']),
+            ],
+            $pending => ['Product approval pending', 'View products', $dashboard('products')],
             $untested !== false => ['Check your '.$setup['methods'][$untested].' setup', 'Open test', '#setup-test-'.$untested],
             $setup['native'] && ! in_array($payout, ['ready', 'managed'], true) => ['Payout setup needs attention', 'Open finances', $dashboard('earnings').'#payout-setup'],
             ! isset($setup['plan']['submitted']) => ['Your setup checks passed', 'Review and submit', '#submit-shop-setup'],
