@@ -433,6 +433,7 @@ jobs:
         - commerce
         - workspace
         - marketplace
+        - marketplace-webkit
         - trajectory
         - trajectory-startup
         - website
@@ -635,11 +636,21 @@ jobs:
         node --test tests/e2e/marketplace-studio-package.test.mjs
         MARKETPLACE_CONSOLE_FIXTURES=1 php vendor/bin/pest --compact tests/Feature/Marketplace/MakerVideoTest.php
       if: matrix.group == 'marketplace'
-    - name: Verify Marketplace management in Chromium and WebKit
+    - name: Verify Marketplace management in Chromium
       run: |
         MARKETPLACE_CONSOLE_FIXTURES=1 php vendor/bin/pest --compact tests/Feature/Marketplace/MarketManagementTest.php
-        npx playwright test -c playwright.marketplace.config.ts
+        npx playwright test -c playwright.marketplace.config.ts --project=chromium
       if: matrix.group == 'marketplace'
+    - name: Prepare WebKit Watch and maker Studio browser fixtures
+      run: |
+        node --test tests/e2e/marketplace-studio-package.test.mjs
+        MARKETPLACE_CONSOLE_FIXTURES=1 php vendor/bin/pest --compact tests/Feature/Marketplace/MakerVideoTest.php
+      if: matrix.group == 'marketplace-webkit'
+    - name: Verify WebKit Marketplace management
+      run: |
+        MARKETPLACE_CONSOLE_FIXTURES=1 php vendor/bin/pest --compact tests/Feature/Marketplace/MarketManagementTest.php
+        npx playwright test -c playwright.marketplace.config.ts --project=webkit
+      if: matrix.group == 'marketplace-webkit'
     - name: Verify native property workspace in Chromium and WebKit
       run: node tests/e2e/rentals-workspace.browser.mjs
       if: matrix.group == 'fleet-property'
