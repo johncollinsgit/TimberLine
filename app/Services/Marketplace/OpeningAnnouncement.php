@@ -10,6 +10,8 @@ use Ramsey\Uuid\Uuid;
 
 final class OpeningAnnouncement
 {
+    public const CHECKOUT_TARGET = 'Checkout planned for late January 2027';
+
     private const CAMPAIGN = 'marketplace/january-2027';
 
     private const SIGNUP = 'mm_opening_email';

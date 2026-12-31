@@ -9,9 +9,13 @@ a.mm-opening-bar {
     background: #92462f;
     color: #fffaf2;
     text-decoration: none;
-    font: 500 clamp(.8rem, 3.8vw, .92rem)/1.2 var(--sans, sans-serif);
+    font: 500 clamp(.75rem, 3.7vw, .92rem)/1.2 var(--sans, sans-serif);
 }
-.mm-opening-bar strong { border-bottom: 1px solid; padding: 2px 0 1px; }
+.mm-opening-bar strong { white-space: nowrap; border-bottom: 1px solid; padding: 2px 0 1px; }
+.mm-opening-bar span, .mm-opening-date { text-align: center; text-wrap: balance; }
+@media (max-width: 340px) {
+    a.mm-opening-bar { padding-inline: 5px; gap: 8px; letter-spacing: -.01em; }
+}
 a.mm-opening-bar:hover { background: #783a28; }
 html:has(dialog.mm-opening[open]) { overflow: hidden; }
 .mm-opening, .mm-opening * { box-sizing: border-box; }
