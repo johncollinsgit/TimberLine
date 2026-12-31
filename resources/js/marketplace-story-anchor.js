@@ -1,5 +1,5 @@
 // Keep native fragment scrolling aligned with the saved viewport, including
-// pageshow after a back-forward cache restore. Release on the first user action.
+// pageshow after a back-forward cache restore. Keep it through a tap on Play.
 let clearAnchorMargin;
 
 export function alignStoryAnchor(card, top) {
@@ -15,7 +15,12 @@ export function alignStoryAnchor(card, top) {
         cleanup.abort();
         clearAnchorMargin = null;
     };
-    for (const event of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'pagehide']) {
+    // A tap can beat WebKit's final fragment scroll. Clearing the margin then
+    // centers the next clip and interrupts the video the viewer chose.
+    for (const event of ['touchmove', 'wheel', 'pagehide', 'hashchange']) {
         window.addEventListener(event, clearMargin, {signal: cleanup.signal, passive: true, capture: true});
     }
+    window.addEventListener('keydown', event => {
+        if (['ArrowDown','ArrowUp','PageUp','PageDown','Home','End'].includes(event.key)) clearMargin();
+    }, {signal: cleanup.signal, capture: true});
 }

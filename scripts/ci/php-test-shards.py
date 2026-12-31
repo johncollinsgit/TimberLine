@@ -67,7 +67,9 @@ def assign(costs, total):
         index = min(range(total), key=lambda index: (weights[index], index))
         groups[index].append(path)
         weights[index] += costs[path]
-    return [sorted(group) for group in groups]
+    # Start expensive files before the worker pool drains. The later stable
+    # dependency/product partition still has priority and keeps all files.
+    return groups
 
 
 def dependent_tests(root, files, changed):
