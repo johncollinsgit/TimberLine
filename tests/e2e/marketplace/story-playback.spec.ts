@@ -417,6 +417,7 @@ test('Community toggles inline and hands the current frame to Watch and back', a
     const card = page.locator('#post-video-1');
     const video = card.locator('video');
     await expectPlayback(video);
+    const originalTop = (await card.boundingBox())!.y;
     await card.locator('.post-clip').click();
     await expect(video).toHaveJSProperty('paused', true);
     await video.evaluate((player:HTMLVideoElement) => {player.currentTime = 2;});
@@ -429,6 +430,9 @@ test('Community toggles inline and hands the current frame to Watch and back', a
     await page.getByRole('link', {name:'Back to Community'}).click();
     await expect(page).toHaveURL(/\/stories#post-video-1$/);
     await card.getByRole('button', {name:'Play', exact:true}).click();
+    // A late WebKit fragment scroll after the tap must keep this post in focus.
+    await card.evaluate(el => el.scrollIntoView({block:'start', behavior:'instant'}));
+    await expect.poll(async () => Math.abs((await card.boundingBox())!.y - originalTop)).toBeLessThan(3);
     await expectPlayback(video);
     expect(await video.evaluate((player:HTMLVideoElement) => player.currentTime)).toBeGreaterThanOrEqual(4.9);
     expect(errors).toEqual([]);
