@@ -508,18 +508,26 @@ class EverbranchMobileFieldServiceController extends Controller
         }
         $mentionIds = $tenantModel->users()->whereIn('users.id', (array) ($validated['mention_user_ids'] ?? []))->pluck('users.id')->map(fn ($id): int => (int) $id)->all();
         $linkedIds = collect($validated['attachment_asset_ids'] ?? [])->map(fn ($id): int => (int) $id)->all();
-        $linkedAssets = WorkspaceAsset::query()->forTenantId((int) $tenantModel->id)
-            ->whereIn('id', $linkedIds)->where('uploaded_by_user_id', (int) $user->id)
-            ->where('visibility', 'team')->where('mime_type', 'application/pdf')
-            ->whereHas('jobs', fn ($query) => $query->whereKey((int) $job->id))
-            ->get();
-        abort_unless($linkedAssets->count() === count($linkedIds) && $linkedAssets->every(fn (WorkspaceAsset $asset): bool => ! data_get($asset->metadata, 'field_service_job_note_id')), 422, 'A selected PDF is not available for this job note.');
-        $note = FieldServiceJobNote::query()->create([
-            'tenant_id' => (int) $tenantModel->id, 'field_service_job_id' => (int) $job->id,
-            'created_by_user_id' => (int) $user->id, 'body' => trim((string) ($validated['body'] ?? '')) ?: 'Added attachments.',
-            'status_update' => $validated['status_update'] ?? null, 'noted_at' => now(),
-            'metadata' => ['source' => 'everbranch_mobile'],
-        ]);
+        // Field web uploads photos and PDFs in chunks first. Claim each asset for one note only.
+        [$note, $linkedAssets] = DB::transaction(function () use ($tenantModel, $user, $job, $validated, $linkedIds): array {
+            $linkedAssets = WorkspaceAsset::query()->forTenantId((int) $tenantModel->id)
+                ->whereIn('id', $linkedIds)->where('uploaded_by_user_id', (int) $user->id)
+                ->where('visibility', 'team')->whereIn('mime_type', ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+                ->whereHas('jobs', fn ($query) => $query->whereKey((int) $job->id))
+                ->orderBy('id')->lockForUpdate()->get();
+            abort_unless($linkedAssets->count() === count($linkedIds) && $linkedAssets->every(fn (WorkspaceAsset $asset): bool => ! data_get($asset->metadata, 'field_service_job_note_id')), 422, 'A selected attachment is unavailable for this job note.');
+            $note = FieldServiceJobNote::query()->create([
+                'tenant_id' => (int) $tenantModel->id, 'field_service_job_id' => (int) $job->id,
+                'created_by_user_id' => (int) $user->id, 'body' => trim((string) ($validated['body'] ?? '')) ?: 'Added attachments.',
+                'status_update' => $validated['status_update'] ?? null, 'noted_at' => now(),
+                'metadata' => ['source' => 'everbranch_mobile'],
+            ]);
+            foreach ($linkedAssets as $linkedAsset) {
+                $linkedAsset->forceFill(['metadata' => [...($linkedAsset->metadata ?: []), 'field_service_job_note_id' => (int) $note->id]])->save();
+            }
+
+            return [$note, $linkedAssets];
+        });
         // Store each attachment once with its note relationship. This is the shared
         // record read by both the website's Updates panel and the mobile app.
         $attachments = collect($request->file('attachments', []))->map(fn (UploadedFile $file) => $assets->storeUpload(
@@ -532,9 +540,6 @@ class EverbranchMobileFieldServiceController extends Controller
             ['job-update'],
             ['field_service_job_note_id' => (int) $note->id],
         ));
-        foreach ($linkedAssets as $linkedAsset) {
-            $linkedAsset->forceFill(['metadata' => [...($linkedAsset->metadata ?: []), 'field_service_job_note_id' => (int) $note->id]])->save();
-        }
         $allAttachments = $attachments->concat($linkedAssets);
         if ($allAttachments->isNotEmpty()) {
             $note->forceFill(['metadata' => ['source' => 'everbranch_mobile', 'attachment_asset_ids' => $allAttachments->pluck('id')->map(fn ($id): int => (int) $id)->all()]])->save();
