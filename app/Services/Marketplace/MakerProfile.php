@@ -135,9 +135,17 @@ class MakerProfile
         return filled($maker->city) ? 'Meet the maker behind '.$maker->name.'.' : 'Meet '.$maker->name.'.';
     }
 
+    public function coverPhotoId(Maker $maker): ?string
+    {
+        $photos = $this->photos($maker);
+        $chosen = $maker->private_details['public_profile']['banner']['photo'] ?? null;
+
+        return $chosen && isset($photos[$chosen]) ? $chosen : array_key_first($photos);
+    }
+
     public function coverImage(Maker $maker): ?string
     {
-        $photo = array_key_first($this->photos($maker));
+        $photo = $this->coverPhotoId($maker);
         if ($photo !== null) {
             return route('marketplace.public.maker.photo', [$maker->slug, $photo]);
         }

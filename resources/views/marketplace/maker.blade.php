@@ -2,7 +2,7 @@
 @section('title', $maker->name)
 @php
     $features = \App\Services\Marketplace\MakerFeatures::products($maker, $identity);
-    $cover = app(\App\Services\Marketplace\MakerProfile::class)->shopBanner($maker, (bool) $features, $storeGoods->first()['photo_url'] ?? null);
+    $cover = app(\App\Services\Marketplace\MakerProfile::class)->shopBanner($maker, (bool) $features, $storeGoods->first()['photo_url'] ?? $listings->first()?->images[0] ?? null);
 @endphp
 @section('public-share')
     @include('marketplace.partials.share-preview', ['share' => [
@@ -21,6 +21,12 @@
     $portfolio = collect($photos)->map(fn ($caption, $id) => [
         'src' => route('marketplace.public.maker.photo', [$maker->slug, $id]), 'alt' => $caption ?: $maker->name,
     ])->values()->concat(config('marketplace-makers.'.$maker->slug.'.gallery', []))->unique('src')->values();
+    $wide = $cover && $cover !== $maker->image_url && ($features || $photos || config('marketplace-makers.'.$maker->slug.'.cover_image'));
+    $productArt = $picturedProducts->first()?->images[0] ?? $storeGoods->first()['photo_url'] ?? null;
+    $useWindow = $section === 'overview' && ($wide || $productArt) && !$channelArt;
+    $windowUrl = $features || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || $storeProducts->total() || !empty($everbranchCollection)
+        ? route('marketplace.public.maker', ['slug'=>$maker->slug,'section'=>'products',...($visitor ? ['visitor'=>1] : [])]) : null;
+    $showroom = $maker->slug === \App\Services\Marketplace\StaveRise\Showroom::MAKER_SLUG;
     $marketArt = $portfolio->concat($picturedProducts->map(fn ($item) => ['src' => $item->images[0], 'alt' => $item->title]))
         ->concat($storeGoods->where('maker_slug', $maker->slug)->map(fn ($item) => ['src' => $item['photo_url'], 'alt' => $item['title']]))
         ->push(['src' => $cover, 'alt' => $maker->name])->filter(fn ($photo) => filled($photo['src']))->unique('src')->values();
@@ -31,10 +37,21 @@
 @endphp
 <article class="mm-profile">
     @include('marketplace.partials.repeat-return')
-    <header class="mm-profile-header">
+    <header @class(['mm-profile-header', 'has-window'=>$useWindow])>
+        @if($useWindow)
+            @include('marketplace.partials.shop-window', [
+                'frame'=>app(\App\Services\Marketplace\ShopWindow::class)->frame($maker, $wide ? $cover : $productArt, (bool) $wide),
+                'shopAction'=>$showroom ? route('marketplace.public.shop.stave-rise') : $windowUrl,
+                'shopLabel'=>$showroom ? 'Explore the showroom' : 'Browse products', 'windowPlus'=>$hasMakerPlus,
+            ])
+        @else
         <div class="mm-profile-cover">@if($cover)<img src="{{ $cover }}" alt="" fetchpriority="high" width="1280" height="360">@endif</div>
+        @endif
         <div class="mm-profile-identity">
+            @if($portrait || !$useWindow)
             @if($portrait)<img class="mm-profile-avatar" src="{{ $portrait }}" alt="" width="100" height="100">@else<span class="mm-profile-avatar" aria-hidden="true">{{ mb_substr($maker->name, 0, 1) }}</span>@endif
+            @endif
+            @unless($useWindow)
             <div class="mm-profile-name">
                 <div class="mm-profile-title">
                     <h1>{{ $maker->name }}</h1>
@@ -44,6 +61,7 @@
                     <p class="mm-profile-location"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>{{ $bio['location'] }}</p>
                 @endif
             </div>
+            @endunless
             <div class="mm-profile-actions">
                 @if($identity)
                     <form class="mm-follow" method="post" action="{{ route('marketplace.public.maker.follow', $maker->slug) }}">@csrf

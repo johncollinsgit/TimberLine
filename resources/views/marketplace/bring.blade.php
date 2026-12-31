@@ -207,7 +207,11 @@
     $privateShopify = $isShopify && $maker->status === 'pending';
     $checked = $isShopify ? collect($draft['items'])->pluck('checked_at')->filter()->min() : null;
     $sharedStores = $stores->where('status', 'connected');
-    $groups = collect($draft['items'] ?? [])->groupBy('product');
+    $rows = collect($draft['items'] ?? []);
+    if ($review) {
+        $rows = $rows->whereInStrict('key', $selected);
+    }
+    $groups = $rows->groupBy('product');
     $directProduct = !$review && ($draft['type'] ?? null) === 'website' && $groups->count() === 1 && count($draft['items']) <= 12;
     $requestedStore = $stores->firstWhere('id', request()->integer('store'));
     $switchStore = $draft && !$review && $requestedStore && ($draft['install_id'] ?? null) !== $requestedStore->id;
@@ -250,10 +254,7 @@
         @if($maker->status === 'pending')<p class="bring-note">Your drafts stay private during review.</p>@endif
     @else
         @php
-            $checks = app(\App\Services\Marketplace\ImportChecks::class)->inspect($draft['items']);
-            if ($review) {
-                $checks = array_intersect_key($checks, collect($draft['items'])->whereInStrict('key',$selected)->keyBy('product')->all());
-            }
+            $checks = app(\App\Services\Marketplace\ImportChecks::class)->inspect($rows->all(), $review ? $draft['items'] : null);
         @endphp
         @if($review)
             <div class="bring-heading">
@@ -264,6 +265,14 @@
             @include('marketplace.partials.import-checks')
             <p class="bring-review-count">
                 <span>{{ count($selected) }} of {{ count($draft['items']) }} options chosen</span>
+                @if(!$linked)
+                    @php
+                        $productCount = $groups->count();
+                        $photoCount = $rows->flatMap(fn ($item) => [$item['photo'] ?? null, ...($draft['galleries'][$item['product']] ?? [])])->filter()->unique()->count();
+                    @endphp
+                    <span>{{ $productCount }} {{ \Illuminate\Support\Str::plural('product', $productCount) }}</span>
+                    <span>{{ $photoCount }} {{ \Illuminate\Support\Str::plural('photo', $photoCount) }}</span>
+                @endif
                 @if($changes && !$privateShopify)<strong>{{ $changes['added'] }} to add · {{ $changes['hidden'] }} to hide</strong>@endif
             </p>
         @else
@@ -324,13 +333,12 @@
                 @endif
         @endif
         <div class="bring-grid">
-            @foreach($groups as $options)
+            @foreach($groups as $listed)
                 @php
-                    $item = $options->first();
-                    $listed = $review ? $options->whereInStrict('key', $selected) : $options;
-                    $photo = $draft['galleries'][$item['product']][0] ?? $listed->pluck('photo')->filter()->first();
+                    $item = $listed->first();
+                    $photo = ($review ? ($item['photo'] ?? null) : null)
+                        ?? $draft['galleries'][$item['product']][0] ?? $listed->pluck('photo')->filter()->first();
                 @endphp
-                @continue($listed->isEmpty())
                 <article @class(['bring-card','bring-direct-card'=>$directProduct]) data-categories="{{ json_encode(array_keys($pickerGroups[$item['product']])) }}">
                     @if(!$review && !$directProduct)<label class="bring-photo"><input type="checkbox" data-group hidden aria-label="All options of {{ $item['title'] }}">@else<div class="bring-photo">@endif
                         @if($photo)<img loading="lazy" decoding="async" src="{{ \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($photo) }}" referrerpolicy="no-referrer" alt="{{ $item['title'] }}">@else<span class="missing">Photo needed</span>@endif
@@ -341,8 +349,8 @@
                         <small class="bring-price">
                             @if(is_null($item['price']))Quote
                             @else
-                                @if($options->pluck('price')->unique()->count()>1)From @endif
-                                {{ '$'.number_format($options->min('price')/100, 2) }}
+                                @if($listed->pluck('price')->unique()->count()>1)From @endif
+                                {{ '$'.number_format($listed->min('price')/100, 2) }}
                             @endif
                         </small>
                         <details class="bring-variants">

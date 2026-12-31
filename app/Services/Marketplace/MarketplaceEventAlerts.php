@@ -51,6 +51,7 @@ class MarketplaceEventAlerts
                     }, 'identity_id');
                 });
         }
+        app(MakerSetupReminder::class)->deliver($this);
     }
 
     private function digest(int $member, \Carbon\CarbonInterface $now): void

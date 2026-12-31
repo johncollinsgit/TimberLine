@@ -3,6 +3,8 @@
 @section('content')
 <div class="page-shell narrow">
     <h1>Edit your public profile</h1>
+    <a class="text-link" href="{{ route('marketplace.public.maker.guide', $maker->id) }}">Shop launch</a>
+    @include('marketplace.partials.shop-window-editor')
     @if($maker->status === 'pending')
         <a class="button secondary" href="{{ route('marketplace.public.maker.shop-preview', $maker->id) }}">Preview shop</a>
     @endif

@@ -89,7 +89,9 @@ final class NightWatchController extends Controller
     {
         $data = $this->data($request);
 
-        return response()->view('marketplace.night-watch', compact('data'))->withHeaders([
+        $launchQueue = app(\App\Services\Marketplace\MakerLaunchGuide::class)->attention();
+
+        return response()->view('marketplace.night-watch', compact('data', 'launchQueue'))->withHeaders([
             'Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow',
         ]);
     }

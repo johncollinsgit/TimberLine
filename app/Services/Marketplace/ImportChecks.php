@@ -7,11 +7,14 @@ use Illuminate\Support\Str;
 /** Check only this preview. Never change catalog copy, inventory, or option keys. */
 final class ImportChecks
 {
-    public function inspect(array $items): array
+    public function inspect(array $items, ?array $catalog = null): array
     {
         $groups = collect($items)->groupBy('product');
+        // Other products still help spot copied descriptions and spelling mistakes.
+        // Only the options on this screen can generate a warning.
+        $context = $catalog === null ? $groups : collect($catalog)->groupBy('product');
         $phrases = $menus = $notes = [];
-        foreach ($groups as $id => $rows) {
+        foreach ($context as $id => $rows) {
             $item = $rows->first();
             $title = $this->words($item['title']);
             $words = explode(' ', $title);
@@ -51,13 +54,13 @@ final class ImportChecks
                     continue;
                 }
                 $other = reset($matches);
-                $otherText = $this->words(mb_substr($groups->get(array_key_first($matches))->first()['description'] ?? '', 0, 90));
+                $otherText = $this->words(mb_substr($context->get(array_key_first($matches))->first()['description'] ?? '', 0, 90));
                 if (str_starts_with($otherText, implode(' ', array_slice($tokens, 0, $i + 2)))) {
                     $notes[$id][] = "The description starts like “{$other}”. Check the product name and ingredients.";
                     break;
                 }
             }
-            $options = $rows->pluck('option')->filter()->mapWithKeys(fn ($v) => [strtolower(trim($v)) => trim($v)])->all();
+            $options = $context->get($id)->pluck('option')->filter()->mapWithKeys(fn ($v) => [strtolower(trim($v)) => trim($v)])->all();
             if (count($options) < 5) {
                 continue;
             }
@@ -69,7 +72,9 @@ final class ImportChecks
                     }
                 }
             }
-            foreach ($options as $key => $label) {
+            foreach ($rows->pluck('option')->filter()->unique() as $label) {
+                $label = trim($label);
+                $key = strtolower($label);
                 if (strlen($key) < 7 || strlen($key) > 50 || count($menus[$key] ?? []) !== 1) {
                     continue;
                 }
@@ -77,7 +82,7 @@ final class ImportChecks
                     if ($overlap < max(4, count($options) * 0.6)) {
                         continue;
                     }
-                    $others = $groups->get($peer)->pluck('option')->filter();
+                    $others = $context->get($peer)->pluck('option')->filter();
                     foreach ($others->take(60) as $candidate) {
                         $other = strtolower(trim($candidate));
                         if (isset($options[$other]) || strlen($other) > 50 || ! preg_match('/^[a-z ]+$/D', $other)) {
@@ -93,6 +98,29 @@ final class ImportChecks
             $photos = $rows->pluck('photo')->filter()->countBy();
             if ($photos->count() >= 3 && $photos->max() >= max(5, $rows->count() * .6)) {
                 $notes[$id][] = $photos->max().' options use the same photo. Check the option images.';
+            }
+        }
+
+        foreach ($groups as $id => $rows) {
+            // Only flag fields present in the source schema. Keep the original values intact.
+            if ($rows->contains(fn ($row) => array_key_exists('price', $row) && (! is_int($row['price']) || $row['price'] < 1))) {
+                $notes[$id][] = 'Check the price before listing.';
+            }
+            if ($rows->contains(fn ($row) => array_key_exists('photo', $row) && blank($row['photo']))) {
+                $notes[$id][] = 'A product photo is missing.';
+            }
+            $empty = $rows->filter(fn ($row) => ($row['reference']['quantity'] ?? null) === 0);
+            if ($empty->count() === $rows->count()) {
+                $notes[$id][] = 'Sold out on your website. Confirm stock before selling here.';
+            } elseif ($empty->isNotEmpty()) {
+                $label = trim((string) ($empty->first()['option'] ?? ''));
+                $notes[$id][] = $empty->count() === 1 && $label !== ''
+                    ? $label.' is sold out on your website.'
+                    : $empty->count().' of '.$rows->count().' options are sold out on your website.';
+            }
+            $byName = $rows->groupBy(fn ($row) => Str::lower(trim((string) ($row['option'] ?? ''))));
+            if ($byName->contains(fn ($group) => $group->pluck('price')->filter(fn ($price) => is_numeric($price))->unique()->count() > 1)) {
+                $notes[$id][] = 'The same option has different prices.';
             }
         }
 

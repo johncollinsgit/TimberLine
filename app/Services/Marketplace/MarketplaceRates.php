@@ -38,10 +38,16 @@ class MarketplaceRates
         return "The marketplace fee is {$labels['standard']} of merchandise, or {$labels['retail']} while your verified Everbranch Retail benefit is active. Processing at Markets & Makers checkout is {$labels['processing']} per paid order, shared by merchandise value. No listing or per-item fee. Fees use prices before marketplace-funded discounts and exclude tax and shipping. Refunds reverse the original supplier share proportionally.";
     }
 
-    public function global(): RateAgreement
+    public function publishedGlobal(): ?RateAgreement
     {
         $current = RateAgreement::where('scope_key', 'global')->latest('version')->first();
-        if ($current?->kind === self::STANDARD && $current->terms === self::terms(PilotPolicy::current())) {
+
+        return $current?->kind === self::STANDARD && $current->terms === self::terms(PilotPolicy::current()) ? $current : null;
+    }
+
+    public function global(): RateAgreement
+    {
+        if ($current = $this->publishedGlobal()) {
             return $current;
         }
 
