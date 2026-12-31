@@ -32,7 +32,7 @@
 @push('head')
     @if($preview)<meta name="robots" content="noindex,nofollow">@endif
     <link rel="stylesheet" href="{{ $art }}/showroom.css">
-    <script src="{{ $art }}/showroom.js" defer></script>
+    <script src="{{ $art }}/showroom.js?v=piece" defer></script>
 @endpush
 
 @unless($preview)

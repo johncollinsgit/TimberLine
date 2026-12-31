@@ -36,7 +36,7 @@ final class MarketDay
         return $dates->reject(fn ($date) => $date->hasCancellationNotice)->keyBy('slug');
     }
 
-    public function browse(Request $request, ?Identity $viewer, Collection $goods, Collection $listings, Collection $store, Collection $categories, Collection $saved): array
+    public function browse(Request $request, ?Identity $viewer, Collection $goods, Collection $listings, Collection $store, Collection $categories, Collection $saved, Collection $showcases): array
     {
         $requested = $request->validate(['market' => 'nullable|string|max:200'])['market'] ?? null;
         $preferred = $request->cookie(self::COOKIE);
@@ -53,19 +53,20 @@ final class MarketDay
         $place = $market ? $this->place($market) : 'Markets';
         $towns = Maker::where('status', 'approved')->whereNotIn('id', $blocked)->whereNotNull('city')->where('city', '<>', '')
             ->distinct()->orderBy('city')->limit(20)->pluck('city');
-        $collections = $categories->filter(fn ($category) => $category['labels'] || $goods->contains('category_slug', $category['slug']))
+        $collections = $categories->filter(fn ($category) => $category['labels'] || ! empty($category['discoverable']) || $goods->contains('category_slug', $category['slug']))
             ->map(function ($category) use ($goods) {
                 $category['photo'] ??= $goods->firstWhere('category_slug', $category['slug'])['photo_url'] ?? null;
 
                 return $category;
             });
-        $pool = $this->tiles($goods, $listings, $store, $blocked);
+        $pool = $this->tiles($goods, $listings, $store, $blocked, $showcases);
         $placement = app(MarketplaceLocalAds::class)->placement($request, 'shop');
         if ($placement && (collect($blocked)->contains($placement['ad']->maker_id)
             || ! Listing::inStock()->whereKey($placement['ad']->listing_id)->exists())) {
             $placement = null;
         }
-        $candidates = $pool->unique('maker.id')->values();
+        $priced = $pool->filter(fn ($tile) => isset($tile['price']));
+        $candidates = ($priced->isNotEmpty() ? $priced : $pool)->unique('maker.id')->values();
         $highlight = $placement ? $placement['ad']->maker : ($candidates->get(now('America/New_York')->dayOfYear % max(1, $candidates->count()))['maker'] ?? null);
         $picks = $highlight ? $pool->filter(fn ($item) => $item['maker']->is($highlight))->take(3) : collect();
         $shelves = [];
@@ -107,9 +108,9 @@ final class MarketDay
         return 'Markets';
     }
 
-    private function tiles(Collection $goods, Collection $listings, Collection $store, array $blocked): Collection
+    private function tiles(Collection $goods, Collection $listings, Collection $store, array $blocked, Collection $showcases): Collection
     {
-        $makers = Maker::where('status', 'approved')->whereIn('slug', $goods->pluck('maker_slug')->unique())->get()->keyBy('slug');
+        $makers = Maker::where('status', 'approved')->whereIn('slug', $goods->pluck('maker_slug')->concat($showcases->pluck('maker'))->unique())->get()->keyBy('slug');
         $tiles = collect();
         foreach ($goods as $item) {
             $maker = $makers->get($item['maker_slug']);
@@ -129,6 +130,12 @@ final class MarketDay
         foreach ($store as $card) {
             if ($card['selected'] && ($tile = StoreProductCards::tile($card)) && $tile['url'] && $tile['photo']) {
                 $tiles->push($tile);
+            }
+        }
+
+        foreach ($showcases as $showcase) {
+            if ($maker = $makers->get($showcase['maker'])) {
+                $tiles->push(['maker' => $maker] + $showcase['item']);
             }
         }
 

@@ -1,14 +1,22 @@
-@php($source = config('marketplace-makers.'.$maker->slug.'.source'))
+@php
+    $source = config('marketplace-makers.'.$maker->slug.'.source');
+    $storyImage = config('marketplace-makers.'.$maker->slug.'.story_image');
+    $showStory = filled($maker->story) && (filled($bio['practice'] ?? null) || mb_strlen($maker->story)>210);
+    $moreFields = collect(\App\Services\Marketplace\MakerProfile::FIELDS)->filter(fn($label,$field) =>
+        filled($bio[$field] ?? null) && ($field !== 'practice' || mb_strlen($bio[$field])>210));
+@endphp
+@if($source || $storyImage || $showStory || $moreFields->isNotEmpty())
 <details class="mm-profile-panel" id="maker-story"><summary>About {{ $maker->name }}</summary>
-    @if($storyImage = config('marketplace-makers.'.$maker->slug.'.story_image'))
+    @if($storyImage)
         <figure class="maker-story-photo"><img src="{{ $storyImage['src'] }}" width="1280" height="964" alt="{{ $storyImage['caption'] }}" loading="lazy"><figcaption>{{ $storyImage['caption'] }}</figcaption></figure>
     @endif
-    @if(filled($maker->story))<p class="preserve-lines">{{ $maker->story }}</p>@endif
-    <dl>@foreach(\App\Services\Marketplace\MakerProfile::FIELDS as $field => $label)
-        @if(filled($bio[$field] ?? null))<div><dt>{{ $label }}</dt><dd>{{ $bio[$field] }}</dd></div>@endif
+    @if($showStory)<p class="preserve-lines">{{ $maker->story }}</p>@endif
+    <dl>@foreach($moreFields as $field => $label)
+        <div><dt>{{ $label }}</dt><dd>{{ $bio[$field] }}</dd></div>
     @endforeach</dl>
     @if($source)<a class="text-link" href="{{ $source['url'] }}">{{ $source['label'] }}</a>@endif
 </details>
+@endif
 @if($businesses->isNotEmpty())
 <section class="mm-profile-panel" id="maker-businesses"><h2>Businesses &amp; projects</h2>
     <div class="profile-businesses">@foreach($businesses as $business)

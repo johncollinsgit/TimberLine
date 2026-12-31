@@ -161,6 +161,23 @@ class BringShopController extends Controller
 
     public function show(Request $request, int $id)
     {
+        if ($request->boolean('review') && $request->isMethod('GET') && ! $request->expectsJson() && ! $request->prefetch()
+            && ! $request->attributes->has('studio_maker')) {
+            // Never look up a private selection or disclose whether it exists to a visitor.
+            $viewer = $this->access->identity($request);
+            $public = Maker::where('status', 'approved')->find($id);
+            if ($public && ! $this->access->canPlanMarketDates($request, $public)
+                && \App\Services\Marketplace\MakerFeatures::visible($public, $viewer)) {
+                return redirect()->route('marketplace.public.maker', ['slug' => $public->slug, 'section' => 'products'])
+                    ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+            }
+            if (! $viewer) {
+                $request->session()->put('mm_import_review', ['maker' => $id, 'expires' => now()->addMinutes(15)->timestamp]);
+
+                return redirect()->route('marketplace.public.account', ['role' => 'maker'])
+                    ->header('Cache-Control', 'private, no-store')->header('Referrer-Policy', 'no-referrer');
+            }
+        }
         // Shopify opens the picker in a new tab, which may have no maker session.
         $store = filter_var($request->query('store'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($store && ! $request->expectsJson() && ! $request->attributes->has('studio_maker') && ! $this->access->identity($request)) {

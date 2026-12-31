@@ -9,6 +9,7 @@ use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
+use App\Services\Marketplace\ImportChecks;
 use App\Services\Marketplace\MakerPromise;
 use App\Services\Marketplace\ShopImportFile;
 use App\Services\Marketplace\ShopImportWebsite;
@@ -59,6 +60,23 @@ beforeEach(function () {
             "vase,,Double,125,PD,,,,\n".
             "bowl,Ash bowl,Blue,12.50,AB,Kitchen,,,active\n"),
     ];
+});
+
+it('flags copied descriptions, missing letters and repeated photos within a single import', function () {
+    $items = [];
+    foreach (['Hand Wash', 'Floor Soap'] as $name) {
+        foreach (['Lemon', 'Rose', 'Tea Tree', 'Lavender', 'Berry', 'Cedar', 'Mint', 'Springtime Linen'] as $i => $option) {
+            $items[] = ['product' => $name, 'title' => $name, 'description' => 'Our Floor Soap cleans tile.',
+                'option' => $name === 'Hand Wash' && $i === 7 ? 'Spingtime Linen' : $option,
+                'photo' => 'img-'.($name === 'Hand Wash' ? min($i, 2) : $i)];
+        }
+    }
+    $checks = new ImportChecks;
+    $result = $checks->inspect($items);
+    expect(array_keys($result))->toBe(['Hand Wash'])
+        ->and(implode(' ', $result['Hand Wash']))->toContain('Floor Soap', 'Springtime Linen', 'Spingtime Linen', '6 options')
+        ->and($checks->inspect(array_slice($items, 8)))->toBe([])
+        ->and($checks->inspect([['product' => 1, 'title' => 'Hand Wash']]))->toBe([]);
 });
 
 it('takes a maker straight to private shop setup after explicit agreement', function () {
@@ -387,6 +405,8 @@ it('imports a Squarespace storefront with grouped private options, USD sale pric
     $this->get($this->url)->assertOk()->assertSee($cdn.'cover.jpg')->assertSee($cdn.'2.jpg')->assertSee('0 in stock');
     $this->post($this->url.'/save', ['revision' => $draft->result['revision'], 'selected' => [$ocean['key']], 'next' => 'review'])
         ->assertRedirect($this->url.'?review=1');
+    $this->get(Str::beforeLast($this->url, '/bring').'?tab=products')->assertOk()
+        ->assertSee('Review 1 product')->assertSee($this->url.'?review=1')->assertDontSee('No products yet');
     $this->post($this->url.'/confirm', ['revision' => $draft->fresh()->result['revision'], 'confirm' => 1])->assertSessionHasNoErrors()
         ->assertSessionHas('status', 'Saved privately · 1 product · 1 option');
     $copy = Listing::sole();

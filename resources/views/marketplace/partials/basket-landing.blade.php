@@ -7,21 +7,34 @@
     @endif
 @endif
 <div class="home-frame mb-landing">
-    @if($term === '' && !$identity)
+    @if($term === '')
+        @php($crafts = app(\App\Services\Marketplace\MarketplaceShopCategories::class)->menu($identity))
+        @if($crafts->isNotEmpty())
         <section class="mb-crafts" aria-labelledby="craft-title">
             <div>
                 <h2 id="craft-title">Shop by craft</h2>
                 <a href="{{ route('marketplace.public.shop') }}">Shop all</a>
             </div>
-            <nav aria-label="Shop by craft">
-                @foreach(['art-prints' => 'Art prints', 'ceramics' => 'Pottery', 'jewelry' => 'Jewelry', 'candles' => 'Candles'] as $slug => $craft)
+            <nav aria-label="Shop by craft" style="--craft-count:{{ min(4,$crafts->count()) }}">
+                @foreach($crafts->take(8) as $slug => $craft)
                     <a href="{{ route('marketplace.public.shop.category', $slug) }}">
-                        <img src="/images/marketplace/categories/{{ $slug }}.jpg" alt="" loading="lazy">
-                        <span>{{ $craft }}</span>
+                        <img src="{{ $craft['photo'] ?: '/images/marketplace/welcome/market.webp' }}" alt="" loading="lazy">
+                        <span>{{ $craft['name'] }}</span>
                     </a>
                 @endforeach
             </nav>
         </section>
+        @push('head')
+        <style>
+            .mb-landing .mb-crafts nav{grid-template-columns:repeat(var(--craft-count),minmax(0,1fr))}
+            .mb-landing .mb-crafts img{max-height:210px}
+            .mb-landing .mb-crafts span{overflow-wrap:anywhere}
+            @media(max-width:760px){.mb-landing .mb-crafts nav{grid-template-columns:repeat(min(2,var(--craft-count)),minmax(0,1fr))}}
+        </style>
+        @endpush
+        @endif
+    @endif
+    @if($term === '' && !$identity)
         <section class="mb-start">
             <div>
                 <h2>Make something?</h2>

@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
 it('keeps the editorial Clips separate from Studio originals and honors owner removal and invitation status', function () {
+    config(['marketplace.basket_design_preview' => true, 'marketplace.profile' => 'markets']);
     $slug = 'nood-clean-foohcv';
     $this->maker->update(['slug' => $slug, 'name' => 'Nood Clean']);
     mmDeliverKit($this->maker, $this->identity);
@@ -38,34 +39,79 @@ it('keeps the editorial Clips separate from Studio originals and honors owner re
     $disk = Storage::disk('marketplace_video');
     $disk->put($folder.'/edition.json', json_encode(['maker' => $this->maker->id, 'slug' => $slug, 'clips' => ['which-scent', 'keep-the-pump', 'two-generations']]));
     $disk->put($folder.'/which-scent.mp4', 'editorial video');
+    $product = $shop.'/preview/which-scent';
+    $outside = 'noodclean.net/shop/p/';
+    $this->get($this->published.'/')->assertOk()->assertSee('Home & Cleaning')->assertSee('Preview only')->assertDontSee($outside);
+    $this->get($this->published.'/shop')->assertOk()->assertSee('Home & Cleaning')->assertSee('Preview only')->assertDontSee($outside);
+    $this->get($this->published.'/shop/category/home-cleaning')->assertOk()->assertSee($product);
+    $this->get($this->published.'/shop?q=Nood')->assertOk()->assertSee($product);
+    $this->get($this->published.'/shop?delivery=shipping')->assertOk()->assertDontSee($product);
     $this->get($shop)->assertOk()->assertSee($url)->assertSee('banner.webp')->assertSee('logo.webp')->assertDontSee('No products listed yet');
-    $this->get($shop.'?section=products')->assertOk()->assertSee('Hand soap refill')->assertSee('Laundry soap concentrate')->assertSee('https://www.noodclean.net/shop/p/dish-soap');
+    $this->get($shop.'?section=products')->assertOk()->assertSee('Hand soap refill')->assertSee('Laundry soap concentrate')->assertSee($shop.'/preview/dish-soap')->assertDontSee($outside);
     $this->get($shop.'/clips/dish-soap')->assertNotFound();
-    $this->get($url)->assertOk()->assertSee('Which scent gets your vote?')->assertSee('https://www.noodclean.net/shop/p/foaming-hand-soap')->assertSee($file);
-    $this->get($shop.'/clips/keep-the-pump')->assertOk()->assertSee('https://www.noodclean.net/shop/p/32-oz-foaming-hand-soap-refill');
-    $this->get($shop.'/clips/two-generations')->assertOk()->assertSee('https://www.noodclean.net/shop/p/laundry-soap-12-gallon');
+    $this->get($url)->assertOk()->assertSee('Which scent gets your vote?')->assertSee($product)->assertSee($file)->assertDontSee($outside);
+    $this->get($shop.'/clips/keep-the-pump')->assertOk()->assertSee($shop.'/preview/keep-the-pump');
+    $this->get($shop.'/clips/two-generations')->assertOk()->assertSee($shop.'/preview/two-generations');
+    $this->get($product)->assertOk()->assertSee('Not available to order yet')->assertSee('Follow Nood Clean')->assertDontSee($outside);
+    $this->get($product)->assertSee('$12.00')->assertSee('Eucalyptus Spearmint')->assertSee('14 photos')->assertDontSee('Add to bag');
+    $this->get($shop.'/preview/32oz-laundry-soap-concentrate')->assertOk()->assertSee('Springtime Linen')
+        ->assertSee('Clean Baby')->assertDontSee('Spingtime Linen')->assertSee('value="Beach Vibe" data-index="0"', false);
+    $catalog = collect(\App\Services\Marketplace\MakerFeatures::products($this->maker, null))->pluck('catalog');
+    expect($catalog)->toHaveCount(15)
+        ->and($catalog->sum(fn ($row) => max(1, count($row['options']))))->toBe(55)
+        ->and($catalog->pluck('photos')->flatten()->unique())->toHaveCount(63);
     $this->get($file.'?download=1')->assertDownload('which-scent.mp4');
     $this->get($file, ['Range' => 'bytes=0-2'])->assertStatus(206);
     foreach (['kit.json', 'edition.json', 'clip-1.mp4', 'phone.jpg', 'desktop.jpg', 'other.mp4'] as $name) {
         $this->get($shop.'/features/'.$name)->assertNotFound();
     }
     $this->post($toggle, ['visible' => 0])->assertForbidden();
+    $review = $this->published.'/maker/'.$this->maker->id.'/bring?review=1';
+    $this->get($review)->assertRedirect($shop.'?section=products');
     $other = Identity::create(['email' => 'not-this-shop@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $other->id])->post($toggle, ['visible' => 0])->assertForbidden();
+    $this->get($review)->assertRedirect($shop.'?section=products');
+    $this->post($this->published.'/maker/'.$this->maker->id.'/bring/confirm', ['confirm' => 1, 'revision' => (string) Str::uuid()])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio)->assertOk()->assertSee('Hide from shop');
     $this->post($toggle, ['visible' => 0])->assertRedirect($this->studio.'#features');
+    $this->get($product)->assertNotFound();
+    $this->get($this->published.'/shop/category/home-cleaning')->assertOk()->assertDontSee($product);
     $this->get($shop)->assertOk()->assertDontSee($url)->assertSee('keep-the-pump');
     $this->get($url)->assertNotFound();
     $this->get($file)->assertNotFound();
     $this->get($this->studio.'/files/clip-1.mp4')->assertOk();
     $this->post($this->studio.'/features/dish-soap', ['visible' => 0])->assertRedirect();
-    $this->get($shop.'?section=products')->assertOk()->assertDontSee('https://www.noodclean.net/shop/p/dish-soap');
+    $this->get($shop.'?section=products')->assertOk()->assertDontSee($shop.'/preview/dish-soap')->assertDontSee($outside);
     $this->post($toggle, ['visible' => 1])->assertRedirect();
     $this->get($url)->assertOk();
     $this->maker->update(['status' => 'pending']);
     $this->get($url)->assertNotFound();
     $this->get($file)->assertNotFound();
     expect(MakerVideo::count())->toBe(0)->and(Listing::count())->toBe(0);
+});
+
+it('keeps preview links on the marketplace and resolves only matching public listings for that shop', function () {
+    $slug = 'nood-clean-foohcv';
+    $this->maker->update(['slug' => $slug, 'name' => 'Nood Clean']);
+    mmDeliverKit($this->maker, $this->identity);
+    $folder = \App\Services\Marketplace\MakerFeatures::folder($this->maker);
+    Storage::disk('marketplace_video')->put($folder.'/edition.json', json_encode(['maker' => $this->maker->id, 'slug' => $slug, 'clips' => ['which-scent', 'keep-the-pump', 'two-generations']]));
+    $product = $this->published.'/makers/'.$slug.'/preview/which-scent';
+    $url = $this->published.'/makers/'.$slug.'/clips/which-scent';
+    $outside = 'noodclean.net/shop/p/';
+    $listing = $this->maker->listings()->create(['slug' => 'local-soap', 'title' => 'Soap pump', 'category' => 'Home & Cleaning', 'price_cents' => 1500,
+        'status' => 'pending', 'stock_quantity' => 3, 'description' => 'Draft only', 'images' => ['/test.jpg']]);
+    $this->maker->update(['private_details' => array_replace($this->maker->private_details ?? [], ['import_references' => [
+        $listing->id => ['product_id' => config('marketplace-makers.'.$slug.'.clips.which-scent.source_product_id')],
+    ]])]);
+    $this->get($product)->assertOk()->assertSee('Not available to order yet')->assertSee('Follow Nood Clean')->assertDontSee('Draft only')->assertDontSee($outside);
+    $listing->update(['status' => 'approved']);
+    $native = $this->published.'/products/local-soap';
+    $this->get($product)->assertRedirect($native);
+    $this->get($url)->assertOk()->assertSee($native)->assertDontSee($outside);
+    $this->get($this->published.'/shop/category/home-cleaning')->assertOk()->assertSee($native)->assertDontSee($product);
+    $listing->update(['status' => 'pending']);
+    $this->get($product)->assertOk()->assertDontSee($native);
 });
 
 function mmDeliverKit(Maker $maker, Identity $owner): string
@@ -128,6 +174,18 @@ it('only saves a studio gift as a private draft once even when submission fields
     $this->post($url, ['version' => $hash])->assertRedirect($this->studio.'/'.$video->id);
     expect(MakerVideo::count())->toBe(1);
     Queue::assertNothingPushed();
+});
+
+it('resumes an import review for its owner and keeps another maker out', function () {
+    $review = $this->published.'/maker/'.$this->maker->id.'/bring?review=1';
+    $password = 'demo-only-password';
+    \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $this->identity->id, 'version' => 1,
+        'password_hash' => \Illuminate\Support\Facades\Hash::make($password)]);
+    $this->get($review)->assertRedirect(route('marketplace.public.account', ['role' => 'maker']));
+    $this->post(route('marketplace.public.password.login'), ['role' => 'maker', 'email' => $this->identity->email, 'password' => $password])
+        ->assertRedirect($review)->assertSessionMissing('mm_import_review');
+    $this->get($review)->assertOk();
+    $this->get($this->published.'/maker/999999/bring?review=1')->assertForbidden();
 });
 
 it('resumes an emailed studio link only after the intended owner signs in', function () {

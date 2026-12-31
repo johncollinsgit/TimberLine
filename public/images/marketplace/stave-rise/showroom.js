@@ -315,4 +315,6 @@
         catalog.append(piece);
         piece = null;
     });
+    const linked = pieces.find(item => '#' + item.id === location.hash);
+    if (linked) display(linked);
 })();

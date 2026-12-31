@@ -7,6 +7,8 @@
         @foreach($products as $card)
             @if($card['kind'] === 'ad')
                 @include('marketplace.partials.home-local-ad', ['placement' => $card['item']])
+            @elseif($card['kind'] === 'showcase')
+                @include('marketplace.partials.showcase-card')
             @elseif($card['kind'] === 'listing')
                 @php($listing = $card['item'])
                 <article class="shop-maker-card" id="home-listing-{{ $listing->id }}">
@@ -86,7 +88,13 @@
     @component('marketplace.partials.home-shelf', ['key' => 'makers', 'label' => $search ? 'Makers' : 'Meet your neighbors', 'url' => route('marketplace.public.makers', $search)])
         @foreach($makers as $maker)
             <a class="home-maker" href="{{ route('marketplace.public.maker', $maker->slug) }}">
-                @include('marketplace.partials.craft-avatar')
+                @if(!$maker->avatarUrl() && config('marketplace-makers.'.$maker->slug.'.clips') && \App\Services\Marketplace\MakerFeatures::visible($maker, $identity))
+                    <img class="craft-avatar" src="{{ \App\Services\Marketplace\MakerFeatures::artwork($maker,'logo.webp') }}" alt="" width="44" height="44" loading="lazy">
+                @elseif(!$maker->avatarUrl() && ($work = config('marketplace-makers.'.$maker->slug.'.welcome_photo')) && !config('marketplace-makers.'.$maker->slug.'.clips'))
+                    <img class="craft-avatar" src="{{ $work }}" alt="" width="44" height="44" loading="lazy">
+                @else
+                    @include('marketplace.partials.craft-avatar')
+                @endif
                 <span><strong>{{ $maker->name }}</strong>{{ $maker->city }}</span>
             </a>
         @endforeach

@@ -19,9 +19,10 @@
 @endpush
 @php
     $showClips = collect($features)->filter(fn ($item) => isset($item['duration']));
-    $moreGoods = collect($features)->filter(fn ($item) => isset($item['photo']));
+    $moreGoods = collect($features)->filter(fn ($item) => isset($item['photo']) && !$item['native']);
 @endphp
-<p class="mf-credit">@if($showClips->isNotEmpty())Clips by {{ \App\Services\Marketplace\MarketplaceBrand::name() }} · @endif Shop on {{ $maker->name }}’s site</p>
+@if($section !== 'products' && $showClips->isNotEmpty())
+<p class="mf-credit">Clips by {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</p>
 <div class="mf-grid">
     @foreach($showClips as $key => $feature)
         <article>
@@ -29,17 +30,18 @@
                 <img src="{{ \App\Services\Marketplace\MakerFeatures::artwork($maker, $key.'.jpg') }}" alt="" width="270" height="480">
                 <span><svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12" fill="currentColor"><path d="M3 1 15 8 3 15Z"/></svg>{{ $feature['duration'] }}</span>
             </a>
-            <a class="mf-item" href="{{ $feature['url'] }}" rel="external noopener">{{ $feature['product'] }}</a>
+            <a class="mf-item" href="{{ $feature['url'] }}">{{ $feature['product'] }}</a>
         </article>
     @endforeach
 </div>
+@endif
 @if($moreGoods->isNotEmpty() && ($section === 'products' || $showClips->isEmpty()))
     <div class="mf-grid mf-more-items">
         @foreach($moreGoods as $more)
-            <a class="mf-more" rel="external noopener" href="{{ $more['url'] }}">
+            <a class="mf-more" href="{{ $more['url'] }}">
                 <img src="{{ $more['photo'] }}" alt="" width="320" height="320" loading="lazy">
                 {{ $more['product'] }}
-                @if($more['size'])<small>{{ $more['size'] }}</small>@endif
+                <small>@isset($more['catalog'])<b>&#36;{{ number_format($more['catalog']['price_cents']/100, 2) }}</b>@if(!empty($more['size'])) · @endif@endisset{{ $more['size'] ?? '' }}</small>
             </a>
         @endforeach
     </div>

@@ -35,7 +35,7 @@
         </a>
         <h1>{{ $item['title'] }}</h1>
         <div class="mf-actions">
-            <a href="{{ $item['url'] }}" rel="external noopener">Shop {{ Str::lower($item['product']) }}</a>
+            <a href="{{ $item['url'] }}">View {{ Str::lower($item['product']) }}</a>
             <a href="{{ $media('mp4') }}?download=1" download>Download</a>
         </div>
         <small>By {{ \App\Services\Marketplace\MarketplaceBrand::name() }} · {{ $item['duration'] }}</small>

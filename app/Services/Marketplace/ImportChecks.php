@@ -1,0 +1,108 @@
+<?php
+
+namespace App\Services\Marketplace;
+
+use Illuminate\Support\Str;
+
+/** Check only this preview. Never change catalog copy, inventory, or option keys. */
+final class ImportChecks
+{
+    public function inspect(array $items): array
+    {
+        $groups = collect($items)->groupBy('product');
+        $phrases = $menus = $notes = [];
+        foreach ($groups as $id => $rows) {
+            $item = $rows->first();
+            $title = $this->words($item['title']);
+            $words = explode(' ', $title);
+            // Index adjacent nouns once instead of comparing all descriptions pairwise.
+            for ($i = 0; $i < count($words) - 1; $i++) {
+                $pair = $words[$i].' '.$words[$i + 1];
+                if (strlen($pair) >= 8) {
+                    $phrases[$pair][$id] = $item['title'];
+                }
+            }
+            $options = [];
+            foreach ($rows as $row) {
+                $opt = trim($row['option'] ?? '');
+                if ($opt !== '' && mb_strlen($opt) <= 50 && preg_match('/^[a-z ]+$/iD', $opt)) {
+                    $options[strtolower($opt)] = $opt;
+                }
+            }
+            if (count($options) >= 5) {
+                foreach ($options as $key => $label) {
+                    $menus[$key][$id] = $label;
+                }
+            }
+        }
+        // A rare spelling that differs by one letter from a nearly identical option menu.
+        foreach ($groups as $id => $rows) {
+            $item = $rows->first();
+            $title = $this->words($item['title']);
+            $first = $this->words(mb_substr($item['description'] ?? '', 0, 90));
+            if ($first === '') {
+                $first = $title;
+            }
+            $tokens = explode(' ', $first);
+            for ($i = 0; $i < min(5, count($tokens) - 1); $i++) {
+                $pair = $tokens[$i].' '.$tokens[$i + 1];
+                $matches = $phrases[$pair] ?? [];
+                if (count($matches) !== 1 || isset($matches[$id]) || str_contains($first, $title)) {
+                    continue;
+                }
+                $other = reset($matches);
+                $otherText = $this->words(mb_substr($groups->get(array_key_first($matches))->first()['description'] ?? '', 0, 90));
+                if (str_starts_with($otherText, implode(' ', array_slice($tokens, 0, $i + 2)))) {
+                    $notes[$id][] = "The description starts like “{$other}”. Check the product name and ingredients.";
+                    break;
+                }
+            }
+            $options = $rows->pluck('option')->filter()->mapWithKeys(fn ($v) => [strtolower(trim($v)) => trim($v)])->all();
+            if (count($options) < 5) {
+                continue;
+            }
+            $peers = [];
+            foreach ($options as $key => $value) {
+                foreach (array_slice($menus[$key] ?? [], 0, 12, true) as $peer => $_) {
+                    if ($peer !== $id) {
+                        $peers[$peer] = ($peers[$peer] ?? 0) + 1;
+                    }
+                }
+            }
+            foreach ($options as $key => $label) {
+                if (strlen($key) < 7 || strlen($key) > 50 || count($menus[$key] ?? []) !== 1) {
+                    continue;
+                }
+                foreach (array_slice($peers, 0, 12, true) as $peer => $overlap) {
+                    if ($overlap < max(4, count($options) * 0.6)) {
+                        continue;
+                    }
+                    $others = $groups->get($peer)->pluck('option')->filter();
+                    foreach ($others->take(60) as $candidate) {
+                        $other = strtolower(trim($candidate));
+                        if (isset($options[$other]) || strlen($other) > 50 || ! preg_match('/^[a-z ]+$/D', $other)) {
+                            continue;
+                        }
+                        if (strlen($other) > strlen($key) && levenshtein($key, $other) === 1) {
+                            $notes[$id][] = "Did you mean “{$candidate}” instead of “{$label}”?";
+                            break 2;
+                        }
+                    }
+                }
+            }
+            $photos = $rows->pluck('photo')->filter()->countBy();
+            if ($photos->count() >= 3 && $photos->max() >= max(5, $rows->count() * .6)) {
+                $notes[$id][] = $photos->max().' options use the same photo. Check the option images.';
+            }
+        }
+
+        return $notes;
+    }
+
+    private function words(string $text): string
+    {
+        $text = preg_replace('/\b\d+(?:[.\/]\d+)?\s*(?:fl\s*)?(?:oz|ounce[s]?|ml|lb|gallon[s]?)\b/i', ' ', $text);
+
+        return trim(preg_replace('/[^\pL]+/u', ' ', Str::lower($text)));
+    }
+}

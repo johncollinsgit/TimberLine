@@ -17,24 +17,27 @@ final class HomeProducts
 
     public function __construct(private PublicDiscovery $discovery, private MarketplaceLocalAds $ads, private StoreProductCards $storeCards) {}
 
-    public function cards(Request $request, ?Identity $identity, string $term): Collection
+    public function cards(Request $request, ?Identity $identity, string $term, ?Collection $shopLinks = null): Collection
     {
+        $links = $shopLinks ?? app(ShowcaseProducts::class)->items($identity, $term);
         if ($term !== '') {
             [$listings, $store, $goods] = $this->discovery->products($term);
 
-            return $this->collectCards($listings, $store, $goods);
+            return $this->collectCards($listings, $store, $goods)->concat($links);
         }
 
         // A saved card may be from an older tab than the latest home visit.
-        $turn = $request->session()->pull('marketplace_saved_home_turn')
+        $turn = $shopLinks !== null ? now()->dayOfYear : $request->session()->pull('marketplace_saved_home_turn')
             ?? (($request->session()->get('marketplace_home_turn') ?? random_int(0, 999999)) + 1) % 1000000000;
-        $request->session()->put('marketplace_home_turn', $turn);
+        if ($shopLinks === null) {
+            $request->session()->put('marketplace_home_turn', $turn);
+        }
         $follows = $identity ? DB::table('marketplace_maker_follows as f')
             ->join('marketplace_makers as m', 'm.id', '=', 'f.maker_id')->where('f.identity_id', $identity->id)
             ->where('m.status', 'approved')->pluck('m.id', 'm.slug') : collect();
         $blocked = $identity ? app(MakerCommunity::class)->blockedShops($identity)->pluck('maker_id') : collect();
         $cards = collect();
-        $placement = $this->ads->placement($request, 'home');
+        $placement = $shopLinks === null ? $this->ads->placement($request, 'home') : null;
         if ($placement) {
             $ad = $placement['ad'];
             if (! $blocked->contains($ad->maker_id) && filled($ad->photo_url)
@@ -44,12 +47,12 @@ final class HomeProducts
             }
         }
 
-        // Referrals without a stock feed remain in Shop and search. Don't infer availability
-        // from a reviewed URL or fetch a remote store during a homepage request.
+        // Signed-off display pieces and maker links have their own non-checkout cards.
         $cutoff = now()->subDays(30)->startOfSecond();
         $groups = $this->inventory($follows, $blocked, $cutoff)
+            ->concat($links->reject(fn ($link) => $cards->contains('maker', $link['maker'])))
             ->groupBy('maker')->map(function ($choices) use ($turn) {
-                return $choices->groupBy('fresh')->sortKeysDesc()
+                return $choices->groupBy(fn ($card) => $card['kind'] === 'showcase' ? 0 : ($card['fresh'] ? 2 : 1))->sortKeysDesc()
                     ->flatMap(fn ($tier) => $this->rotate($tier, $turn));
             });
 
@@ -84,7 +87,8 @@ final class HomeProducts
                 }
                 $next->splice($start + $turn % ($last - $start + 1), 0, $partner);
             }
-            $cards = $cards->concat($next);
+            // Lead each round with stocked goods. Give every maker a turn before repeating a shop.
+            $cards = $cards->concat($next->sortBy(fn ($card) => $card['kind'] === 'showcase' ? 1 : 0));
         }
 
         return $cards->take(self::SIZE)->values();

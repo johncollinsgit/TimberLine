@@ -11,14 +11,17 @@
         </div>
     </section>
     @if($savedFinds->isEmpty() && !$recentMaker)
+        @php($availableCrafts = app(\App\Services\Marketplace\MarketplaceShopCategories::class)->menu($identity ?? null)->take(4))
+        @if($availableCrafts->isNotEmpty())
         <nav aria-label="Browse collections" class="bag-collections">
-            @foreach(['candles' => 'Candles', 'ceramics' => 'Pottery', 'jewelry' => 'Jewelry', 'art-prints' => 'Art & Prints'] as $slug => $label)
+            @foreach($availableCrafts as $slug => $craft)
                 <a href="{{ route('marketplace.public.shop.category', $slug) }}">
-                    <img src="/images/marketplace/categories/{{ $slug }}.jpg" alt="" width="240" height="158">
-                    {{ $label }}
+                    <img src="{{ $craft['photo'] ?: '/images/marketplace/welcome/market.webp' }}" alt="" width="240" height="158">
+                    {{ $craft['name'] }}
                 </a>
             @endforeach
         </nav>
+        @endif
     @endif
     @if($savedFinds->isNotEmpty())
         <section class="panel" aria-labelledby="bag-saved-title">
