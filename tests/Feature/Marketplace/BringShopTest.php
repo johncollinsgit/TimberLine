@@ -408,12 +408,19 @@ it('imports a Squarespace storefront with grouped private options, USD sale pric
         ->and(Listing::publiclyVisible()->count())->toBe(0);
     $web->catalog = $base + ['items' => [$cup, $plate]];
     expect($web->preview('studio.example.test/shop/pots')['items'])->toHaveCount(2);
+    $placeholder = 'https://static1.squarespace.com/static/studio/shop/plate/1234/';
+    $web->catalog['items'][1]['assetUrl'] = $placeholder;
+    $web->catalog['items'][1]['items'] = $photos;
+    $web->catalog['items'][1]['structuredContent']['variants'][0]['mainImage'] = ['assetUrl' => $placeholder.'?format=300w'];
+    $fallback = $web->preview('studio.example.test/shop');
+    expect($fallback['items'][2]['photo'])->toBe($cdn.'1.jpg')
+        ->and($fallback['galleries'][$dish['product']])->toBe(array_column($photos, 'assetUrl'));
     $web->catalog['items'][0]['structuredContent']['variants'][1]['salePriceMoney']['currency'] = 'CAD';
     $web->catalog['items'][1]['workflowState'] = 0;
     $filtered = $web->preview('studio.example.test/shop');
     expect($filtered['partial'])->toBeTrue()->and(array_column($filtered['items'], 'key'))->toBe([$sand['key']]);
     expect(fn () => $web->preview('studio.example.test/shop/p/other'))->toThrow(\Illuminate\Validation\ValidationException::class);
-    expect($web->requests)->toBe(array_map(fn ($s) => 'https://studio.example.test/shop'.$s.'?format=json', ['', '/p/cup', '/pots', '', '/p/other']));
+    expect($web->requests)->toBe(array_map(fn ($s) => 'https://studio.example.test/shop'.$s.'?format=json', ['', '/p/cup', '/pots', '', '', '/p/other']));
 });
 
 it('reads only explicit Shopify USD variants from an owner-supplied page and does not import starting prices', function () {

@@ -154,6 +154,12 @@ final class SquarespaceWebsiteCatalog
             return null;
         }
 
+        // Without a filename the static asset path returns a gray placeholder
+        // with HTTP 200. Prefer the first real photo in the product gallery.
+        if (str_ends_with((string) parse_url($url, PHP_URL_PATH), '/')) {
+            return null;
+        }
+
         return in_array(parse_url($url, PHP_URL_HOST), ['images.squarespace-cdn.com', 'static1.squarespace.com'], true)
             ? $url : null;
     }
