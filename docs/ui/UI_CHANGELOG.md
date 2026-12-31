@@ -6,6 +6,10 @@ The directory and suggested shops use the same banner selection as the public sh
 
 Shop opens with product collections, a featured maker and fresh finds. The Categories drawer lists populated categories and maker shortcuts. Market dates stay below the products unless the shopper selects or saves a market.
 
+## Markets & Makers / Nood Clean
+
+The shop welcome uses the photo from Nood Clean’s Our Story page. Its higher crop keeps the group in view on wide screens. The third Clip and download retain their original links.
+
 ## Markets & Makers / Nood Clean catalog
 
 Nood Clean’s Products tab shows the full public collection, including products featured in Clips. Visitors can browse photos and scents and see prices before orders open. Makers can resume a saved website selection from Products. Guest review links go through sign-in and require shop ownership.

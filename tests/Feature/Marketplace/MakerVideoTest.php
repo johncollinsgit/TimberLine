@@ -54,7 +54,9 @@ it('keeps the editorial Clips separate from Studio originals and honors owner re
     $this->get($this->published.'/shop/category/home-cleaning')->assertOk()->assertSee($product);
     $this->get($this->published.'/shop?q=Nood')->assertOk()->assertSee($product);
     $this->get($this->published.'/shop?delivery=shipping')->assertOk()->assertDontSee($product);
-    $this->get($shop)->assertOk()->assertSee($url)->assertSee('banner.webp')->assertSee('logo.webp')->assertDontSee('No products listed yet');
+    $this->get($shop)->assertOk()->assertSee($url)->assertSee('banner.webp')->assertSee('logo.webp')->assertDontSee('No products listed yet')
+        ->assertSeeText('Meet Nood Clean')->assertSee('IMG_8392.jpg')->assertSee('class="welcome-align-top"', false)->assertDontSee('IMG_8289.JPG')
+        ->assertSee($shop.'/clips/two-generations');
     $this->get($shop.'?section=products')->assertOk()->assertSee('Hand soap refill')->assertSee('Laundry soap concentrate')->assertSee($shop.'/preview/dish-soap')->assertDontSee($outside);
     $this->get($shop.'/clips/dish-soap')->assertNotFound();
     $this->get($url)->assertOk()->assertSee('Which scent gets your vote?')->assertSee($product)->assertSee($file)->assertDontSee($outside);
