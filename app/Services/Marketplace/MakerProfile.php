@@ -104,6 +104,37 @@ class MakerProfile
         return $active ? $link : null;
     }
 
+    /** The directory and the shop use the same public artwork, in the same order. */
+    public function shopBanner(Maker $maker, bool $hasFeatures, ?string $productPhoto = null): ?string
+    {
+        return $this->coverImage($maker)
+            ?: ($hasFeatures ? MakerFeatures::artwork($maker, 'banner.webp') : $productPhoto);
+    }
+
+    public function directoryIntro(Maker $maker): string
+    {
+        $profile = $maker->private_details['public_profile'] ?? [];
+        $editorial = config('marketplace-makers.'.$maker->slug, []);
+        $practice = array_key_exists('practice', $profile)
+            ? $profile['practice']
+            : ($editorial['directory_intro'] ?? $editorial['practice'] ?? null);
+        foreach ([$practice, $maker->story] as $text) {
+            $copy = str((string) $text)->squish()->toString();
+            $first = preg_split('/(?<=[.!?])\s+/u', $copy, 2)[0];
+            if ($first !== '' && mb_strlen($first) <= 85) {
+                return $first;
+            }
+        }
+
+        // Don't chop a biography mid-sentence. Only use public goods from the directory query.
+        $example = $maker->listings->first();
+        if ($example && filled($example->title) && mb_strlen($example->title) <= 62) {
+            return 'From the shop · '.$example->title;
+        }
+
+        return filled($maker->city) ? 'Meet the maker behind '.$maker->name.'.' : 'Meet '.$maker->name.'.';
+    }
+
     public function coverImage(Maker $maker): ?string
     {
         $photo = array_key_first($this->photos($maker));

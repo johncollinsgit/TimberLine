@@ -3,6 +3,7 @@
 // Editorial starting points for existing public channels. Makers can edit their own profile.
 return [
     'nood-clean-foohcv' => [
+        'directory_intro' => 'Jim, Deana and Jessica make soaps for laundry, dishes and home.',
         'catalog' => json_decode(file_get_contents(__DIR__.'/../resources/data/marketplace/nood-clean.json'), true, flags: JSON_THROW_ON_ERROR),
         'collection' => 'Home & Cleaning',
         'welcome' => ['profile' => 'Meet Jim and Deana', 'clip' => 'two-generations'],
@@ -56,6 +57,7 @@ return [
         ],
     ],
     'stave-and-rise' => [
+        'directory_intro' => 'Explore barrel bars, wine displays and arcade tables.',
         'welcome' => ['profile' => 'From barrel to gathering place'],
         'welcome_photo' => '/images/marketplace/stave-rise/cocktail.webp',
         'practice' => 'Stave & Rise curates the collection in Powdersville. Carolina Barrel Company builds each piece. Try raising the shelves or changing the wood finish in the virtual showroom.',
@@ -70,6 +72,7 @@ return [
         ],
     ],
     'john-collins-moloul' => [
+        'directory_intro' => 'John shares life behind the scenes at Modern Forestry.',
         'story_image' => ['src' => '/images/marketplace/modern-forestry/founders.webp', 'caption' => 'John and Sarah Collins, from the Modern Forestry family archive.'],
         'location' => 'Upstate South Carolina',
         'experience' => 'Making and selling candles with Sarah since 2015',
@@ -79,6 +82,7 @@ return [
         'source' => ['label' => 'The Modern Forestry story', 'url' => 'https://theforestrystudio.com/pages/blog'],
     ],
     'free-range-humanity-d8xcnj' => [
+        'directory_intro' => 'John and Sarah talk about running a family business.',
         'location' => 'Upstate South Carolina',
         'experience' => 'Started as a podcast around 2017',
         'practice' => 'John and Sarah Collins started Free Range Humanity as a podcast. They share conversations about becoming your own boss and building a business together.',
@@ -86,6 +90,7 @@ return [
         'why' => 'To explore how independent work can leave room for the life you want to live.',
     ],
     'modern-forestry-nmeiji' => [
+        'directory_intro' => 'John and Sarah pour soy candles with cotton and cedar wicks.',
         'welcome' => ['film' => 'From an Empty Booth to a Candle Shop', 'profile' => 'Meet John and Sarah'],
         'cover_image' => '/images/marketplace/modern-forestry-story-cover.webp',
         'gallery' => [
@@ -101,6 +106,7 @@ return [
         'source' => ['label' => 'Read their founding story', 'url' => 'https://theforestrystudio.com/pages/blog'],
     ],
     'evergrove-software-xwu72m' => [
+        'directory_intro' => 'Meet the team that builds the software behind Markets & Makers.',
         'location' => 'Upstate South Carolina',
         'practice' => 'Evergrove Software builds Everbranch, the software behind Markets & Makers. Its tools help small teams run a shop, organize work and publish videos.',
         'drive' => 'The team works on the everyday handoffs shop owners face, including getting a product online and getting an order into the right hands.',

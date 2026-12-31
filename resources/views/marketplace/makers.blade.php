@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Meet the makers')
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/makers-directory.css">
+    <link rel="stylesheet" href="/images/marketplace/basket/makers-directory.css?v=shop-covers">
 @endpush
 @section('content')
 <div class="page-shell craft-directory ms-makers">
