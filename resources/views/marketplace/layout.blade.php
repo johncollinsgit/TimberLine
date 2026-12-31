@@ -52,7 +52,7 @@
         <script src="/images/marketplace/account-center.js" defer></script>
     @endif
     @if($showOpening || request()->routeIs('marketplace.public.opening'))
-        <link rel="stylesheet" href="/images/marketplace/opening.css">
+        <link rel="stylesheet" href="/images/marketplace/opening.css?v=2">
         <script src="/images/marketplace/opening.js?v=2" defer></script>
     @endif
 </head>

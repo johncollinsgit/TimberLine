@@ -2,6 +2,10 @@
 
 Shop headers frame an existing photo beside the maker’s name, with a stacked phone layout and a product link. Owners can compare the two crops, resume a website or CSV selection, review listing visibility and stock, preview a post and Clips, or request a reminder. Night Watch lists unresolved import failures and stalled shops under Growth → Makers.
 
+## Markets & Makers / Shopper opening
+
+The guest banner and early access form announce the market opening for shoppers in late January 2027. Visitors can browse makers now and request an email when the market opens.
+
 ## Markets & Makers / First sale
 
 Shop setup resumes a saved website or CSV selection. A maker without a confirmed pickup spot can find a market or choose another delivery method. Stock settings open the relevant product option. The setup page distinguishes product approval, payout setup and checkout availability.

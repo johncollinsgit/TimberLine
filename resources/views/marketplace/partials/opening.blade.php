@@ -7,12 +7,12 @@
     @endif
 </div>
 <div class="mm-opening-content">
-    <div class="mm-opening-date">Opening January 2027</div>
+    <div class="mm-opening-date">{{ \App\Services\Marketplace\OpeningAnnouncement::SHOPPER_OPENING }}</div>
     <h2 id="mm-opening-title">Find us between Saturdays.</h2>
-    <p>Meet local makers and shop their work all week.</p>
+    <p>Meet local makers and save your favorite finds now.</p>
     <form action="{{ route('marketplace.public.opening.signup') }}" method="post" data-opening-form>
         @csrf
-        <label for="mm-opening-email">Email me when {{ $marketBrand::name() }} opens</label>
+        <label for="mm-opening-email">Email me when the market opens</label>
         <div class="mm-opening-fields">
             <input id="mm-opening-email" name="email" type="email" autocomplete="email" placeholder="Email address" maxlength="254" required>
             <button type="submit">Notify me</button>

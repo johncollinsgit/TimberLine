@@ -20,7 +20,7 @@ final class OpeningController extends Controller
         abort_if($request->session()->has('marketplace_identity') || auth()->check(), 403);
         $data = $request->validate(['email' => ['required', 'string', 'max:254', 'email:rfc']]);
         $saved = $opening->subscribe($data['email']);
-        $message = $saved ? 'You’re on the list. We’ll email you when we open.' : 'The January signup has closed.';
+        $message = $saved ? 'You’re on the list. We’ll email you when the market opens.' : 'The January signup has closed.';
 
         if ($request->expectsJson()) {
             return response()->json(['message' => $message], $saved ? 200 : 410);
