@@ -6,7 +6,7 @@ use DOMDocument;
 use DOMXPath;
 use Illuminate\Validation\ValidationException;
 
-/** Read an owner-supplied page and, for Shopify shops and collections, its public catalog. Never follow links or run scripts. */
+/** Read an owner-supplied page and its supported same-host public catalog. Never run storefront scripts. */
 class ShopImportWebsite
 {
     public function __construct(private ShopImportFile $file) {}
@@ -64,6 +64,7 @@ class ShopImportWebsite
         $platform = $this->platform($url, $html);
         $label = parse_url($url, PHP_URL_HOST);
         $items = [];
+        $galleries = [];
         $profile = [];
         if ($html !== '') {
             $doc = new DOMDocument;
@@ -93,6 +94,20 @@ class ShopImportWebsite
                     ], $label, $items, $profile);
                 }
                 $path = rtrim(parse_url($url, PHP_URL_PATH) ?? '', '/');
+                if ($platform === 'Squarespace') {
+                    $path = SquarespaceWebsiteCatalog::path($path, $xpath, $label);
+                    $remaining = (int) (($deadline - microtime(true)) * 1000);
+                    if ($path !== null && $remaining >= 200) {
+                        $body = $this->readCatalog("https://{$label}{$path}?format=json", $remaining);
+                        $catalog = (new SquarespaceWebsiteCatalog($this->file))->parse($body, $path);
+                        if ($catalog !== null) {
+                            // A public price meta tag alone cannot represent a scent, size or sale.
+                            [$items, $galleries, $scope, $partial] = $catalog;
+                        } else {
+                            $partial = true;
+                        }
+                    }
+                }
                 if ($platform === 'Shopify' && ($path === '' || preg_match('#^/collections/[\w-]{1,180}$#D', $path))) {
                     // A featured product is not the whole shop. Keep full shop and collection requests distinct.
                     [$catalog, $partial] = $this->catalog($label, $path, $this->currency($xpath, $html), $deadline);
@@ -120,7 +135,8 @@ class ShopImportWebsite
             throw ValidationException::withMessages(['website' => $message.$next]);
         }
 
-        return ['type' => 'website', 'url' => $url, 'label' => $label, 'platform' => $platform, 'profile' => $profile, 'items' => array_values($items), 'scope' => $scope, 'partial' => $partial];
+        return ['type' => 'website', 'url' => $url, 'label' => $label, 'platform' => $platform, 'profile' => $profile, 'items' => array_values($items), 'scope' => $scope, 'partial' => $partial]
+            + ($galleries ? ['galleries' => $galleries] : []);
     }
 
     private function plain(mixed $value, int $length): string

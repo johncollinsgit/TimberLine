@@ -276,7 +276,7 @@
             @if($directProduct)<p class="bring-source-caption">{{ $draft['label'] }} · Private preview</p>@endif
             @if(!empty($draft['partial']))<p class="bring-note">We found part of this catalog. Try a smaller collection for more products.</p>@endif
             @if(!empty($draft['skipped']))<p>{{ $draft['skipped'] }} rows skipped. Check prices, USD currency, visibility and duplicate options.</p>@endif
-            <form id="bring-picker" @if($isShopify) data-store-picker @endif action="{{ $base }}/save" method="post" @if($directProduct) data-direct-product @endif>
+            <form id="bring-picker" @if($isShopify || (!$directProduct && !empty($draft['galleries']))) data-store-picker @endif action="{{ $base }}/save" method="post" @if($directProduct) data-direct-product @endif>
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">
                 @if($initialStore)<input type="hidden" name="initial_store" value="{{ $initialStore }}">@endif
@@ -320,12 +320,12 @@
                 @php
                     $item = $options->first();
                     $listed = $review ? $options->whereInStrict('key', $selected) : $options;
-                    $photo = $listed->pluck('photo')->filter()->first();
+                    $photo = $draft['galleries'][$item['product']][0] ?? $listed->pluck('photo')->filter()->first();
                 @endphp
                 @continue($listed->isEmpty())
                 <article @class(['bring-card','bring-direct-card'=>$directProduct]) data-categories="{{ json_encode(array_keys($pickerGroups[$item['product']])) }}">
                     @if(!$review && !$directProduct)<label class="bring-photo"><input type="checkbox" data-group hidden aria-label="All options of {{ $item['title'] }}">@else<div class="bring-photo">@endif
-                        @if($photo)<img loading="lazy" decoding="async" src="{{ $photo }}" referrerpolicy="no-referrer" alt="{{ $item['title'] }}">@else<span class="missing">Photo needed</span>@endif
+                        @if($photo)<img loading="lazy" decoding="async" src="{{ \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($photo) }}" referrerpolicy="no-referrer" alt="{{ $item['title'] }}">@else<span class="missing">Photo needed</span>@endif
                     @if(!$review && !$directProduct)</label>@else</div>@endif
                     @if($directProduct)<div class="bring-direct-body">@endif
                     <strong class="bring-title">{{ $item['title'] }}</strong>
@@ -345,7 +345,7 @@
                     @foreach($listed as $choice)
                         <label class="bring-option">
                             @if(!$review)<input type="checkbox" name="selected[]" value="{{ $choice['key'] }}" @checked(in_array($choice['key'], $selected, true))>@endif
-                            @if($choice['photo'] && $choice['photo'] !== $photo)<img loading="lazy" referrerpolicy="no-referrer" src="{{ $choice['photo'] }}" alt="">@endif
+                            @if($choice['photo'] && $choice['photo'] !== $photo)<img loading="lazy" referrerpolicy="no-referrer" src="{{ \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($choice['photo'], true) }}" alt="">@endif
                             <span>@if(!empty($choice['options']) && $choice['option'] !== 'Default Title')@foreach($choice['options'] as $pair){{ $pair['name'] }} {{ $pair['value'] }}@unless($loop->last) · @endunless @endforeach @else{{ filled($choice['option']) && $choice['option'] !== 'Default Title' ? $choice['option'] : ($review || $directProduct ? 'Standard' : 'Choose') }}@endif@if($isShopify)<small style="display:block">{{ !($choice['available'] ?? false) ? 'Sold out' : (isset($choice['quantity']) ? $choice['quantity'].' online' : 'Count unavailable') }}</small>@elseif(($choice['available'] ?? true) === false) · Sold out @elseif(($choice['reference']['quantity'] ?? null) === 0) · 0 in stock @endif @if($review && !empty($choice['weight_oz']))<small>Ship weight {{ $choice['weight_oz'] }} oz</small>@endif</span>
                             <strong>{{ is_null($choice['price']) ? 'Quote' : '$'.number_format($choice['price']/100, 2) }}</strong>
                         </label>
@@ -373,7 +373,7 @@
             <details class="bring-manage bring-secondary" @if($errors->any() || $switchStore) open @endif>
                 <summary>Catalog settings</summary>
                 <p>{{ $draft['label'] }} · Private preview</p>
-                @if($draft['type'] === 'website')
+                @if($draft['type'] === 'website' && ($draft['scope'] ?? 'page') === 'page')
                     <p>Only products we could read on this page are shown. For the full shop, use a product CSV or a connected store.</p>
                 @endif
                 <button form="bring-picker" class="bring-action" name="next" value="later">Finish later</button>

@@ -409,8 +409,10 @@ class MakerController extends Controller
             }
         }
         $photos = $request->file('photos', []);
-        $count = (count($images) + count($photos)) ?: count($listing?->images ?? []);
-        if ($count > 6 || (! $draft && $count < 1)) {
+        // A larger imported gallery may stay intact. Replacement uploads and links still share the six-photo limit.
+        $replacements = count($images) + count($photos);
+        $count = $replacements ?: count($listing?->images ?? []);
+        if ($replacements > 6 || (! $draft && $count < 1)) {
             throw ValidationException::withMessages(['photos' => 'Add one to six product photos. Upload a photo or enter a public HTTPS image URL.']);
         }
         if ($draft && ! $count && blank($data['title'] ?? null)) {

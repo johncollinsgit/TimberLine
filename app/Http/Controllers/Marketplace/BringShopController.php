@@ -144,7 +144,9 @@ class BringShopController extends Controller
             foreach ($labels as $key => $label) {
                 $id = is_string($key) && str_starts_with($key, 'shopify-') ? $key : 'group-'.hash('sha256', $label);
                 $filters[$id] ??= ['title' => $label, 'products' => 0, 'options' => 0];
-                $filters[$id]['photo'] = $item['collection_photos'][$id] ?? $filters[$id]['photo'] ?? $item['photo'] ?? null;
+                $cover = $draft['galleries'][$item['product']][0] ?? null;
+                $filters[$id]['photo'] = $item['collection_photos'][$id] ?? $filters[$id]['photo']
+                    ?? ($cover ? \App\Services\Marketplace\SquarespaceWebsiteCatalog::thumbnail($cover, true) : $item['photo'] ?? null);
                 if (! isset($groups[$item['product']][$id])) {
                     $groups[$item['product']][$id] = true;
                     $filters[$id]['products']++;
@@ -349,7 +351,16 @@ class BringShopController extends Controller
                 $message = 'Selection shared. Price and availability stay connected to your original shop.';
             } else {
                 $added = $this->intake->createDrafts($maker, $source, $selected);
-                $message = $added.' new product '.Str::plural('draft', $added).' saved. Existing listings stayed unchanged. Check your photos, stock and delivery options under Products.';
+                if (! empty($source['galleries'])) {
+                    $products = collect($source['items'])->whereInStrict('key', $selected)->pluck('product')->unique()->count();
+                    $message = match (true) {
+                        $added === 0 => 'Already in Products. No changes.',
+                        $added < count($selected) => $added.' new '.Str::plural('option', $added).' saved privately. Existing listings stayed unchanged.',
+                        default => 'Saved privately · '.$products.' '.Str::plural('product', $products).' · '.$added.' '.Str::plural('option', $added),
+                    };
+                } else {
+                    $message = $added.' new product '.Str::plural('draft', $added).' saved. Existing listings stayed unchanged. Check your photos, stock and delivery options under Products.';
+                }
             }
             Audit::create(['identity_id' => $this->access->identity($request)->id, 'subject_id' => $id,
                 'action' => 'maker.import_confirmed', 'details' => ['source' => $source['type'], 'count' => count($selected), 'future' => $scope['future']]]);

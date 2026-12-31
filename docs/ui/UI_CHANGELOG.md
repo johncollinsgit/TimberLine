@@ -1,3 +1,7 @@
+## Markets & Makers / Squarespace product picker
+
+Website imports show the product cover in signup and the shop picker. Open a Squarespace collection to choose individual options by photo and price. Review the selection before saving private drafts. Product edits preserve the imported gallery unless the maker replaces it.
+
 ## Markets & Makers / Stave & Rise
 
 Shop and the approved maker profile link to a display-only collection at /stave-and-rise. Visitors can open six pieces from Carolina Barrel Company, change the finish and lift height on four, and inspect three in 3D on demand. The showroom supplies no offers, prices or cart actions. Suspending the profile also hides the collection.
