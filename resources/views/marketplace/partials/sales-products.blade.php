@@ -6,6 +6,7 @@
             ? collect($selection->payload['items'])->whereInStrict('key', $selection->result['selected'] ?? []) : collect();
         $savedProducts = $savedOptions->unique('product');
         $savedCount = $savedProducts->count();
+        $justImported = $canPlanMarkets && (int) session('shop_imported') === $maker->id;
     @endphp
     <div class="ms-title">
         <h1>Products</h1>
@@ -22,7 +23,10 @@
             @if($maker->status === 'approved')
                 <a class="ms-action" href="{{ route('marketplace.public.selected-catalog',$maker->id) }}">Manage Shopify</a>
             @endif
-            <a class="ms-action ms-primary" href="#new-product">Add a product</a>
+            <a @class(['ms-action', 'ms-primary' => !$justImported]) href="#new-product">Add a product</a>
+            @if($justImported)
+                <a class="ms-action ms-primary" href="{{ route('marketplace.public.maker.guide', $maker->id) }}">Review launch</a>
+            @endif
         </div>
     </div>
     @if($savedCount)
@@ -39,9 +43,8 @@
             </div>
         </section>
     @endif
-    @if($canPlanMarkets && (int) session('shop_imported') === $maker->id)
+    @if($justImported)
         <nav class="ms-actions" aria-label="After import">
-            <a class="ms-action" href="{{ route('marketplace.public.maker.guide', $maker->id) }}">Review shop launch</a>
             <a class="ms-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
             <a class="ms-link" href="/maker/{{ $maker->id }}/delivery">Delivery</a>
         </nav>

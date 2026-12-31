@@ -184,8 +184,12 @@ it('starts blank, resumes private options, rejects stale and foreign picks, and 
     $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])
         ->assertRedirect($dashboard.'?tab=products')->assertSessionHas('shop_imported', $this->maker->id);
     $this->get($dashboard.'?tab=products')->assertOk()->assertSeeInOrder([
-        'id="products"', route('marketplace.public.maker.market-plan', $this->maker->id), 'Choose market dates',
+        'id="products"', 'class="ms-action" href="#new-product"',
+        'class="ms-action ms-primary" href="'.route('marketplace.public.maker.guide', $this->maker->id).'"', 'Review launch',
+        route('marketplace.public.maker.market-plan', $this->maker->id), 'Choose market dates',
     ], false);
+    $this->get($dashboard.'?tab=products')->assertOk()
+        ->assertSee('class="ms-action ms-primary" href="#new-product"', false)->assertDontSeeText('Review launch');
     $this->post($url.'/confirm', ['revision' => $next, 'confirm' => 1])->assertConflict();
     $listing = Listing::sole();
     expect($listing->status)->toBe('pending')->and($listing->variant_label)->toBe('Green')->and($listing->shipping)->toBeFalse()

@@ -1,6 +1,6 @@
 # Shop launch
 
-Open **Shop launch** on the maker dashboard or **Review shop launch** after confirming a product import. Only the active owner of that pending or approved shop can open `/maker/{id}/start`. Guest email links return through sign-in. Once the owner signs in, shop access is checked again.
+Open **Shop launch** on the maker dashboard or **Review launch** after confirming a product import. On the first visit after import, **Review launch** replaces **Add a product** as the main action. The regular Products layout returns on the next visit. Only the active owner of that pending or approved shop can open `/maker/{id}/start`. Guest email links return through sign-in. Once the owner signs in, shop access is checked again.
 
 ## What changes on its own
 
