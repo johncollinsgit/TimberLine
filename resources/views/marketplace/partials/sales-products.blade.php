@@ -1,4 +1,10 @@
 <section data-mm-pane id="products" class="ms-directory ms-products">
+    @php
+        $selection = $canPlanMarkets && !request()->attributes->has('studio_maker')
+            ? app(\App\Services\Marketplace\ShopIntake::class)->draft($maker) : null;
+        $savedCount = ($selection?->payload['type'] ?? '') === 'website'
+            ? collect($selection->payload['items'])->whereInStrict('key', $selection->result['selected'] ?? [])->pluck('product')->unique()->count() : 0;
+    @endphp
     <div class="ms-title">
         <h1>Products</h1>
         <div class="ms-actions">
@@ -6,7 +12,7 @@
                 <a class="ms-action" href="{{ route('marketplace.public.maker.videos', $maker->id) }}#features">Featured products</a>
             @endif
             @if(in_array($maker->status, ['approved','pending'], true))
-                <a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Import products</a>
+                @if(!$savedCount)<a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Import products</a>@endif
                 @if($canPlanMarkets && app(\App\Services\Marketplace\SquarespaceConnection::class)->ready() && \App\Models\Marketplace\SquarespaceStore::where('maker_id', $maker->id)->where('status', 'connected')->exists())
                     <a class="ms-action" href="{{ route('marketplace.public.maker.squarespace.catalog', $maker->id) }}">Squarespace</a>
                 @endif
@@ -17,12 +23,19 @@
             <a class="ms-action ms-primary" href="#new-product">Add a product</a>
         </div>
     </div>
+    @if($savedCount)
+        <div class="ms-actions">
+            <a class="ms-action ms-primary" href="{{ route('marketplace.public.bring', ['id'=>$maker->id, 'review'=>1]) }}">Review {{ $savedCount }} {{ Str::plural('product', $savedCount) }}</a>
+            <a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Edit selection</a>
+        </div>
+    @endif
     @if($canPlanMarkets && (int) session('shop_imported') === $maker->id)
         <nav class="ms-actions" aria-label="After import">
             <a class="ms-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
             <a class="ms-link" href="/maker/{{ $maker->id }}/delivery">Delivery</a>
         </nav>
     @endif
+    @if(!$savedCount || $listings->isNotEmpty() || $sharedProducts->isNotEmpty())
     <div class="ms-sheet" @if($listings->isEmpty() && $sharedProducts->isEmpty()) data-empty-shop @endif>
         @php
             $sources = [];
@@ -84,6 +97,7 @@
         </div>
         <footer><span data-mm-count role="status"></span>@if($sharedProducts->isNotEmpty())<span>Up to 200 shared products updated in the last hour.</span>@endif</footer>
     </div>
+    @endif
     <details id="new-product" class="panel" @if(request()->boolean('new') || ($errors->listing->any() && !old('listing_id'))) open @endif>
         <summary>Add a product @include('marketplace.partials.listing-chevron')</summary>
         <div class="section-box">@include('marketplace.partials.listing-form',['editing'=>null])</div>

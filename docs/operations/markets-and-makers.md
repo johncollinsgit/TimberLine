@@ -8,6 +8,10 @@ Public features use a separate, explicitly reviewed directory at `MakerFeatures:
 
 ## Shop discovery and import review
 
+Nood Clean’s public catalog is a reviewed snapshot in resources/data/marketplace/nood-clean.json, keyed by source product ID. It contains sizes, prices, photos and option labels. A photo index of zero uses the product cover. Refresh the snapshot against the public source when prices or variants change. Never publish a private selection, stock, checkout claims or unreviewed product copy from this file. Hidden features stay hidden. An approved native product takes precedence over a preview.
+
+For support-assisted website imports verify the saved selection in a fresh session, separately from public visibility. The owner confirms rights when creating private drafts. Share the public shop’s Products tab with visitors. Only the shop owner can use the review link.
+
 Home, Shop, bag suggestions and shopper interests use populated categories. Approving a public listing adds its category automatically. Removing the last visible product hides the category. Older built-in category URLs still resolve. Only approved attendance adds a maker to an event lineup.
 
 Public features point to the matching product in the same shop by source product ID. Until a listing is public, a reviewed item opens a local preview with a follow action. A showroom piece opens its own viewer. Neither takes orders. Keep standard checkout, payment, inventory and rate acceptance checks in force. An external link alone does not earn commission.

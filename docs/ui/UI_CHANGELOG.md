@@ -1,3 +1,7 @@
+## Markets & Makers / Nood Clean catalog
+
+Nood Clean’s Products tab shows the full public collection, including products featured in Clips. Visitors can browse photos and scents and see prices before orders open. Makers can resume a saved website selection from Products. Guest review links go through sign-in and require shop ownership.
+
 ## Markets & Makers / Product discovery and shop introductions
 
 Home and Shop now mix makers, lead each round with stocked goods and show collections with public products. Nood Clean previews keep shoppers in Markets & Makers. Stave & Rise cards open the chosen piece in the showroom. Maker overviews introduce the people and their work with a photo and a next action.

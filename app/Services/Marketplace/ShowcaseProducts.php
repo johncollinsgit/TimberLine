@@ -31,10 +31,11 @@ final class ShowcaseProducts
                 if (! $photo || ($term !== '' && ! Str::contains(implode(' ', [$title, $maker->name, $maker->city, $category, $entry['size'] ?? '']), $term, ignoreCase: true))) {
                     continue;
                 }
+                $previewPrice = isset($entry['catalog']['price_cents']) ? '$'.number_format($entry['catalog']['price_cents'] / 100, 2).' · ' : '';
                 $result->push(['kind' => 'showcase', 'maker' => $maker->slug, 'key' => $maker->id.'|display-'.$key,
                     'approved_at' => $maker->approved_at, 'fresh' => false,
                     'item' => ['title' => $title, 'photo' => $photo, 'url' => $entry['url'], 'category' => $category, 'city' => $maker->city,
-                        'caption' => $display ? 'View in showroom' : 'Preview only',
+                        'caption' => $display ? 'View in showroom' : $previewPrice.'Preview only',
                         'name' => $maker->name, 'avatar' => $maker->avatarUrl() ?? ($display ? null : MakerFeatures::artwork($maker, 'logo.webp'))]]);
             }
         }

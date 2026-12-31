@@ -350,6 +350,7 @@ class MemberSession
         $application = $request->session()->pull('mm_application_return');
         $payout = $request->session()->pull(self::PAYOUT_RETURN);
         $orders = $request->session()->pull(self::MAKER_ORDERS_RETURN);
+        $review = $request->session()->pull('mm_import_review');
         if ($destination['security']) {
             return redirect()->route('marketplace.public.account.security');
         }
@@ -415,6 +416,12 @@ class MemberSession
             }
             $editor = $request->session()->pull('mm_video_editor');
             $kit = $request->session()->pull('mm_studio_kit');
+            if (($review['expires'] ?? 0) > now()->timestamp && empty($destination['maker']) && ! $editor && ! $kit && ! $orders && ! $picker
+                && ! $application && ! $request->session()->has('url.intended')
+                && ($shop = $shops->find($review['maker'])) && app(MarketplaceAccess::class)->canPlanMarketDates($request, $shop)) {
+                return redirect()->route('marketplace.public.bring', ['id' => $shop->id, 'review' => 1])
+                    ->header('Cache-Control', 'private, no-store');
+            }
             if (($kit['expires'] ?? 0) > now()->timestamp && ($shop = $shops->find($kit['maker']))
                 && $shop->slug === ($destination['maker'] ?? null) && $shop->status === 'approved'
                 && ! $editor && ! $request->session()->has('url.intended') && MakerStudioKit::forOwner($request, $shop)) {

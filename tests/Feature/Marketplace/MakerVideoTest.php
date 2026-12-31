@@ -53,14 +53,25 @@ it('keeps the editorial Clips separate from Studio originals and honors owner re
     $this->get($shop.'/clips/keep-the-pump')->assertOk()->assertSee($shop.'/preview/keep-the-pump');
     $this->get($shop.'/clips/two-generations')->assertOk()->assertSee($shop.'/preview/two-generations');
     $this->get($product)->assertOk()->assertSee('Not available to order yet')->assertSee('Follow Nood Clean')->assertDontSee($outside);
+    $this->get($product)->assertSee('$12.00')->assertSee('Eucalyptus Spearmint')->assertSee('14 photos')->assertDontSee('Add to bag');
+    $this->get($shop.'/preview/32oz-laundry-soap-concentrate')->assertOk()->assertSee('Springtime Linen')
+        ->assertSee('Clean Baby')->assertDontSee('Spingtime Linen')->assertSee('value="Beach Vibe" data-index="0"', false);
+    $catalog = collect(\App\Services\Marketplace\MakerFeatures::products($this->maker, null))->pluck('catalog');
+    expect($catalog)->toHaveCount(15)
+        ->and($catalog->sum(fn ($row) => max(1, count($row['options']))))->toBe(55)
+        ->and($catalog->pluck('photos')->flatten()->unique())->toHaveCount(63);
     $this->get($file.'?download=1')->assertDownload('which-scent.mp4');
     $this->get($file, ['Range' => 'bytes=0-2'])->assertStatus(206);
     foreach (['kit.json', 'edition.json', 'clip-1.mp4', 'phone.jpg', 'desktop.jpg', 'other.mp4'] as $name) {
         $this->get($shop.'/features/'.$name)->assertNotFound();
     }
     $this->post($toggle, ['visible' => 0])->assertForbidden();
+    $review = $this->published.'/maker/'.$this->maker->id.'/bring?review=1';
+    $this->get($review)->assertRedirect($shop.'?section=products');
     $other = Identity::create(['email' => 'not-this-shop@example.test', 'active' => true]);
     $this->withSession(['marketplace_identity' => $other->id])->post($toggle, ['visible' => 0])->assertForbidden();
+    $this->get($review)->assertRedirect($shop.'?section=products');
+    $this->post($this->published.'/maker/'.$this->maker->id.'/bring/confirm', ['confirm' => 1, 'revision' => (string) Str::uuid()])->assertForbidden();
     $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio)->assertOk()->assertSee('Hide from shop');
     $this->post($toggle, ['visible' => 0])->assertRedirect($this->studio.'#features');
     $this->get($product)->assertNotFound();
@@ -163,6 +174,18 @@ it('only saves a studio gift as a private draft once even when submission fields
     $this->post($url, ['version' => $hash])->assertRedirect($this->studio.'/'.$video->id);
     expect(MakerVideo::count())->toBe(1);
     Queue::assertNothingPushed();
+});
+
+it('resumes an import review for its owner and keeps another maker out', function () {
+    $review = $this->published.'/maker/'.$this->maker->id.'/bring?review=1';
+    $password = 'demo-only-password';
+    \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $this->identity->id, 'version' => 1,
+        'password_hash' => \Illuminate\Support\Facades\Hash::make($password)]);
+    $this->get($review)->assertRedirect(route('marketplace.public.account', ['role' => 'maker']));
+    $this->post(route('marketplace.public.password.login'), ['role' => 'maker', 'email' => $this->identity->email, 'password' => $password])
+        ->assertRedirect($review)->assertSessionMissing('mm_import_review');
+    $this->get($review)->assertOk();
+    $this->get($this->published.'/maker/999999/bring?review=1')->assertForbidden();
 });
 
 it('resumes an emailed studio link only after the intended owner signs in', function () {

@@ -1,0 +1,236 @@
+{
+  "67d8c84a9a20977cc60bc6a0": {
+    "size": "8 oz",
+    "price_cents": 1200,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/420e395a-c635-4ea9-b798-5e143bf99404/IMG_8220.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/fafd4e88-1cba-4cd1-b15c-bd3669a26128/IMG_2178.JPG",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/29d35de1-5597-4d31-b7f0-fc30ebee9b84/IMG_8221.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/598e6f80-1ab3-41a1-b885-d9cf2ecadc82/IMG_8226.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/8900c1ad-8276-4e90-8feb-3756aedb80c1/IMG_8230.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/af48d063-f06c-46af-97a2-7593558e2075/IMG_8222.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/fba6010e-8ec1-4716-938b-920cd65f458c/Black+Amber+Lavender.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/e44e36d2-1eb7-469d-87e8-a87b6974789f/Unscented.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/53a6ab6d-9650-4900-ae24-d4c2a4097524/Lavender.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/de292cf7-49f5-4131-b695-e76156a32369/Eucalyptus.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/577e3c61-b8a9-48d8-8585-0c717ae5c1bc/lemongrass.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/61acaa0f-9dc5-4693-8453-67c96aeea6f2/French+Vanilla+Pear.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/6c7164b9-d0c8-4a0a-b9eb-7fdd5dcd985c/Eucalyptus+Spearmint.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/ae07ce25-0659-4cf4-a28c-3e72ba4344a7/peppermint.jpg"
+    ],
+    "options": {
+      "Lavender": 8,
+      "Eucalyptus": 9,
+      "Lemongrass": 10,
+      "Peppermint": 13,
+      "Black Amber Lavender": 6,
+      "French Vanilla Pear": 11,
+      "Eucalyptus Spearmint": 12,
+      "Unscented": 7
+    }
+  },
+  "67d8c99f9a20977cc60bc7c1": {
+    "size": "32 oz",
+    "price_cents": 1600,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/bb1c7bce-425a-4b1d-a8f5-7a60e00b4e11/unnamed.png",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/53a6ab6d-9650-4900-ae24-d4c2a4097524/Lavender.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/de292cf7-49f5-4131-b695-e76156a32369/Eucalyptus.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/577e3c61-b8a9-48d8-8585-0c717ae5c1bc/lemongrass.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/ae07ce25-0659-4cf4-a28c-3e72ba4344a7/peppermint.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/fba6010e-8ec1-4716-938b-920cd65f458c/Black+Amber+Lavender.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/61acaa0f-9dc5-4693-8453-67c96aeea6f2/French+Vanilla+Pear.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/6c7164b9-d0c8-4a0a-b9eb-7fdd5dcd985c/Eucalyptus+Spearmint.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/2d2d5b67-0338-4f50-a1a4-56b3e3dcfffe/Unscented.jpg"
+    ],
+    "options": {
+      "Lavender": 1,
+      "Eucalyptus": 2,
+      "Lemongrass": 3,
+      "Peppermint": 4,
+      "Black Amber Lavender": 5,
+      "French Vanilla Pear": 6,
+      "Eucalyptus Spearmint": 7,
+      "Unscented": 8
+    }
+  },
+  "67d8405232dd7a4c710d7247": {
+    "size": "½ gallon",
+    "price_cents": 1700,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/0844aea9-37cb-40ae-a12a-240a048bd818/IMG_8270.JPG",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/d19a622a-d9c7-4917-ab75-6885fd443015/IMG_8148.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/6000bbaf-cd0a-4828-bc6d-9ff535705166/IMG_8151.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/8fed4448-ae7d-4edc-96ed-21529868e761/Tulip.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/99888924-39f2-4386-97c6-cd450179ac83/Plumeria.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/740b74fe-dae9-4bf5-bb28-0a90887e4d30/Baby+Bee.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/3c773753-5b53-43a2-a866-2f8a652552fe/Clean+Laundry.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/f2741e2e-c5a7-459f-ad73-0ff849b8e10e/Honeysuckle.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/a89e930e-d818-4ff6-b359-0a499e1cac93/Calming+Water.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/53a6ab6d-9650-4900-ae24-d4c2a4097524/Lavender.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/e4fc95f4-186d-4432-86f6-9ce363a51880/Clothesline+Fresh.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/2d2d5b67-0338-4f50-a1a4-56b3e3dcfffe/Unscented.jpg"
+    ],
+    "options": {
+      "Tulip": 3,
+      "Plumeria": 4,
+      "Honeysuckle": 7,
+      "Lavender": 9,
+      "Unscented": 11,
+      "Beach Vibe": 0,
+      "Springtime Linen": 0,
+      "Summer Cotton": 0,
+      "Black Currant": 0,
+      "Fresh Laundry": 0,
+      "Clean Baby": 0,
+      "Gentle Water": 0,
+      "Moonlite Mist": 0,
+      "Clothespin": 0
+    }
+  },
+  "67ed5f6e22e8e62c87897d0a": {
+    "size": "32 oz",
+    "price_cents": 1600,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/96b12fbe-6402-4c78-a6ec-acaaf571405b/IMG_8382.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/7fb312ce-0338-4fcd-b552-71703752fc80/IMG_8377.JPG",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/ab167831-5fc6-4ad1-8ad9-afd36657bde4/IMG_8376.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/8fed4448-ae7d-4edc-96ed-21529868e761/Tulip.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/99888924-39f2-4386-97c6-cd450179ac83/Plumeria.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/740b74fe-dae9-4bf5-bb28-0a90887e4d30/Baby+Bee.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/3c773753-5b53-43a2-a866-2f8a652552fe/Clean+Laundry.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/f2741e2e-c5a7-459f-ad73-0ff849b8e10e/Honeysuckle.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/a89e930e-d818-4ff6-b359-0a499e1cac93/Calming+Water.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/53a6ab6d-9650-4900-ae24-d4c2a4097524/Lavender.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/e4fc95f4-186d-4432-86f6-9ce363a51880/Clothesline+Fresh.jpg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/2d2d5b67-0338-4f50-a1a4-56b3e3dcfffe/Unscented.jpg"
+    ],
+    "options": {
+      "Blooming Tulip": 3,
+      "Plumeria": 4,
+      "Honeysuckle": 7,
+      "Lavender": 9,
+      "Unscented": 11,
+      "Beach Vibe": 0,
+      "Springtime Linen": 0,
+      "Summer Cotton": 0,
+      "Black Currant": 0,
+      "Fresh Laundry": 0,
+      "Clean Baby": 0,
+      "Gentle Water": 0,
+      "Moonlite Mist": 0,
+      "Clothespin": 0
+    }
+  },
+  "67d8d04932dd7a4c710e237a": {
+    "size": "8 oz",
+    "price_cents": 1200,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/6b7f9572-bdf6-411b-b6f5-ca5b80988b0a/IMG_8152.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/2ae22b7c-e2b4-4bac-9323-caf16e20efce/IMG_8155.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/bd3576dd-d9c2-4b69-b274-426fae5b8875/IMG_8159.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/5e0a3e84-ad75-493f-8efe-16128a9cc34a/IMG_8158.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/bb3ae1dc-e036-4099-96f4-f29db779b555/IMG_8156.jpeg"
+    ],
+    "options": {}
+  },
+  "67d8d00a9a20977cc60bcddc": {
+    "size": "8 oz",
+    "price_cents": 1100,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/e4a2ccb7-ac1e-4aa0-919e-0697caf3fab3/IMG_8210.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/421fda88-3ed0-4889-a339-99d11d252507/IMG_8208.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/92220d17-c4ec-4d73-9321-1e373f00e02a/IMG_8214.jpeg"
+    ],
+    "options": {}
+  },
+  "67d8cfb4ab754663f48fcf70": {
+    "size": "4 oz",
+    "price_cents": 1100,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/007ac846-f576-4f47-838b-69d073cef966/unnamed%282%29.png",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/88f009ff-5ab4-4b19-ae38-c3f66e402640/image%281%29.png",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/01932342-f59b-4d6f-aa51-45666c790c42/image.png"
+    ],
+    "options": {}
+  },
+  "67d8cd8dab754663f48fcd15": {
+    "size": "16 oz",
+    "price_cents": 1500,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/bba21815-12d6-44c7-af43-663366065994/IMG_8204.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/659fa299-7a96-4738-8cf2-a82fa1922e4a/IMG_8201.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/f20cec9d-891d-42df-91bb-4ab400a1b2d1/IMG_8206.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/2d9f7e0a-3637-49ae-94b5-92f15516abcd/IMG_8203.jpeg"
+    ],
+    "options": {}
+  },
+  "67d8cd2c9a20977cc60bca77": {
+    "size": "16 oz",
+    "price_cents": 1200,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/9ef46cda-17e4-4309-aa09-9b6d30052b93/IMG_8180.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/84ffba06-8945-4432-87cd-eac761c970e8/IMG_8183.jpeg"
+    ],
+    "options": {}
+  },
+  "67d8ccb932dd7a4c710e1f96": {
+    "size": "32 oz",
+    "price_cents": 1700,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/18d05c3e-5f28-476d-b6af-e3098bd1e9c9/IMG_8188.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/b7742e25-9ddc-4c4f-bd46-15b616c00499/IMG_8187.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/c3dc250a-9278-4f8b-abe5-70a3f585b0f8/IMG_8184.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/3a0de4ff-ee95-49ab-ae91-22ad1146463c/IMG_8190.jpeg"
+    ],
+    "options": {}
+  },
+  "67d8cc52b8f32226f0bf6366": {
+    "size": "32 oz",
+    "price_cents": 900,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/4b593607-fe6b-45f5-8c75-f56ebb610d43/IMG_8165.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/a5955862-4493-4b09-9142-9bcd10c93d70/IMG_8161.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/60b37092-03fa-4d34-8fec-7a3b7ced5e1e/IMG_8167.jpeg"
+    ],
+    "options": {}
+  },
+  "67d8c7c2ab754663f48fc818": {
+    "size": "32 oz",
+    "price_cents": 1600,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/34d25f19-2faf-41d5-b7c3-c562a8ad761d/IMG_8173.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/4871bcb6-b1c8-4ce7-8814-2bb78a35640a/IMG_8174.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/7b5a84c1-8823-4f05-830c-ae7948857fce/IMG_8166.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/cebf0463-6042-415c-87a7-cd226eb0bb14/IMG_8175.jpeg"
+    ],
+    "options": {}
+  },
+  "67d88f7d9a20977cc60b8f49": {
+    "size": "32 oz",
+    "price_cents": 1600,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/258c226b-f4fc-46ff-b90e-e2887b8f9c25/unnamed%281%29.png",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/e9287601-a729-47e0-a1f3-51b643e4b913/IMG_8176.jpeg"
+    ],
+    "options": {}
+  },
+  "67d88e889a20977cc60b8e1a": {
+    "size": "32 oz",
+    "price_cents": 1800,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/7f192f19-5dec-4bd3-8927-786cdad5cc21/IMG_8196.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/515ce94f-a1a5-4b10-a26f-5e286e577521/IMG_8194.jpeg",
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/578063ed-501c-4f39-8521-e52e299dde02/IMG_8197.jpeg"
+    ],
+    "options": {}
+  },
+  "67d8d07b9a20977cc60bce67": {
+    "size": "",
+    "price_cents": 1600,
+    "photos": [
+      "https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/67402dcc-0d54-461f-86b5-9ade293d06b8/dryer+ball.png"
+    ],
+    "options": {}
+  }
+}

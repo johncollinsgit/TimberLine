@@ -68,8 +68,14 @@ final class MakerFeatures
                 $native[$id] ??= route('marketplace.public.product', $listing->slug);
             }
         }
+        // Only the reviewed public edition can supply a preview. Never read a private import here.
+        $catalog = config('marketplace-makers.'.$maker->slug.'.catalog', []);
         foreach ($features as $key => &$item) {
             $item['native'] = isset($native[$item['source_product_id'] ?? '']);
+            if (! $item['native'] && isset($catalog[$item['source_product_id'] ?? ''])) {
+                $item['catalog'] = $catalog[$item['source_product_id']];
+                $item['size'] = $item['catalog']['size'];
+            }
             $item['url'] = $native[$item['source_product_id'] ?? ''] ?? route('marketplace.public.maker.feature.preview', [$maker->slug, $key]);
         }
         unset($item);

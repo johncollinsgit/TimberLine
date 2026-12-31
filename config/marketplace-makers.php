@@ -3,6 +3,7 @@
 // Editorial starting points for existing public channels. Makers can edit their own profile.
 return [
     'nood-clean-foohcv' => [
+        'catalog' => json_decode(file_get_contents(__DIR__.'/../resources/data/marketplace/nood-clean.json'), true, flags: JSON_THROW_ON_ERROR),
         'collection' => 'Home & Cleaning',
         'welcome' => ['profile' => 'Meet Jim and Deana', 'clip' => 'two-generations'],
         'welcome_photo' => 'https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/e04a4868-6254-4007-846c-30c5c4afef75/IMG_8289.JPG?format=750w',

@@ -19,9 +19,10 @@
 @endpush
 @php
     $showClips = collect($features)->filter(fn ($item) => isset($item['duration']));
-    $moreGoods = collect($features)->filter(fn ($item) => isset($item['photo']) && !isset($item['duration']) && !$item['native']);
+    $moreGoods = collect($features)->filter(fn ($item) => isset($item['photo']) && !$item['native']);
 @endphp
-@if($showClips->isNotEmpty())<p class="mf-credit">Clips by {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</p>@endif
+@if($section !== 'products' && $showClips->isNotEmpty())
+<p class="mf-credit">Clips by {{ \App\Services\Marketplace\MarketplaceBrand::name() }}</p>
 <div class="mf-grid">
     @foreach($showClips as $key => $feature)
         <article>
@@ -33,13 +34,14 @@
         </article>
     @endforeach
 </div>
+@endif
 @if($moreGoods->isNotEmpty() && ($section === 'products' || $showClips->isEmpty()))
     <div class="mf-grid mf-more-items">
         @foreach($moreGoods as $more)
             <a class="mf-more" href="{{ $more['url'] }}">
                 <img src="{{ $more['photo'] }}" alt="" width="320" height="320" loading="lazy">
                 {{ $more['product'] }}
-                @if($more['size'])<small>{{ $more['size'] }}</small>@endif
+                <small>@isset($more['catalog'])<b>&#36;{{ number_format($more['catalog']['price_cents']/100, 2) }}</b>@if(!empty($more['size'])) · @endif@endisset{{ $more['size'] ?? '' }}</small>
             </a>
         @endforeach
     </div>
