@@ -62,7 +62,9 @@ function remember(root) {
         if (!place || location.hash !== '#' + place.id || !Number.isFinite(place.top)) return;
         const card = document.getElementById(place.id);
         if (!card || !root.contains(card)) return;
-        if (saved?.restore === '/stories' && place === saved.place && place.top >= 0) {
+        // Both native Back and a fresh link can apply the fragment after pageshow.
+        // Keep the saved offset until the first interaction in the restored feed.
+        if (location.pathname === '/stories' && place.top >= 0) {
             alignStoryAnchor(card, place.top);
         }
         requestAnimationFrame(() => requestAnimationFrame(() => {

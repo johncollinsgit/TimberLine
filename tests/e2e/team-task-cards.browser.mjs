@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { chromium, webkit } from 'playwright';
 
@@ -13,13 +14,14 @@ await new Promise(done => probe.close(done));
 const directory = await mkdtemp(join(tmpdir(), 'codex-team-calendar-cards-')), origin = `http://127.0.0.1:${port}`;
 const evidence = resolve(process.env.TEAM_CARD_EVIDENCE || 'test-results/team-task-cards');
 await mkdir(evidence, { recursive: true }); await writeFile(join(directory, 'db.sqlite'), '');
-const env = { ...process.env, APP_ENV: 'testing', APP_DEBUG: 'false', APP_URL: origin, APP_KEY: 'base64:MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI=', APP_CONFIG_CACHE: join(directory, 'config.php'), DB_CONNECTION: 'sqlite', DB_DATABASE: join(directory, 'db.sqlite'), DB_URL: '', DATABASE_URL: '', CACHE_STORE: 'array', SESSION_DRIVER: 'database', SESSION_SECURE_COOKIE: 'false', SESSION_DOMAIN: '', MAIL_MAILER: 'array', QUEUE_CONNECTION: 'sync', LOG_CHANNEL: 'null', BCRYPT_ROUNDS: '4', TEAM_WORK_ENABLED: 'true', TEAM_WORK_PREMIUM_ENABLED: 'true', TEAM_OPERATIONS_ENABLED: 'true', TEAM_WORK_ASANA_ENABLED: 'true', EVERBRANCH_AI_STANDARD_ENABLED: 'false', NIGHTWATCH_ENABLED: 'false', TELESCOPE_ENABLED: 'false', PULSE_ENABLED: 'false' };
+const env = { ...process.env, APP_ENV: 'testing', APP_DEBUG: 'false', APP_URL: origin, APP_KEY: 'base64:MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI=', APP_CONFIG_CACHE: join(directory, 'config.php'), DB_CONNECTION: 'sqlite', DB_DATABASE: join(directory, 'db.sqlite').replaceAll('\\', '/'), DB_URL: '', DATABASE_URL: '', CACHE_STORE: 'array', SESSION_DRIVER: 'database', SESSION_SECURE_COOKIE: 'false', SESSION_DOMAIN: '', MAIL_MAILER: 'array', QUEUE_CONNECTION: 'sync', LOG_CHANNEL: 'null', BCRYPT_ROUNDS: '4', TEAM_WORK_ENABLED: 'true', TEAM_WORK_PREMIUM_ENABLED: 'true', TEAM_OPERATIONS_ENABLED: 'true', TEAM_WORK_ASANA_ENABLED: 'true', EVERBRANCH_AI_STANDARD_ENABLED: 'false', NIGHTWATCH_ENABLED: 'false', TELESCOPE_ENABLED: 'false', PULSE_ENABLED: 'false' };
 const errors = [], mutations = [], results = []; let server, browser;
 try {
   await exec('php', ['artisan', 'migrate', '--force', '--no-interaction'], { cwd: base, env, maxBuffer: 2e6 });
   const fixture = JSON.parse((await exec('php', ['scripts/everbranch-team/browser-task-card-fixture.php'], { cwd: base, env, maxBuffer: 2e6 })).stdout);
   env.TEAM_WORK_TENANT_ALLOWLIST = fixture.tenant_id;
-  server = spawn('php', ['artisan', 'serve', '--host=127.0.0.1', `--port=${port}`, '--no-reload'], { cwd: base, env, stdio: 'ignore' });
+  const router = join(base, 'vendor', 'laravel', 'framework', 'src', 'Illuminate', 'Foundation', 'resources', 'server.php');
+  server = spawn('php', ['-S', `127.0.0.1:${port}`, router], { cwd: join(base, 'public'), env, stdio: 'ignore' });
   for (let i = 0; i < 100; i++) { try { if ((await fetch(origin + '/up')).ok) break; } catch {} await new Promise(done => setTimeout(done, 100)); }
   for (const [engine, launcher] of [['chromium', chromium], ['webkit', webkit]]) {
     browser = await launcher.launch();
@@ -106,4 +108,13 @@ try {
   assert.deepEqual(errors, []); assert.deepEqual(mutations, []);
   await writeFile(join(evidence, 'results.json'), JSON.stringify({ results, errors, mutations, scope: 'Private real Laravel authentication/SQLite; fictional intercepted Asana, no provider actions' }, null, 2));
   console.log(JSON.stringify({ cases: results.length, results, mutations: mutations.length }));
-} finally { await browser?.close(); server?.kill(); await rm(directory, { recursive: true, force: true }); }
+} finally {
+  await browser?.close();
+  // Stop the SQLite writer before removing the fixture and its journal.
+  if (server?.pid && server.exitCode === null && server.signalCode === null) {
+    const exited = once(server, 'exit');
+    server.kill();
+    await exited;
+  }
+  await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 });
+}
