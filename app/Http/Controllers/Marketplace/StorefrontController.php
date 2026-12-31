@@ -175,6 +175,11 @@ class StorefrontController extends Controller
         $storeGoods = $editorial->items()->whereNotIn('maker_slug', $hidden);
         $categories = $directory->all($showcases, $blocked);
         $menu = $directory->populated($categories, $storeGoods);
+        $shopMakers = MarketplaceBrand::basket() ? Maker::where('status', 'approved')->whereNotIn('id', $blocked)
+            ->where(fn ($q) => $q->whereIn('slug', $storeGoods->pluck('maker_slug')->concat($showcases->pluck('maker')))
+                ->orWhereIn('id', Listing::publiclyVisible()->select('maker_id'))
+                ->orWhereIn('id', ChannelVariant::publiclyVisible()->select('maker_id')))
+            ->orderBy('name')->limit(6)->get() : collect();
         $category = $categories->get($categorySlug);
         abort_if($categorySlug !== null && ! $category, 404);
         if (! $category && filled($filters['category'] ?? null)) {
@@ -240,12 +245,12 @@ class StorefrontController extends Controller
         $storeProducts = app(StoreProductCards::class)->paginate($visibleVariants, $request->integer('store_variant'));
         $savedReferralIds = app(CustomerFavorites::class)->savedReferralIds($shopIdentity);
         $categories = $menu;
-        $day = MarketplaceBrand::basket() && ! $category && ! array_filter($filters, fn ($value) => filled($value))
+        $day = MarketplaceBrand::basket() && ! $request->boolean('all') && ! $category && ! array_filter($filters, fn ($value) => filled($value))
             && $listings->currentPage() === 1 && $storeProducts->currentPage() === 1
             ? app(MarketDay::class)->browse($request, $shopIdentity, $storeGoods, $listings->getCollection(), $storeProducts->getCollection(), $categories, $savedReferralIds, $showcases)
             : null;
 
-        return response()->view('marketplace.shop', compact('day', 'listings', 'storeProducts', 'shopIdentity', 'savedReferralIds') + [
+        return response()->view('marketplace.shop', compact('day', 'shopMakers', 'listings', 'storeProducts', 'shopIdentity', 'savedReferralIds') + [
             'showcases' => $showcases,
             'marketPicks' => $day && ! $request->filled('market') ? app(HomeProducts::class)->cards($request, $shopIdentity, '', $showcases) : collect(),
             'storeGoods' => $storeGoods,

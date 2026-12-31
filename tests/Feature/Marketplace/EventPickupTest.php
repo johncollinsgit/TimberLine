@@ -1234,13 +1234,25 @@ it('renders the new shop with current public goods, guest entry and private pers
     $guest = $this->get($url)->assertOk()->assertSee('Shop by collection')->assertSee('Modern Forestry')->assertSee('day-welcome')->assertSee('data-day-autostart', false)
         ->assertSee('data-day-trees', false)->assertDontSee('Sponsored')->assertDontSee('Shop for pickup')->assertDontSee('Add for shipping')
         ->assertDontSee('data-day-follow', false)->assertDontSee('For you');
+    $guest->assertSeeInOrder(['shop-menu-button', 'shop-categories', 'shop-heroes', 'Featured maker', 'Upcoming markets'])
+        ->assertDontSee('class="day-scene"', false)
+        ->assertViewHas('day', fn ($day) => $day['selectedMarket'] === null && $day['weekend']->isNotEmpty());
+    $guest->assertSee('Markets in Upstate SC')->assertDontSee('Save Greenville Saturday Market');
     $capture($guest, 'shop');
-    $capture($this->get($url.'?market=rest-1')->assertOk(), 'other');
+    $north = Market::where('slug', 'rest-6')->firstOrFail();
+    $north->update(['address' => 'Asheville, NC', 'name' => 'Mountain Market']);
+    $this->get($url.'?area=NC')->assertOk()->assertSee('Markets in Western NC')
+        ->assertViewHas('day', fn ($day) => $day['nearby']->pluck('id')->all() === [$north->id] && ! $day['selectedMarket']);
+    $this->get($url.'?area=unknown')->assertOk()->assertSee('Markets in Upstate SC');
+    $capture($this->get($url.'?all=1')->assertOk()->assertSee('All products')->assertDontSee('shop-heroes'), 'all');
+    $capture($this->get($url.'?budget=25')->assertOk()->assertSee('Remove budget filter')->assertDontSee('shop-heroes'), 'gift');
+    $capture($this->get($url.'?market=rest-1')->assertOk()->assertSee('day-scene')->assertDontSee('shop-heroes'), 'other');
     $capture($this->get($url.'?q=garland')->assertOk()->assertDontSee('day-welcome'), 'search');
-    $capture($this->get($url.'/category/candles')->assertOk()->assertDontSee('day-welcome'), 'category');
+    $capture($this->get($url.'/category/candles')->assertOk()->assertDontSee('day-welcome')->assertSee('shop-categories')->assertDontSee('shop-heroes')->assertDontSee('Featured maker'), 'category');
     $this->withSession(['marketplace_identity' => $this->shopper->id]);
     $this->postJson($this->base.'/makers/modern-forestry-nmeiji/follow', ['following' => true])->assertOk();
     $page = $this->get($url)->assertOk()->assertSee('data-day-autostart', false)->assertSee('1 maker you follow')->assertSee('day-following')->assertSee('For you')->assertSee('data-day-follow', false);
+    $page->assertSee('Save Greenville Saturday Market');
     $capture($page, 'member');
     foreach ([$this->seller, $this->host] as $member) {
         $this->withSession(['marketplace_identity' => $member->id])->get($url)->assertOk()

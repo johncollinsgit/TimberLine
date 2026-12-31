@@ -2,7 +2,6 @@
     const root = document.querySelector('.market-day');
     if (!root) return;
     const q = s => root.querySelector(s);
-    if (matchMedia('(max-width: 530px)').matches) q('#goods-query').placeholder = 'Search';
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const welcome = q('#day-welcome');
     const song = q('[data-day-song]');
@@ -57,7 +56,7 @@
         }
         welcome.close();
     };
-    root.querySelectorAll('dialog').forEach(dialog => {
+    root.querySelectorAll('dialog.day-modal').forEach(dialog => {
         dialog.addEventListener('close', () => {
             if (dialog === welcome) {
                 storage.set('visited','1');

@@ -6,6 +6,13 @@
 @if($market)
     <dialog class="day-modal" id="day-dates" aria-label="Choose a market">
         <div class="day-heading"><h2>Choose a market</h2><button class="day-icon" aria-label="Close" data-day-close>×</button></div>
+        @if(!$selectedMarket && count($regions)>1)
+            <nav class="day-actions shop-regions" aria-label="Market area">
+                @foreach($regions as $key => $label)
+                    <a class="{{ $key === $area ? 'day-primary' : 'day-secondary' }}" href="{{ route('marketplace.public.shop',['area'=>$key]) }}#nearby-markets" @if($area === $key) aria-current="true" @endif>{{ $label }}</a>
+                @endforeach
+            </nav>
+        @endif
         <form action="{{ route('marketplace.public.shop.market') }}" method="post">
             @csrf
             @if($dates->count() > 5)
@@ -14,7 +21,7 @@
             <div class="day-choices">
                 @foreach($dates as $option)
                     <label class="day-choice">
-                        <input type="radio" name="market" value="{{ $option->slug }}" required @checked($market->is($option))>
+                        <input type="radio" name="market" value="{{ $option->slug }}" required @checked($selectedMarket?->is($option))>
                         <span><strong>{{ $option->name }}</strong>
                             <small>{{ $option->dateLabel() }} {{ $preferred === $option->slug ? '· Default' : '' }}</small>
                             <small>{{ $option->address }}</small>
@@ -52,15 +59,21 @@
         <div role="status" data-follow-message></div>
     </dialog>
 @endif
-<dialog class="day-modal" id="day-collections" aria-label="All collections">
-    <div class="day-heading"><h2>All collections</h2><button class="day-icon" aria-label="Close" data-day-close>×</button></div>
-    <div class="day-categories">
-        @foreach($photos as $collection)
-            <a href="{{ route('marketplace.public.shop.category', $collection['slug']) }}">
-                <img loading="lazy" src="{{ $collection['photo'] ?: $art.'market.webp' }}" alt="">{{ $collection['name'] }}</a>
-        @endforeach
-    </div>
-</dialog>
+@if(!$selectedMarket && $weekend->isNotEmpty())
+    <dialog class="day-modal" id="day-weekend" aria-labelledby="weekend-name">
+        <div class="day-heading"><h2 id="weekend-name">{{ $morning->isEmpty() ? 'Weekend picks' : 'Slow mornings' }}</h2><button class="day-icon" aria-label="Close" data-day-close>×</button></div>
+        <div class="day-grid">
+            @foreach($weekend as $tile)
+                <a href="{{ $tile['url'] }}" class="day-item">
+                    <img src="{{ $tile['photo'] }}" loading="lazy" alt="">
+                    <strong>{{ $tile['title'] }}</strong>
+                    <small>{{ $tile['maker']->name }}</small>
+                    <b>{{ !empty($tile['from']) ? 'From ' : '' }}&#36;{{ number_format($tile['price']/100,2) }}</b>
+                </a>
+            @endforeach
+        </div>
+    </dialog>
+@endif
 <dialog class="day-modal" id="day-gifts" aria-label="Gift finder">
     <div class="day-heading"><h2>Find a gift</h2><button class="day-icon" aria-label="Close" data-day-close>×</button></div>
     <form action="{{ route('marketplace.public.shop') }}" method="get">
