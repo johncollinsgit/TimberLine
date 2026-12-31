@@ -4,6 +4,12 @@ import {expect} from '@playwright/test';
 export async function checkLedgerActions({context,origin,engine}) {
   const page=await context.newPage(), phone=engine==='webkit';
   try {
+    const suggestions=new Set();
+    page.on('request',request=>{
+      if(new URL(request.url()).pathname.endsWith('/classification-suggestions')) suggestions.add(request);
+    });
+    page.on('requestfinished',request=>suggestions.delete(request));
+    page.on('requestfailed',request=>suggestions.delete(request));
     await page.setViewportSize({width:phone?390:1440,height:880});
     await page.goto(origin+'/trajectory?tab=home-transactions');
     const content=page.locator('#tr-content'), modal=page.locator('#tr-dialog');
@@ -50,7 +56,18 @@ export async function checkLedgerActions({context,origin,engine}) {
     await modal.locator('select[name="category"]').selectOption('giving');
     await modal.getByRole('button',{name:'Confirm category',exact:true}).click();
     const undo=content.getByRole('button',{name:'Undo',exact:true});
-    await expect(undo).toBeVisible();await undo.click();await expect(undo).toHaveCount(0);
+    // A split or category edit keeps the same row count. Wait for the undo
+    // receipt to clear and the refreshed ledger to finish before opening details.
+    const undoAndRefresh=async()=>{
+      await undo.click();
+      await expect(undo).toHaveCount(0);
+      await expect(content).toHaveAttribute('aria-busy','false');
+      await expect(rows).toHaveCount(2);
+      // Suggestions patch the active detail sheet after the ledger response.
+      await expect.poll(()=>suggestions.size).toBe(0);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    };
+    await expect(undo).toBeVisible();await undoAndRefresh();
     await content.getByRole('button',{name:'Needs review',exact:true}).click();await searchForRows();
     const row=rows.first(), details=page.locator('dialog.tr-transaction-detail-dialog');
     if(phone) {
@@ -74,18 +91,18 @@ export async function checkLedgerActions({context,origin,engine}) {
     await expect(split.locator('select[name="category"]')).toBeEnabled();
     await split.getByRole('button',{name:'Save allocation'}).click();
     await expect(undo).toBeVisible();
-    await undo.click();await expect(rows).toHaveCount(2);
+    await undoAndRefresh();
     await rows.first().locator('[data-action="transaction-list-detail"]').click();
     await expect(details.getByRole('button',{name:'Delete transaction',exact:true})).toBeHidden();
     await details.locator('.tr-detail-more > summary').click();
     await details.getByRole('button',{name:'Delete transaction',exact:true}).click();
     await modal.getByRole('button',{name:'Delete transaction',exact:true}).click();
     await expect(undo).toBeVisible();await expect(rows).toHaveCount(1);
-    await undo.click();await expect(rows).toHaveCount(2);
+    await undoAndRefresh();
     await rows.first().locator('[data-action="transaction-list-detail"]').click();
     await details.locator('[data-action="classify"]').click();
     await modal.locator('select[name="category"]').selectOption('giving');
-    await modal.locator('#tr-save').click();await expect(undo).toBeVisible();await undo.click();await expect(rows).toHaveCount(2);
+    await modal.locator('#tr-save').click();await expect(undo).toBeVisible();await undoAndRefresh();
     await page.goto(origin+'/trajectory?tab=home-review');
     const review=page.locator('article.tr-review-queue-row').filter({hasText:filter}).first();
     await review.getByRole('checkbox').check();await expect(content.getByRole('button',{name:'Categorize selected'})).toBeVisible();

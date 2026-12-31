@@ -309,29 +309,32 @@ test('maker form redirects retain the selected section without changing the comm
     expect(writes).toEqual(['/maker/1/details']);expect(errors).toEqual([]);
 });
 
-test('maker market and fulfillment forms submit the selected action to their declared endpoint', async ({page, baseURL}) => {
-    const origin = new URL(baseURL!).origin;
-    await page.route(origin + '/build/assets/*', route =>
-        route.fulfill({path: 'public' + new URL(route.request().url()).pathname}));
-    await page.route(/\/maker\/1\?tab=(markets|orders)$/, route => {
-        const tab = new URL(route.request().url()).searchParams.get('tab');
-        const html = fs.readFileSync('storage/framework/testing/marketplace-console/maker-commands-'+tab+'.html', 'utf8')
-            .replaceAll('https://marketsandmakers.test', origin);
-        return route.fulfill({contentType:'text/html', body:html});
-    });
-    await page.route('**/*', route => route.request().method() === 'POST' ? route.fulfill({status: 204}) : route.fallback());
-    await page.goto('/maker/1?tab=markets');
-    const hosted = page.locator('#markets').getByRole('link', {name:'Apply as a maker'});
-    await expect(hosted).toHaveCount(1);
-    await expect(hosted).toHaveAttribute('href', /\/markets\/\d+\/apply\?maker=\d+/);
-    await expect(page.locator('#markets [name="action"][value="apply"]')).toHaveCount(0);
-    for (const [label, action, pane] of [
-        ['Accept invitation', 'accept', 'markets'], ['Decline invitation', 'decline', 'markets'],
-        ['Withdraw participation', 'withdraw', 'markets'],
-        ['Confirm shipped', 'shipped', 'orders'], ['Mark ready for pickup', 'ready', 'orders'], ['Confirm collected', 'collected', 'orders'],
-    ]) {
+// Each command gets its own page. A 204 response to the previous form must
+// finish before its fixture disappears, even under slow WebKit navigation.
+for (const [label, action, pane] of [
+    ['Accept invitation', 'accept', 'markets'], ['Decline invitation', 'decline', 'markets'],
+    ['Withdraw participation', 'withdraw', 'markets'],
+    ['Confirm shipped', 'shipped', 'orders'], ['Mark ready for pickup', 'ready', 'orders'], ['Confirm collected', 'collected', 'orders'],
+]) {
+    test('maker market and fulfillment forms submit the selected action to their declared endpoint - ' + action, async ({page, baseURL}) => {
+        const origin = new URL(baseURL!).origin;
+        await page.route(origin + '/build/assets/*', route =>
+            route.fulfill({path: 'public' + new URL(route.request().url()).pathname}));
+        await page.route(/\/maker\/1\?tab=(markets|orders)$/, route => {
+            const tab = new URL(route.request().url()).searchParams.get('tab');
+            const html = fs.readFileSync('storage/framework/testing/marketplace-console/maker-commands-'+tab+'.html', 'utf8')
+                .replaceAll('https://marketsandmakers.test', origin);
+            return route.fulfill({contentType:'text/html', body:html});
+        });
+        await page.route('**/*', route => route.request().method() === 'POST' ? route.fulfill({status: 204}) : route.fallback());
         await page.goto('/maker/1?tab=' + pane);
         await expect(page.locator('body')).toHaveAttribute('data-mm-ready', 'true');
+        if (pane === 'markets') {
+            const hosted = page.locator('#markets').getByRole('link', {name:'Apply as a maker'});
+            await expect(hosted).toHaveCount(1);
+            await expect(hosted).toHaveAttribute('href', /\/markets\/\d+\/apply\?maker=\d+/);
+            await expect(page.locator('#markets [name="action"][value="apply"]')).toHaveCount(0);
+        }
         const form = page.locator('#' + pane + ' form').filter({has: page.locator('[name="action"][value="' + action + '"]')}).first();
         if (pane === 'orders') {
             await form.locator('xpath=ancestor::details[1]/summary').click();
@@ -339,14 +342,16 @@ test('maker market and fulfillment forms submit the selected action to their dec
             if (action === 'collected') await form.getByLabel('Customer’s pickup code').fill('123456');
         }
         const destination = new URL((await form.getAttribute('action'))!, page.url());
-        const command = page.waitForRequest(request => request.method() === 'POST');
+        const command = page.waitForResponse(response => response.request().method() === 'POST');
         await form.getByRole('button', {name: label, exact: true}).click();
-        const request = await command;
+        const response = await command;
+        expect(response.status()).toBe(204);
+        const request = response.request();
         expect(new URL(request.url()).pathname).toBe(destination.pathname);
         expect(new URLSearchParams(request.postData()!).get('action')).toBe(action);
         expect(new URL((await form.getAttribute('action'))!).hash).toBe('#' + pane);
-    }
-});
+    });
+}
 
 for(const width of [390,1024,1440]){
     test('focused maker profile keeps useful section links in one row at '+width+'px',async({page},info)=>{

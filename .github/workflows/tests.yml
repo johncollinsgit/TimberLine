@@ -434,6 +434,7 @@ jobs:
         - workspace
         - marketplace
         - trajectory
+        - trajectory-startup
         - website
         - fleet-property
     steps:
@@ -598,7 +599,7 @@ jobs:
       if: matrix.group == 'trajectory'
     - name: Verify Trajectory progressive startup
       run: node tests/e2e/trajectory-bootstrap.browser.mjs
-      if: matrix.group == 'trajectory'
+      if: matrix.group == 'trajectory-startup'
     - name: Verify Trajectory SimpleFIN connection path
       run: node tests/e2e/trajectory-simplefin.browser.mjs
       if: matrix.group == 'trajectory'

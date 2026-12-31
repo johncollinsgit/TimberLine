@@ -275,6 +275,9 @@ test('Watch returns to a manually paused post at its own playback time and revis
     await page.getByRole('link', {name:'Back to Community'}).click();
     await expect(page).toHaveURL(/\/stories\?posts=2#post-video-15$/);
     await expect.poll(async () => Math.abs((await link.boundingBox())!.y - top)).toBeLessThan(3);
+    // A late fragment scroll can follow native history traversal, even on a paused post.
+    await page.locator('#post-video-15').evaluate(node => node.scrollIntoView({block:'start', behavior:'instant'}));
+    await expect.poll(async () => Math.abs((await link.boundingBox())!.y - top)).toBeLessThan(3);
     await expect(page.getByRole('button', {name:'Play', exact:true})).toBeVisible();
     await page.getByRole('button', {name:'Play', exact:true}).click();
     await expectPlayback(player);

@@ -317,13 +317,16 @@ try{
    await expect(page.locator('.tr-table caption').first()).toContainText('2 transactions');
    await page.locator('#tr-back').click();await expect(page.getByRole('heading',{name:'Credit card activity',exact:true})).toBeVisible();
    await selectReportRange(page,'all');
+   await closeReportControls(page);
    await expect(cardDetail.locator('.tr-card-figures')).toContainText('$298.46');await expect(cardDetail.locator('.tr-card-share')).toContainText('Unavailable');
    // Back restores the previous scroll position. After changing the period, bring
    // the refreshed action clear of the fixed phone toolbar before tapping it.
    await expect(page.locator('#tr-content')).toHaveAttribute('aria-busy','false');
    const allPurchases=cardDetail.getByRole('button',{name:'View other card purchases, net',exact:true});
+   await expect(allPurchases).toHaveAttribute('data-ids',new RegExp('\\b'+fixture.detail_card_ids['older-unallocated']+'\\b'));
    await allPurchases.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
    await expect(allPurchases).toBeInViewport({ratio:1});
+   await allPurchases.click({trial:true});
    const [allCardRequest]=await Promise.all([
     page.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/evidence')),
     allPurchases.click(),

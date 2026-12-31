@@ -113,13 +113,17 @@ class ParallelReleaseTest(unittest.TestCase):
         browser = self.jobs['browser']
         groups = browser['strategy']['matrix']['group']
         self.assertCountEqual(groups, ['teams', 'commerce', 'workspace', 'marketplace',
-                                       'trajectory', 'website', 'fleet-property'])
+                                       'trajectory', 'trajectory-startup', 'website', 'fleet-property'])
         self.assertEqual(browser['runs-on'], 'ubuntu-24.04')
         self.assertEqual(browser['environment'], 'Testing')
         self.assertFalse(browser['strategy']['fail-fast'])
         owners = {
             'marketplace': ('Prepare Watch and maker Studio', 'Verify Marketplace management'),
-            'trajectory': ('Verify Trajectory',),
+            'trajectory': ('Verify Trajectory mobile household', 'Verify Trajectory sales tax',
+                           'Verify Trajectory money flow', 'Verify Trajectory visual analysis',
+                           'Verify Trajectory SimpleFIN', 'Verify Trajectory chart explanations',
+                           'Verify Trajectory phone review'),
+            'trajectory-startup': ('Verify Trajectory progressive startup',),
             'website': ('Verify Website editor', 'Verify native shipping', 'Verify public offer'),
             'fleet-property': ('Verify Fleet embedding', 'Verify native property'),
             'workspace': ('Verify shared customer', 'Verify workspace branch',
