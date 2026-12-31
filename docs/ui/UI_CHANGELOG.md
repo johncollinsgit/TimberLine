@@ -1,3 +1,7 @@
+## Markets & Makers / Meet the makers
+
+The directory and suggested shops use the same banner selection as the public shop. Brief introductions replace clipped biographies. Cards retain public product and portrait fallbacks for makers without banners.
+
 ## Markets & Makers / Shop collections
 
 Shop opens with product collections, a featured maker and fresh finds. The Categories drawer lists populated categories and maker shortcuts. Market dates stay below the products unless the shopper selects or saves a market.

@@ -37,8 +37,16 @@ it('keeps the editorial Clips separate from Studio originals and honors owner re
     $this->get($file)->assertNotFound();
     $folder = \App\Services\Marketplace\MakerFeatures::folder($this->maker);
     $disk = Storage::disk('marketplace_video');
+    $directory = $this->published.'/makers';
+    $banner = $shop.'/features/banner.webp';
+    $this->get($directory)->assertOk()->assertDontSee($banner);
+    $disk->put($folder.'/banner.webp', 'published banner');
     $disk->put($folder.'/edition.json', json_encode(['maker' => $this->maker->id, 'slug' => $slug, 'clips' => ['which-scent', 'keep-the-pump', 'two-generations']]));
     $disk->put($folder.'/which-scent.mp4', 'editorial video');
+    $this->get($directory)->assertOk()->assertSee($banner)
+        ->assertSeeText('Jim, Deana and Jessica make soaps for laundry, dishes and home.')
+        ->assertDontSeeText('Jessica and her husband started');
+    $this->get($banner)->assertOk();
     $product = $shop.'/preview/which-scent';
     $outside = 'noodclean.net/shop/p/';
     $this->get($this->published.'/')->assertOk()->assertSee('Home & Cleaning')->assertSee('Preview only')->assertDontSee($outside);
@@ -87,6 +95,7 @@ it('keeps the editorial Clips separate from Studio originals and honors owner re
     $this->maker->update(['status' => 'pending']);
     $this->get($url)->assertNotFound();
     $this->get($file)->assertNotFound();
+    $this->get($directory)->assertOk()->assertDontSee($banner)->assertDontSeeText('Nood Clean');
     expect(MakerVideo::count())->toBe(0)->and(Listing::count())->toBe(0);
 });
 

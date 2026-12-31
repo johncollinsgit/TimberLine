@@ -29,10 +29,10 @@
     border-radius:10px;
 }
 .ms-makers .directory-filters [aria-current] { background:var(--leaf,#234634); color:#fff; }
-.ms-makers .directory-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,258px),1fr)); gap:12px; }
+.ms-makers .directory-cards { grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); gap:18px; }
 .ms-makers .directory-card { scroll-margin-top:6rem; background:var(--mb-white,#fffdf8); }
 .ms-makers .directory-card:target { outline:2px solid var(--leaf,#234634); outline-offset:2px; }
-.ms-makers .directory-art { aspect-ratio:8 / 5; text-decoration:none; }
+.ms-makers .directory-art { aspect-ratio:2 / 1; text-decoration:none; }
 .ms-makers .directory-art:focus-visible { outline:3px solid var(--leaf,#234634); outline-offset:-4px; }
 .ms-makers .directory-portrait { background:#e9eddf url('/images/marketplace/welcome/blue-ridge-email.jpg') center / cover; }
 .ms-makers .directory-portrait .craft-avatar {
@@ -43,14 +43,14 @@
     background:#fffdf8;
     color:#213d2c;
 }
-.ms-makers .directory-story { padding:10px 10px 0; }
+.ms-makers .directory-story { padding:14px 16px 0; }
 .ms-makers .directory-story h3 { margin:0; font:600 clamp(1rem,2vw,1.16rem)/1.2 var(--mb-sans,var(--sans)); }
-.ms-makers .directory-story p { margin:4px 0 0; font-size:.88rem; line-height:1.38; }
+.ms-makers .directory-story p { margin:6px 0 0; font-size:.94rem; line-height:1.4; text-wrap:pretty; }
 .ms-makers .directory-actions {
     display:grid;
     grid-template-columns:1fr 1fr;
     gap:6px;
-    padding:8px 10px 10px;
+    padding:14px 16px 16px;
 }
 .ms-makers .directory-actions .button {
     display:flex;
@@ -61,7 +61,7 @@
     padding:5px;
     font-size:.86rem;
     text-align:center;
-    border-radius:9px;
+    border-radius:28px;
 }
 .ms-makers .directory-no-match { display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; }
 .ms-makers .directory-no-match p { margin:0; }
@@ -69,6 +69,9 @@
 .ms-makers .directory-suggestions h2 { margin:0 0 8px; font-size:clamp(1.25rem,3vw,1.5rem); }
 @media (max-width:560px) {
     .ms-makers .directory-cards { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-    .ms-makers .directory-story p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .ms-makers .directory-story { padding:10px 10px 0; }
+    .ms-makers .directory-story p { font-size:.875rem; }
+    .ms-makers .directory-art { aspect-ratio:1.7; }
+    .ms-makers .directory-actions { padding:12px 10px 10px; }
     .ms-makers .directory-actions { grid-template-columns:minmax(0,1fr); }
 }
