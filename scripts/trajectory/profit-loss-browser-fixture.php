@@ -30,9 +30,15 @@ $through = Carbon\CarbonImmutable::parse($today->toDateString());
 $from = $through->startOfYear();
 $save($from, $through, 'accrual', 50000, 20000, 15000);
 $save($from, $through, 'cash', 45000, 18000, 14000);
-$save($from->subYearNoOverflow(), $through->subYearNoOverflow(), 'accrual', 40000, 18000, 13000);
+$priorStart = $from->subYearNoOverflow();
+$priorEnd = $through->subYearNoOverflow();
+$save($priorStart, $priorEnd, 'accrual', 40000, 18000, 13000);
 $previousEnd = $from->subDay();
-$save($previousEnd->subDays((int) $from->diffInDays($through)), $previousEnd, 'accrual', 38000, 18000, 14000);
+$previousStart = $previousEnd->subDays((int) $from->diffInDays($through));
+// At year end the two comparisons can reference the very same accounting report.
+if (! $previousStart->equalTo($priorStart) || ! $previousEnd->equalTo($priorEnd)) {
+    $save($previousStart, $previousEnd, 'accrual', 38000, 18000, 14000);
+}
 for ($month = $from; $month->lte($through); $month = $month->addMonth()) {
     $end = $month->endOfMonth()->startOfDay()->min($through);
     // A deliberate historical gap must remain a gap in charts and sparklines.
