@@ -103,6 +103,6 @@ final class ImportChecks
     {
         $text = preg_replace('/\b\d+(?:[.\/]\d+)?\s*(?:fl\s*)?(?:oz|ounce[s]?|ml|lb|gallon[s]?)\b/i', ' ', $text);
 
-        return trim(preg_replace('/[^\pL]+/u',' ',Str::lower($text)));
+        return trim(preg_replace('/[^\pL]+/u', ' ', Str::lower($text)));
     }
 }

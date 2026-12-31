@@ -22,7 +22,7 @@ final class ShowcaseProducts
             $display = $maker->slug === Showroom::MAKER_SLUG;
             $entries = $display ? $this->pieces() : MakerFeatures::products($maker, null);
             foreach ($entries as $key => $entry) {
-                if (!empty($entry['native'])) {
+                if (! empty($entry['native'])) {
                     continue;
                 }
                 $category = $entry['category'] ?? config('marketplace-makers.'.$maker->slug.'.collection', 'Locally made');
