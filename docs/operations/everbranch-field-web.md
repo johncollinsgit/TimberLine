@@ -2,13 +2,13 @@
 
 ## Collins Field web 2.3.30-web.20
 
-The Collins client comes from Everbranch Mobile PR 75 at `9b4d0889b91597d46fe8788c84db108eeb634d64`, fingerprint `525720a619dffbc4`. Ship this package and API change together. Keep the previous fingerprinted assets and worker for open installations. The company app keeps its scope, sign-in return path and push registration.
+The Collins client comes from Everbranch Mobile PRs 75 and 76 at `359b422541adb302549b44179277c46b2cac48e8`, fingerprint `88082692be59a7d6`. Ship this package and API change together. Keep the previous fingerprinted assets and worker for open installations. The company app keeps its scope, sign-in return path and push registration.
 
 Check a message with a photo and a PDF, a multi-photo job note, a material request and a job file in a private workspace. Verify preview, remove, recovery and reopen. A pending message photo is local to the open thread. Finish or remove it before updating. Check that switching from a conversation to a job prompts before discarding a pending selection.
 
 Field API limits now use separate counters for browsing, upload starts, transfers, messages and clock actions. The clock routes share one write budget. Media downloads and chunks keep their own limits. Web job notes can claim an uploaded team image once, with the same user, job and tenant. No schema or credential change is required.
 
-Check the owner's current shift on Today and the crew's elapsed time and breaks before clock-out. Confirm the latest range in My hours after switching dates quickly. Verify a draft can be matched by address and the intended job is shown before confirmation.
+On an installed iPhone with a long Activity list or job picker, check that Close and Settings remain below the status bar. Open a keyboard and dismiss the panel. Check the owner's current shift on Today and the crew's elapsed time and breaks before clock-out. Confirm the latest range in My hours after switching dates quickly. Verify a draft can be matched by address and the intended job is shown before confirmation.
 
 ## Collins Field web 2.3.30-web.19
 
