@@ -66,7 +66,7 @@
         @else
             <aside class="community-craft-card">
                 <img src="{{ $craft['src'] }}" alt="{{ $craft['alt'] }}" width="480" height="270" loading="lazy">
-                <div><h2>Explore the crafts</h2><a class="button secondary compact" href="{{ route('marketplace.public.shop.category','art-prints') }}">Browse art &amp; prints</a>
+                <div><h2>Explore the crafts</h2><a class="button secondary compact" href="{{ route('marketplace.public.shop') }}">Browse collections</a>
                 <small>Photo by <a href="{{ $craft['url'] }}">{{ $craft['credit'] }}</a></small></div>
             </aside>
         @endif

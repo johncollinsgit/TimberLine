@@ -12,7 +12,9 @@
         @endif
     </div>
     <h3>{{ $tile['title'] }}</h3>
-    @if(!empty($tile['quote']))
+    @if(!empty($tile['caption']))
+        <p class="shop-price">{{ $tile['caption'] }}</p>
+    @elseif(!empty($tile['quote']))
         <p class="shop-price">Request a quote</p>
     @elseif(isset($tile['price']))
         <p class="shop-price">{{ !empty($tile['from']) ? 'From ' : '' }}${{ number_format($tile['price'] / 100, 2) }}</p>

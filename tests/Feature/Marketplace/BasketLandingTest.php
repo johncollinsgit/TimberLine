@@ -40,6 +40,25 @@ beforeEach(function () {
     $this->base = 'https://marketsandmakers.test';
 });
 
+it('adds a new craft to discovery only while its maker and first product are public', function () {
+    $maker = Maker::create(['name' => 'Fern Workshop', 'slug' => 'fern-workshop', 'city' => 'Greer', 'status' => 'approved', 'story' => 'We carve spoons.']);
+    $item = Listing::create(['maker_id' => $maker->id, 'title' => 'Serving spoon', 'slug' => 'fern-spoon', 'status' => 'pending',
+        'category' => 'Carved Wood', 'price_cents' => 2300, 'stock_quantity' => 2, 'description' => 'Maple', 'images' => ['/spoon.jpg']]);
+    $link = '/shop/category/carved-wood';
+    foreach (['/', '/shop'] as $page) {
+        $this->get($this->base.$page)->assertOk()->assertDontSee($link)->assertDontSee('Serving spoon');
+    }
+    $item->update(['status' => 'approved']);
+    foreach (['/', '/shop', $link] as $page) {
+        $this->get($this->base.$page)->assertOk()->assertSee($link)->assertSee('Serving spoon');
+    }
+    $item->update(['status' => 'pending']);
+    $this->get($this->base.'/shop')->assertOk()->assertDontSee($link);
+    $maker->update(['status' => 'suspended']);
+    $item->update(['status' => 'approved']);
+    $this->get($this->base.'/')->assertOk()->assertDontSee($link)->assertDontSee('Serving spoon');
+});
+
 it('keeps the existing home intact outside the design preview', function () {
     config(['marketplace.basket_design_preview' => false]);
     $this->get($this->base.'/')->assertOk()->assertSee('What brings you by?')
@@ -95,7 +114,8 @@ it('uses public products, markets and the existing destinations in the gated dis
             expect(filesize(public_path('images/marketplace/films/'.$film.$suffix)))->toBeGreaterThan(0);
         }
     }
-    foreach (['/shop', '/markets', '/join/maker', '/shop/category/art-prints', '/shop/category/ceramics', '/shop/category/jewelry', '/shop/category/candles', '/organizer/setup', '/products/example-ceramics', '/markets/example-market'] as $path) {
+    $home->assertDontSee('/shop/category/art-prints', false)->assertDontSee('/shop/category/candles', false);
+    foreach (['/shop', '/markets', '/join/maker', '/shop/category/flowers', '/shop/category/ceramics', '/shop/category/jewelry', '/shop/category/handwoven', '/organizer/setup', '/products/example-ceramics', '/markets/example-market'] as $path) {
         $home->assertSee('href="'.$this->base.$path.'"', false);
     }
     foreach (['/stories', '/watch', '/sell', '/makers'] as $path) {

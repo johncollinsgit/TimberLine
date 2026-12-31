@@ -55,7 +55,9 @@ class StorefrontController extends Controller
         $products = app(HomeProducts::class)->cards($request, $identity, $term);
         [$videos] = $discovery->videos($term, limit: 8, viewer: $identity);
         $markets = $discovery->markets($term, limit: 8);
-        $makers = $discovery->makers($term, limit: 8);
+        $makers = $discovery->matchingMakers($term)
+            ->when($identity, fn ($q) => $q->whereNotIn('id', app(MakerCommunity::class)->blockedShops($identity)))
+            ->latest('approved_at')->latest('id')->simplePaginate(12, page: 1);
         $community = null;
         if ($identity && MarketplaceBrand::basket()) {
             $blocked = Maker::whereIn('id', app(MakerCommunity::class)->blockedShops($identity))
@@ -166,19 +168,19 @@ class StorefrontController extends Controller
     public function shop(Request $request, MarketplaceShopCategories $directory, EditorialShopCatalog $editorial, ?string $categorySlug = null)
     {
         $filters = $request->validate(['q' => 'nullable|string|max:100', 'category' => 'nullable|string|max:80', 'delivery' => 'nullable|in:shipping,pickup', 'city' => 'nullable|string|max:100', 'budget' => 'nullable|in:25,50,100']);
-        $storeGoods = $editorial->items();
-        $categories = $directory->all();
-        foreach ($storeGoods->groupBy('category_slug') as $slug => $items) {
-            if (! $categories->has($slug)) {
-                $categories->put($slug, ['slug' => $slug, 'name' => $items->first()['category'], 'labels' => [], 'photo' => $items->firstWhere('photo_url')['photo_url'] ?? null]);
-            }
-        }
+        $shopIdentity = app(MarketplaceAccess::class)->identity($request);
+        $blocked = $shopIdentity ? app(MakerCommunity::class)->blockedShops($shopIdentity)->pluck('maker_id')->all() : [];
+        $hidden = $blocked ? Maker::whereKey($blocked)->pluck('slug') : collect();
+        $showcases = app(\App\Services\Marketplace\ShowcaseProducts::class)->items($shopIdentity);
+        $storeGoods = $editorial->items()->whereNotIn('maker_slug', $hidden);
+        $categories = $directory->all($showcases, $blocked);
+        $menu = $directory->populated($categories, $storeGoods);
         $category = $categories->get($categorySlug);
         abort_if($categorySlug !== null && ! $category, 404);
         if (! $category && filled($filters['category'] ?? null)) {
             $category = $categories->first(fn ($item) => $item['name'] === $filters['category'] || in_array($filters['category'], $item['labels'], true));
         }
-        $query = $this->listings();
+        $query = $this->listings()->whereNotIn('maker_id', $blocked);
         if ($search = $filters['q'] ?? null) {
             $query->where(fn ($q) => $q->where('title', 'like', '%'.$search.'%')->orWhere('description', 'like', '%'.$search.'%')->orWhereHas('maker', fn ($m) => $m->where('name', 'like', '%'.$search.'%')));
         }
@@ -219,22 +221,33 @@ class StorefrontController extends Controller
                 && (! $search || \Illuminate\Support\Str::contains(implode(' ', [$item['title'], $item['maker_name'], $item['category']]), $search, ignoreCase: true));
         })->values();
 
-        $shopIdentity = app(MarketplaceAccess::class)->identity($request);
-        $visibleVariants = ChannelVariant::publiclyVisible()
+        $showcases = $showcases->filter(function ($card) use ($filters, $category, $search, $city, $budget) {
+            $item = $card['item'];
+
+            return ! $budget && blank($filters['delivery'] ?? null)
+                && (! $city || $city === $item['city'])
+                && (blank($filters['category'] ?? null) || in_array($item['category'], $category['showcases'] ?? [], true))
+                && (! $search || \Illuminate\Support\Str::contains(implode(' ', [$item['title'], $item['category'], $item['name'], $item['city']]), $search, ignoreCase: true));
+        })->values();
+        $visibleVariants = ChannelVariant::publiclyVisible()->whereNotIn('maker_id', $blocked)
             ->when($budget, fn ($q) => $q->where('snapshot->price_cents', '<=', (int) $budget * 100))
             ->when($search, fn ($q) => $q->where(fn ($sub) => $sub->where('title', 'like', '%'.$search.'%')->orWhereHas('maker', fn ($m) => $m->where('name', 'like', '%'.$search.'%'))))
             ->when($city, fn ($q) => $q->whereHas('maker', fn ($m) => $m->where('city', $city)))
-            ->when(filled($filters['category'] ?? null) || filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'));
+            ->when(filled($filters['category'] ?? null), fn ($q) => $q->whereIn('snapshot->category', $category['channels'] ?? []))
+            ->when(filled($filters['delivery'] ?? null), fn ($q) => $q->whereRaw('1 = 0'));
 
         $listings = $query->onePerProduct()->latest('id')->paginate(12)->appends($filters);
         $storeProducts = app(StoreProductCards::class)->paginate($visibleVariants, $request->integer('store_variant'));
         $savedReferralIds = app(CustomerFavorites::class)->savedReferralIds($shopIdentity);
+        $categories = $menu;
         $day = MarketplaceBrand::basket() && ! $category && ! array_filter($filters, fn ($value) => filled($value))
             && $listings->currentPage() === 1 && $storeProducts->currentPage() === 1
-            ? app(MarketDay::class)->browse($request, $shopIdentity, $storeGoods, $listings->getCollection(), $storeProducts->getCollection(), $categories, $savedReferralIds)
+            ? app(MarketDay::class)->browse($request, $shopIdentity, $storeGoods, $listings->getCollection(), $storeProducts->getCollection(), $categories, $savedReferralIds, $showcases)
             : null;
 
         return response()->view('marketplace.shop', compact('day', 'listings', 'storeProducts', 'shopIdentity', 'savedReferralIds') + [
+            'showcases' => $showcases,
+            'marketPicks' => $day && ! $request->filled('market') ? app(HomeProducts::class)->cards($request, $shopIdentity, '', $showcases) : collect(),
             'storeGoods' => $storeGoods,
             'relatedGoods' => $relatedGoods,
             'categories' => $categories,

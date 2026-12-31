@@ -124,7 +124,7 @@ test('an empty bag leads the signed-in shopper back to their current saves and m
         ->get($this->market.'/cart')->assertOk()->assertDontSeeText('Saved for later')->assertDontSeeText('Shop Juniper Studio again');
     $this->flushSession();
     $capture('guest', $this->get($this->market.'/cart')->assertOk()->assertSeeText('Explore the goods')
-        ->assertSee('/shop/category/candles')->assertSeeText('Pottery')
+        ->assertSee('/shop/category/home')->assertDontSee('/shop/category/candles')->assertDontSee('/shop/category/ceramics')
         ->assertDontSeeText('Saved for later')->assertDontSeeText('Juniper Studio'));
     $this->withSession(['marketplace_identity' => $other->id])->get($this->market.'/cart')->assertOk()
         ->assertDontSeeText('Blue stoneware mug')->assertDontSeeText('Shop Juniper Studio again');

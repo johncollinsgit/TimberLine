@@ -1,5 +1,6 @@
 @php
     $groups = collect($preview['items'])->groupBy('product');
+    $checks = app(\App\Services\Marketplace\ImportChecks::class)->inspect($preview['items']);
     $checked = array_fill_keys(array_filter((array) ($fields['selected'] ?? []), 'is_string'), true);
 @endphp
 <div data-product-picker>
@@ -12,6 +13,7 @@
     </div>
     <small>Only selected options become private drafts.</small>
     @if(!empty($preview['skipped']))<small>{{ $preview['skipped'] }} rows skipped. Check visibility, prices and duplicates.</small>@endif
+    @include('marketplace.partials.import-checks')
     <div class="guide-product-grid">
         @foreach($groups as $options)
             @php

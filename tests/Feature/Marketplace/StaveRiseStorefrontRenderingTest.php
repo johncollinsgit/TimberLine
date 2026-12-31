@@ -45,7 +45,7 @@ it('publishes a display-only collection on the verified marketplace host', funct
 
     $maker->update(['status' => 'pending']);
     $this->get($url)->assertNotFound();
-    $this->get($shop)->assertOk()->assertDontSee($url);
+    $this->get($shop)->assertOk()->assertDontSee($url)->assertDontSee('/shop/category/furniture');
     $maker->update(['status' => 'approved']);
     $this->get($url)
         ->assertOk()
@@ -61,7 +61,11 @@ it('publishes a display-only collection on the verified marketplace host', funct
         ->assertSee('showroom.js')
         ->assertDontSee('sr-price')
         ->assertDontSee('cart/add');
-    $this->get($shop)->assertOk()->assertSee($url);
+    $piece = $url.'#'.array_key_first(Showroom::pieces());
+    $this->get($shop)->assertOk()->assertSee($url)->assertSee('/shop/category/furniture')->assertSee($piece);
+    $this->get($shop.'/category/furniture')->assertOk()->assertSee($piece)->assertSee('View in showroom')->assertDontSee('cart/add');
+    $this->get($shop.'?budget=25')->assertOk()->assertDontSee($piece);
+    $this->get('https://showroom.test/')->assertOk()->assertSee('/shop/category/furniture')->assertSee($piece);
     $this->get($shop.'?q=ceramics')->assertOk()->assertDontSee($url);
     $this->get($profile)->assertOk()->assertSee($url)->assertDontSee('No products listed yet.');
     $this->get($profile.'?section=products')->assertOk()->assertSee($url);

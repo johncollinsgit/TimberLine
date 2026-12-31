@@ -294,7 +294,8 @@ test('photographed categories have shareable filtered pages and preserve maker-e
     $other = marketsFixture();
     $other['listing']->update(['category' => 'Plant stands', 'title' => 'Plant stand fixture']);
     $base = 'https://marketsandmakers.test/shop';
-    $this->get($base.'?q=mug&delivery=shipping')->assertOk()->assertSee('/images/marketplace/categories/art-prints.jpg', false)
+    $this->get($base.'?q=mug&delivery=shipping')->assertOk()->assertSee('/images/marketplace/categories/ceramics.jpg', false)
+        ->assertDontSee('/shop/category/art-prints', false)->assertDontSee('/shop/category/candles', false)
         ->assertSee('shop/category/ceramics?q=mug&amp;delivery=shipping', false)->assertSee('/shop/category/plant-stands', false);
     $page = $this->get($base.'/category/ceramics?delivery=shipping&q=mug')->assertOk()
         ->assertSee('<h1>Ceramics</h1>', false)->assertSee($goods['listing']->title)->assertDontSee('Plant stand fixture');

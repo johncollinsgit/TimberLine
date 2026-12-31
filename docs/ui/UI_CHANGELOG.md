@@ -1,3 +1,9 @@
+## Markets & Makers / Product discovery and shop introductions
+
+Home and Shop now mix makers, lead each round with stocked goods and show collections with public products. Nood Clean previews keep shoppers in Markets & Makers. Stave & Rise cards open the chosen piece in the showroom. Maker overviews introduce the people and their work with a photo and a next action.
+
+Website signup, the product picker and review now flag likely copy errors, near-matching option names and unusually repeated photos. Makers keep control of every edit.
+
 ## Markets & Makers / Maker Studio gifts
 
 Shop owners can download a gift Clip, review its captions and save an editable draft. A separate Markets & Makers feature can link the approved shop to reviewed products on the maker's own website. Featured products can be hidden individually. The introductory post and proposed product description edits are private until the owner chooses to use them.

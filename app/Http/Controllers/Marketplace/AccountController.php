@@ -125,7 +125,7 @@ class AccountController extends Controller
 
         $followedVenues = $identity ? app(\App\Services\Marketplace\MarketFollows::class)->links($identity) : [];
         $activity = $identity ? app(\App\Services\Marketplace\ShopperActivity::class)->forMember($identity) : null;
-        $categories = $identity ? app(\App\Services\Marketplace\MarketplaceShopCategories::class)->all()->pluck('name', 'slug') : collect();
+        $categories = $identity ? app(\App\Services\Marketplace\MarketplaceShopCategories::class)->menu($identity)->pluck('name', 'slug') : collect();
         $interests = $categories->only(json_decode($profile?->interests ?? '[]', true));
         $passport = $identity ? app(MarketPassport::class)->forMember($identity) : null;
 

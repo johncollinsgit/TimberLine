@@ -221,6 +221,8 @@ it('keeps plans private, idempotent and distinct from verified visits and remind
 });
 
 it('only shows aggregate activity on opted-in public pages and respects the activity switch', function () {
+    \App\Models\Marketplace\Listing::create(['maker_id' => $this->maker->id, 'title' => 'Cup', 'slug' => 'cup', 'description' => 'Clay',
+        'category' => 'Pottery', 'status' => 'approved', 'images' => [], 'price_cents' => 1800, 'stock_quantity' => 1]);
     $this->withSession($this->memberSession);
     $url = $this->site.'/account';
     $this->post($url.'/profile', ['name' => 'Pat', 'interests' => ['bogus']])->assertSessionHasErrors('interests.0');

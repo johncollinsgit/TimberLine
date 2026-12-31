@@ -249,12 +249,19 @@
         </div>
         @if($maker->status === 'pending')<p class="bring-note">Your drafts stay private during review.</p>@endif
     @else
+        @php
+            $checks = app(\App\Services\Marketplace\ImportChecks::class)->inspect($draft['items']);
+            if ($review) {
+                $checks = array_intersect_key($checks, collect($draft['items'])->whereInStrict('key',$selected)->keyBy('product')->all());
+            }
+        @endphp
         @if($review)
             <div class="bring-heading">
                 <h1>Review your picks</h1>
                 <a class="button secondary" href="{{ $base }}">Edit picks</a>
             </div>
             <p class="bring-review-meta">{{ $draft['label'] }} · Private preview</p>
+            @include('marketplace.partials.import-checks')
             <p class="bring-review-count">
                 <span>{{ count($selected) }} of {{ count($draft['items']) }} options chosen</span>
                 @if($changes && !$privateShopify)<strong>{{ $changes['added'] }} to add · {{ $changes['hidden'] }} to hide</strong>@endif
@@ -276,6 +283,7 @@
             @if($directProduct)<p class="bring-source-caption">{{ $draft['label'] }} · Private preview</p>@endif
             @if(!empty($draft['partial']))<p class="bring-note">We found part of this catalog. Try a smaller collection for more products.</p>@endif
             @if(!empty($draft['skipped']))<p>{{ $draft['skipped'] }} rows skipped. Check prices, USD currency, visibility and duplicate options.</p>@endif
+            @include('marketplace.partials.import-checks')
             <form id="bring-picker" @if($isShopify || (!$directProduct && !empty($draft['galleries']))) data-store-picker @endif action="{{ $base }}/save" method="post" @if($directProduct) data-direct-product @endif>
                 @csrf
                 <input type="hidden" name="revision" value="{{ $revision }}">

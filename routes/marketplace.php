@@ -198,6 +198,8 @@ if (config('marketplace.host')) {
         Route::get('/makers/{slug}', [StorefrontController::class, 'maker'])->name('maker');
         Route::get('/makers/{slug}/clips/{clip}', [\App\Http\Controllers\Marketplace\MakerFeatureController::class, 'show'])
             ->where('clip', '[a-z0-9-]+')->name('maker.feature');
+        Route::get('/makers/{slug}/preview/{clip}', [\App\Http\Controllers\Marketplace\MakerFeatureController::class, 'preview'])
+            ->where('clip', '[a-z0-9-]+')->name('maker.feature.preview');
         Route::get('/makers/{slug}/features/{name}', [\App\Http\Controllers\Marketplace\MakerFeatureController::class, 'asset'])
             ->where('name', '[a-z0-9-]+\.(mp4|jpg|vtt|webp)')->name('maker.feature.asset');
         Route::controller(MakerConversationController::class)->group(function (): void {

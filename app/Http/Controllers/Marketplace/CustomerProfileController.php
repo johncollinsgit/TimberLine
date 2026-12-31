@@ -16,6 +16,8 @@ class CustomerProfileController extends Controller
     {
         $identity = $access->identity($request);
         abort_unless($identity, 403);
+        $editingInterests = $request->boolean('interest_picker') || $request->has('interests');
+        $available = $editingInterests ? app(\App\Services\Marketplace\MarketplaceShopCategories::class)->menu($identity)->keys()->all() : [];
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'town' => 'nullable|string|max:100',
@@ -23,20 +25,23 @@ class CustomerProfileController extends Controller
             'photo' => 'nullable|file|mimes:jpeg,jpg,png,webp|max:4096|dimensions:max_width=6000,max_height=6000',
             'interest_picker' => 'sometimes|boolean',
             'interests' => 'sometimes|array|max:24',
-            'interests.*' => ['string', 'distinct', \Illuminate\Validation\Rule::in(app(\App\Services\Marketplace\MarketplaceShopCategories::class)->all()->pluck('slug')->all())],
+            'interests.*' => ['string', 'distinct', \Illuminate\Validation\Rule::in($available)],
             'remove_photo' => 'sometimes|boolean',
         ]);
         $fields = ['town' => $data['town'] ?? null, 'bio' => $data['bio'] ?? null];
-        if ($request->boolean('interest_picker') || isset($data['interests'])) {
-            $fields['interests'] = json_encode(array_values($data['interests'] ?? []), JSON_THROW_ON_ERROR);
-        }
         if ($request->hasFile('photo')) {
             $fields['photo'] = app(MarketplacePortrait::class)->croppedJpeg($request->file('photo'));
         } elseif ($request->boolean('remove_photo')) {
             $fields['photo'] = null;
         }
-        DB::transaction(function () use ($identity, $data, $fields): void {
+        DB::transaction(function () use ($identity, $data, $fields, $editingInterests, $available): void {
             $shopper = Identity::whereKey($identity->id)->where('active', true)->lockForUpdate()->firstOrFail();
+            if ($editingInterests) {
+                // An empty collection can return. Keep preferences the shopper could not see.
+                $saved = DB::table('marketplace_customer_profiles')->where('identity_id', $shopper->id)->value('interests');
+                $hidden = array_diff(json_decode($saved ?? '[]', true) ?? [], $available);
+                $fields['interests'] = json_encode(array_slice(array_merge($data['interests'] ?? [], $hidden), 0, 24), JSON_THROW_ON_ERROR);
+            }
             $shopper->update(['name' => $data['name']]);
             DB::table('marketplace_customer_profiles')->updateOrInsert(['identity_id' => $shopper->id], $fields);
         });

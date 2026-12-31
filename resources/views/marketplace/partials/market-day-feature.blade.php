@@ -34,10 +34,13 @@
                 @foreach($picks as $tile)
                     <a href="{{ $tile['url'] }}">
                         <img src="{{ $tile['photo'] }}" loading="lazy" alt="">
-                        <span>{{ $tile['title'] }}</span><b>{{ !empty($tile['from']) ? 'From ' : '' }}&#36;{{ number_format($tile['price']/100,2) }}</b>
+                        <span>{{ $tile['title'] }}</span>
+                        @isset($tile['price'])<b>{{ !empty($tile['from']) ? 'From ' : '' }}&#36;{{ number_format($tile['price']/100,2) }}</b>
+                        @elseif($picks->contains('price','>',0))<small>{{ $tile['caption'] }}</small>@endisset
                     </a>
                 @endforeach
             </div>
+            @if(!$picks->contains('price','>',0))<small>{{ $picks->first()['caption'] }}</small>@endif
             <div class="day-actions">
                 <a class="day-primary" href="{{ $makerUrl }}?section=products">{{ $forestry ? 'Shop candles' : 'Visit shop' }}</a>
                 @if($forestry)<button class="day-secondary" data-day-open="day-film"><span aria-hidden="true">▶</span> Watch film</button>@endif

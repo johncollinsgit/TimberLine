@@ -16,11 +16,25 @@ final class MakerFeatureController extends Controller
     public function show(Request $request, string $slug, string $clip, MarketplaceAccess $access)
     {
         $maker = Maker::where('slug', $slug)->where('status', 'approved')->firstOrFail();
-        $clips = MakerFeatures::visible($maker, $access->identity($request));
+        $clips = MakerFeatures::products($maker, $access->identity($request));
         $item = $clips[$clip] ?? abort(404);
         abort_unless(isset($item['duration']), 404);
 
         return response()->view('marketplace.videos.feature', compact('maker', 'item', 'clips', 'clip'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function preview(Request $request, string $slug, string $clip, MarketplaceAccess $access)
+    {
+        $maker = Maker::where('slug', $slug)->where('status', 'approved')->firstOrFail();
+        $identity = $access->identity($request);
+        $item = MakerFeatures::products($maker, $identity)[$clip] ?? abort(404);
+        if ($item['native']) {
+            return redirect()->to($item['url'])->header('Cache-Control', 'private, no-store');
+        }
+        $isFollowing = $identity && DB::table('marketplace_maker_follows')->where(['maker_id' => $maker->id, 'identity_id' => $identity->id])->exists();
+
+        return response()->view('marketplace.videos.product-preview', compact('maker', 'identity', 'isFollowing', 'item', 'clip'))
             ->header('Cache-Control', 'private, no-store');
     }
 

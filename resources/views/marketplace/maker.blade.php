@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', $maker->name)
 @php
-    $features = \App\Services\Marketplace\MakerFeatures::visible($maker, $identity);
+    $features = \App\Services\Marketplace\MakerFeatures::products($maker, $identity);
     $cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker)
         ?? ($features ? \App\Services\Marketplace\MakerFeatures::artwork($maker, 'banner.webp') : ($storeGoods->first()['photo_url'] ?? null));
 @endphp
@@ -107,7 +107,10 @@
             document.addEventListener('keydown', event => { if (event.key === 'Escape') close(true); });
         </script>
     @endpush
-    @if($section === 'overview')@include('marketplace.partials.maker-highlights')@endif
+    @if($section === 'overview')
+        @include('marketplace.partials.maker-welcome')
+        @include('marketplace.partials.maker-highlights')
+    @endif
     <div class="mm-profile-columns mm-profile-view-{{ $section }}">
         <div class="mm-profile-main">
             @if($section === 'overview')
@@ -122,10 +125,10 @@
             @endif
             @if($section === 'products' || $section === 'overview')
             @php($hasShowroom = $maker->slug === \App\Services\Marketplace\StaveRise\Showroom::MAKER_SLUG && $maker->status === 'approved')
-            @php($hasCatalog = $features || $hasShowroom || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
+            @php($hasCatalog = $features || ($hasShowroom && $section === 'products') || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
             @if($section === 'products' || $hasCatalog || $storeProducts->total())
             <section class="mm-profile-panel" id="maker-goods"><div class="mm-profile-section-title"><h2>Products</h2>@if($section === 'overview')<a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products', ...($visitor ? ['visitor'=>1] : [])]) }}">All products</a>@endif</div>
-                @if($hasShowroom)@include('marketplace.stave-rise.link')@endif
+                @if($hasShowroom && $section === 'products')@include('marketplace.stave-rise.link')@endif
                 @if($features)@include('marketplace.videos.feature-grid')@endif
                 @if($listings->isNotEmpty() || $storeGoods->isNotEmpty())
                     <div class="market-product-grid">

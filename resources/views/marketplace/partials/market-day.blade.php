@@ -69,13 +69,16 @@
         <div class="day-heading"><h2>Shop by collection</h2>
             @if($photos->count()>6)<button class="day-soft" data-day-open="day-collections">See all</button>@endif
         </div>
-        <div class="day-categories">
+        <div class="day-categories" style="--category-count:{{ min(6,$photos->count()) }}">
             @foreach($photos->take(6) as $collection)
                 <a href="{{ route('marketplace.public.shop.category', $collection['slug']) }}">
                     <img src="{{ $collection['photo'] ?: $art.'market.webp' }}" alt="">{{ $collection['name'] }}</a>
             @endforeach
         </div>
     </nav>
+@endif
+@if($marketPicks->isNotEmpty())
+    @include('marketplace.partials.shop-discovery')
 @endif
 @if($highlight)
     @include('marketplace.partials.market-day-feature')
