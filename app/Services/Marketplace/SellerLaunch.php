@@ -7,6 +7,7 @@ use App\Models\Marketplace\ChannelVariant;
 use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Operation;
 use App\Models\Marketplace\PickupLocation;
 use App\Services\ManagedWebsite\WebsiteStripeService;
@@ -72,6 +73,35 @@ class SellerLaunch
         }
 
         return $methods;
+    }
+
+    /** Explain missing pickup prerequisites without changing enrollment, stock or test results. */
+    public function pickupGap(Maker $maker): ?string
+    {
+        if ($maker->status !== 'approved' || $this->studioItem($maker)) {
+            return null;
+        }
+
+        // Only consider standalone locations and this maker's confirmed dates, then apply
+        // the same studio, cancellation and cutoff checks as the actual pickup test.
+        $dates = Market::whereNotNull('pickup_location_id')->select('pickup_location_id');
+        $confirmed = (clone $dates)->where('status', 'published')->where('ends_at', '>', now())
+            ->whereHas('makers', fn ($query) => $query->whereKey($maker->id)->where('marketplace_market_makers.status', 'approved'));
+        $locations = PickupLocation::where('active', true)
+            ->where(fn ($query) => $query->whereNotIn('id', $dates)->orWhereIn('id', $confirmed))->get();
+        $markets = app(MarketplaceMarkets::class);
+        $gap = 'location';
+        foreach ($locations as $place) {
+            if (! $markets->pickupAvailable($maker, $place->id)) {
+                continue;
+            }
+            if ($place->hasValidTaxAddress()) {
+                return null;
+            }
+            $gap = 'address';
+        }
+
+        return $gap;
     }
 
     public function signature(Maker $maker, string $method): string

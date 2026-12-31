@@ -45,7 +45,13 @@
 
 @php($stockLocations=collect([$listing->shipping_location_gid,...$locations->whereIn('id',$listing->pickup_location_ids ?? [])->pluck('shopify_location_gid')->all()])->filter()->unique())@if(config('marketplace.checkout_provider')==='everbranch')
 @php($stockLocations=collect(array_filter([$listing->shipping ? 'eb:shipping:'.$listing->maker_id : null,...\App\Models\Marketplace\PickupLocation::whereIn('id',$listing->pickup_location_ids ?? [])->where('active',true)->pluck('id')->map(fn($id)=>'eb:pickup:'.$id)->all()])))@endif@if($stockLocations->isEmpty())
-<p>The operator will assign this product’s fulfillment location before stock can be allocated.</p>@else
+@if($canPlanMarkets && config('marketplace.checkout_provider')==='everbranch')
+    @php($deliverySetup = \App\Services\Marketplace\MakerShippingSetup::forMaker($maker))
+    <a class="text-link" href="{{ route('marketplace.public.maker.delivery', ['id'=>$maker->id] + ($deliverySetup['pickup'] || $deliverySetup['shipping'] ? ['step'=>'items','listing'=>$listing->id] : [])) }}">Set up pickup or shipping</a>
+@else
+    <p>Stock needs a pickup or shipping location.</p>
+@endif
+@else
 <form method="post" action="/maker/{{ $maker->id }}/inventory" class="form-grid section-box pe-stock-form">
 @csrf
 <input type="hidden" name="listing_id" value="{{ $listing->id }}">

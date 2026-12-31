@@ -151,7 +151,7 @@
             @if(!$studioSetup && (isset($methods['pickup']) || ! $native))
                 <a class="step" href="/maker/{{ $maker->id }}/markets/plan"><b>Your market dates</b><span>Plan</span></a>
             @endif
-            @if(!$studioSetup && isset($methods['pickup']) && $maker->status==='approved')
+            @if(!$studioSetup && !$pickupGap && isset($methods['pickup']) && $maker->status==='approved')
                 <a class="step" href="{{ route('marketplace.public.pickup.maker',$maker->id) }}"><b>Pickup locations</b><span>Set offers</span></a>
             @endif
             @if(isset($methods['shopify']) && ! request()->attributes->has('studio_maker'))
@@ -166,6 +166,16 @@
                 @if($maker->status==='approved')<a class="text-link" href="{{ route('marketplace.public.maker',$maker->slug) }}">View as visitor</a>@endif
             </details>
             @foreach($methods as $method=>$label)
+                @if($method==='pickup' && $pickupGap)
+                    @if($pickupGap==='location')
+                        <a class="step" id="setup-test-pickup" href="{{ route('marketplace.public.maker.dashboard', ['id'=>$maker->id,'tab'=>'markets']) }}">
+                            <b>Pickup<small>No confirmed spot</small></b><span>Find a market</span>
+                        </a>
+                    @else
+                        <div class="step" id="setup-test-pickup"><b>Pickup address review</b><small>{{ \App\Services\Marketplace\MarketplaceBrand::name() }}</small></div>
+                    @endif
+                    @continue
+                @endif
                 @if($method==='pickup' && $studioSetup)
                     @php($label = 'Studio pickup')
                     @if($studioSetup['waiting'])
@@ -175,6 +185,10 @@
                         </details>
                         @continue
                     @endif
+                @endif
+                @if($native && $method!=='shopify' && $maker->status==='approved' && !$checked[$method]['tested'] && $accepted->isEmpty())
+                    <div class="step" id="setup-test-{{ $method }}"><b>{{ $label }} test</b><small>{{ $listings->isEmpty() ? 'Needs an approved product' : 'Needs maker agreement' }}</small></div>
+                    @continue
                 @endif
                 <details id="setup-test-{{ $method }}" @if(!$checked[$method]['tested'] && $maker->status==='approved') open @endif>
                     <summary><b>{{ $label }}</b><span>{{ $checked[$method]['passed'] ? 'HQ verified' : ($checked[$method]['tested'] ? 'Check passed' : 'Test needed') }}</span></summary>

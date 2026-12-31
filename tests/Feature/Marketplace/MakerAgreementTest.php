@@ -7,6 +7,7 @@ use App\Models\Marketplace\Listing;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Membership;
 use App\Models\Marketplace\Operation;
+use App\Models\Marketplace\PickupLocation;
 use App\Models\Marketplace\RateAcceptance;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
@@ -156,6 +157,11 @@ it('shows the next actionable shop setup step from saved maker records', functio
     $fixture($this->get($this->base.'/delivery')->assertOk(), 'delivery-destination');
 
     $this->maker->update(['private_details' => ['delivery' => ['pickup' => true, 'processing_days' => 1]]]);
+    $step('Find a pickup market')->assertSee($this->base.'?tab=markets')->assertDontSeeText('Test pickup');
+    $location = PickupLocation::create(['name' => 'Town square', 'address' => 'Main Street', 'instructions' => 'Walk up',
+        'shopify_location_gid' => 'gid://shopify/Location/556', 'active' => true]);
+    $step('Change delivery')->assertSeeText('Pickup address review')->assertDontSeeText('Test pickup');
+    $location->update(['tax_address' => ['line1' => '1 Main St', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US']]);
     $fixture($step('Open test')->assertSee('href="#setup-test-pickup"', false)->assertSee('id="setup-test-pickup"', false), 'test');
     config(['marketplace.stripe_platform.enabled' => true, 'marketplace.stripe_platform.live' => false,
         'marketplace.stripe_platform.secret' => 'sk_test_market', 'marketplace.stripe_platform.account_id' => 'acct_market']);

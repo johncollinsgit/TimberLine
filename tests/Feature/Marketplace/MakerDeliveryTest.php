@@ -13,8 +13,11 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Marketplace\DirectShopifyCatalog;
 use App\Services\Marketplace\EventPickupPolicy;
+use App\Services\Marketplace\MakerAgreement;
 use App\Services\Marketplace\MakerShippingSetup;
+use App\Services\Marketplace\MarketplaceCatalog;
 use App\Services\Marketplace\MarketplaceHostedShopify;
+use App\Services\Marketplace\SellerLaunch;
 use App\Services\Marketplace\ShopImportFile;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -360,4 +363,49 @@ it('plans shipping and pickup across checked drafts without publishing, promisin
         ->and(($this->setup)()['plans'])->toHaveCount(2);
     ($this->saveDelivery)(['choices' => [$two->id => 1], 'plan' => 'clear'] + $plan)->assertSessionHasNoErrors();
     expect(($this->setup)()['plans'])->toHaveCount(1);
+});
+
+it('saves pickup and shipping for a family without renaming options or sharing their stock', function () {
+    ($this->saveDelivery)($this->methods)->assertSessionHasNoErrors();
+    ($this->saveDelivery)($this->box)->assertSessionHasNoErrors();
+    $base = ['title' => 'Cup', 'category' => 'Pottery', 'description' => 'Stoneware', 'images' => ['/images/cup.jpg'],
+        'status' => 'pending', 'price_cents' => 2500, 'shipping' => false];
+    $blue = $this->maker->listings()->create(['slug' => 'blue', 'variant_label' => 'Blue'] + $base);
+    $blue->update(['variant_family_id' => $blue->id]);
+    $sand = $this->maker->listings()->create(['slug' => 'sand', 'variant_label' => 'Sand', 'variant_family_id' => $blue->id] + $base);
+    ($this->saveDelivery)(['action' => 'variant', 'listing' => $sand->id, 'listing_revision' => $sand->fresh()->revision,
+        'pickup_ids' => [$this->location->id]])->assertSessionHasNoErrors();
+    ($this->saveDelivery)(['action' => 'stock', 'listing' => $sand->id, 'listing_revision' => $sand->fresh()->revision,
+        'location' => 'eb:pickup:'.$this->location->id, 'quantity' => 3, 'uuid' => (string) Str::uuid(), 'dedicated' => 1])
+        ->assertSessionHasNoErrors();
+    ($this->saveDelivery)(['action' => 'variant', 'listing' => $blue->id, 'listing_revision' => $blue->fresh()->revision, 'ship' => 1,
+        'weight' => 6, 'length' => 3, 'width' => 3, 'height' => 3, 'package' => array_key_first(($this->setup)()['packages'])])
+        ->assertSessionHasNoErrors();
+
+    foreach ([null, ' ', '  bLue '] as $invalid) {
+        expect(fn () => app(MarketplaceCatalog::class)->save($this->maker, ['variant_label' => $invalid, 'shipping' => true], $sand))
+            ->toThrow(Illuminate\Validation\ValidationException::class, 'Give each variant a different name');
+    }
+    expect($sand->refresh()->variant_label)->toBe('Sand')->and($sand->pickup_location_ids)->toBe([$this->location->id])
+        ->and($sand->shipping)->toBeFalse()->and($sand->stock_quantity)->toBe(3)->and($sand->status)->toBe('pending')
+        ->and($blue->refresh()->variant_label)->toBe('Blue')->and($blue->shipping)->toBeTrue()
+        ->and($blue->pickup_location_ids)->toBe([])->and($blue->stock_quantity)->toBe(0)
+        ->and(Listing::publiclyVisible()->count())->toBe(0);
+
+    $this->maker->refresh()->update(['status' => 'approved']);
+    $this->location->update(['tax_address' => ['line1' => '1 Main St', 'city' => 'Easley', 'state' => 'SC', 'postal_code' => '29640', 'country' => 'US']]);
+    $launch = app(SellerLaunch::class);
+    $launch->save($this->maker, $launch->revision([]), $this->owner->id, 'choose', fn () => ['path' => 'marketplace']);
+    $setup = 'https://marketsandmakers.test/maker/'.$this->maker->id.'/launch';
+    $this->get($setup)->assertOk()->assertSeeText('Review maker agreement')->assertDontSeeText('Test pickup')->assertDontSeeText('Test FedEx shipping');
+    $agreement = app(MakerAgreement::class);
+    $offer = $agreement->review($this->maker, $this->owner)['agreements']->first();
+    $agreement->accept($this->maker, $this->owner, $offer['rate']->id, $offer['digest']);
+    $this->get($setup)->assertOk()->assertSeeText('Product approval pending')->assertDontSeeText('Test pickup');
+    app(MarketplaceCatalog::class)->approve($sand, User::factory()->create());
+    $this->get($setup)->assertOk()->assertSeeText('Test pickup');
+    expect($launch->rehearsal($this->maker, 'pickup', null)['summary'])->toContain('Cup', 'Town square')
+        ->and($blue->fresh()->status)->toBe('pending')
+        ->and(Listing::publiclyVisible()->inStock()->sole()->id)->toBe($sand->id);
+    Http::assertNothingSent();
 });
