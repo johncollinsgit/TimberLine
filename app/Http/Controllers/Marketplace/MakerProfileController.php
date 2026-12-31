@@ -37,6 +37,12 @@ class MakerProfileController extends Controller
         $data = $request->validate([
             'location' => 'nullable|string|max:120', 'experience' => 'nullable|string|max:160',
             'practice' => 'nullable|string|max:600', 'drive' => 'nullable|string|max:600', 'why' => 'nullable|string|max:600',
+            'banner' => 'sometimes|required|array:side,focus,height,line,photo',
+            'banner.photo' => 'nullable|uuid',
+            'banner.side' => 'required_with:banner|in:left,right',
+            'banner.focus' => 'required_with:banner|integer|min:0|max:100',
+            'banner.height' => 'required_with:banner|integer|min:0|max:100',
+            'banner.line' => 'nullable|string|max:76',
             'edit_businesses' => 'nullable|boolean', 'business_ids' => 'nullable|array|max:24', 'business_ids.*' => 'integer|distinct',
         ]);
         DB::transaction(function () use ($id, $data, $ownerId, $profile): void {
@@ -44,6 +50,14 @@ class MakerProfileController extends Controller
             $details = $maker->private_details ?? [];
             $public = $details['public_profile'] ?? [];
             $public = array_replace($public, Arr::only($data, array_keys(MakerProfile::FIELDS)));
+            if (isset($data['banner'])) {
+                $photo = $data['banner']['photo'] ?? null;
+                if ($photo && ! isset($profile->photos($maker)[$photo])) {
+                    throw ValidationException::withMessages(['banner.photo' => 'Choose a photo from your gallery.']);
+                }
+                $public['banner'] = $data['banner'];
+                $public['banner']['line'] ??= '';
+            }
             if (! empty($data['edit_businesses'])) {
                 $selection = array_map('intval', $data['business_ids'] ?? []);
                 if (array_diff($selection, $profile->businessChoices($ownerId, $maker)->modelKeys())) {

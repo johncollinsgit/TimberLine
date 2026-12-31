@@ -35,6 +35,15 @@ beforeEach(function () {
     $this->withoutVite();
 });
 
+it('shows unresolved import errors to the owner with the correct support link and no private selection', function () {
+    $maker = Maker::create(['name' => 'Clay and Pine', 'slug' => 'clay-and-pine', 'story' => 'Stoneware.', 'city' => 'Greer', 'status' => 'pending']);
+    Audit::create(['action' => \App\Services\Marketplace\PilotReviews::IMPORT_FAILURE, 'subject_id' => $maker->id,
+        'details' => ['category' => 'connection', 'source' => 'website', 'private' => 'never-display-private-source']]);
+    $this->actingAs($this->owner)->get($this->hq)->assertOk()->assertSee('Import failed')
+        ->assertSee(route('marketplace.operator.maker.detail', $maker->id))->assertDontSee('never-display-private-source');
+    $this->actingAs($this->other)->get($this->hq)->assertForbidden()->assertDontSee('Clay and Pine');
+});
+
 it('requires the configured verified owner on every data request and does not cache pages', function () {
     $this->getJson($this->hq.'/activity')->assertUnauthorized();
     $this->actingAs($this->other)->get($this->hq)->assertForbidden();

@@ -54,6 +54,21 @@
         </div>
     </div>
     <div data-growth="makers" hidden>
+        @if(!empty($launchQueue))
+            <section class="nw-card nw-setup">
+                <h3>Import issues &amp; shops stalled for 24h</h3>
+                @foreach($launchQueue as $row)
+                    <a href="{{ route('marketplace.operator.maker.detail', $row['id']) }}">
+                        <strong>{{ $row['name'] }}</strong><span>{{ $row['step'] }}</span><small>{{ $row['who'] }} · {{ $row['since'] }}</small>
+                    </a>
+                @endforeach
+            </section>
+            <style>
+                .nw-setup{max-height:290px;overflow:auto;margin-bottom:1rem}
+                .nw-setup a{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;min-height:48px;padding:8px 0;border-top:1px solid #92b9c44d;color:inherit;text-decoration:none}
+                .nw-setup strong{flex:1 0 170px;overflow-wrap:anywhere}.nw-setup span{flex:2 0 180px}.nw-setup a:hover strong{text-decoration:underline}
+            </style>
+        @endif
         <div class="nw-summaries" id="nw-milestones" role="group" aria-label="Select a maker milestone"></div>
         <div class="nw-columns">
             <section class="nw-card" id="nw-detail"></section>

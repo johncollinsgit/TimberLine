@@ -96,6 +96,23 @@ final class ImportChecks
             }
         }
 
+        foreach ($groups as $id => $rows) {
+            // Only flag fields present in the source schema. Keep the original values intact.
+            if ($rows->contains(fn ($row) => array_key_exists('price', $row) && (! is_int($row['price']) || $row['price'] < 1))) {
+                $notes[$id][] = 'Check the price before listing.';
+            }
+            if ($rows->contains(fn ($row) => array_key_exists('photo', $row) && blank($row['photo']))) {
+                $notes[$id][] = 'A product photo is missing.';
+            }
+            if ($rows->contains(fn ($row) => ($row['reference']['quantity'] ?? null) === 0)) {
+                $notes[$id][] = 'Sold out on your website. Confirm stock before selling here.';
+            }
+            $byName = $rows->groupBy(fn ($row) => Str::lower(trim((string) ($row['option'] ?? ''))));
+            if ($byName->contains(fn ($group) => $group->pluck('price')->filter(fn ($price) => is_numeric($price))->unique()->count() > 1)) {
+                $notes[$id][] = 'The same option has different prices.';
+            }
+        }
+
         return $notes;
     }
 

@@ -17,7 +17,9 @@
     $scope = $viewer->id.'-'.($writingForShop ? 'shop-'.$maker->id : 'event-'.$event->id).($thanks ? '-thanks-'.$neighbor->id : '');
     if ($direct) $scope .= '-introduce-'.$introduction;
     $welcomeCopy = $writingForShop && !$revision && !$thanks && !request()->filled('market') && request()->boolean('welcome')
-        ? \App\Services\Marketplace\MakerStudioKit::forOwner(request(), $maker)?->introduction : null;
+        ? (\App\Services\Marketplace\MakerStudioKit::forOwner(request(), $maker)?->introduction
+            ?? (app(\App\Services\Marketplace\MarketplaceAccess::class)->canPlanMarketDates(request(), $maker)
+                ? app(\App\Services\Marketplace\ShopWindow::class)->introduction($maker) : null)) : null;
     if ($welcomeCopy) $scope .= '-welcome';
     $saved = $revision?->story_context ?? [];
     $version = $saved['version'] ?? 0;

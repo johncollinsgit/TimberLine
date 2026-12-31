@@ -419,6 +419,10 @@ class MemberSession
             if (($review['expires'] ?? 0) > now()->timestamp && empty($destination['maker']) && ! $editor && ! $kit && ! $orders && ! $picker
                 && ! $application && ! $request->session()->has('url.intended')
                 && ($shop = $shops->find($review['maker'])) && app(MarketplaceAccess::class)->canPlanMarketDates($request, $shop)) {
+                if (! empty($review['guide'])) {
+                    return redirect()->route('marketplace.public.maker.guide', $shop->id)->header('Cache-Control', 'private, no-store');
+                }
+
                 return redirect()->route('marketplace.public.bring', ['id' => $shop->id, 'review' => 1])
                     ->header('Cache-Control', 'private, no-store');
             }

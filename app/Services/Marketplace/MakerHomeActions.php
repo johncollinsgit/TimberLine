@@ -124,7 +124,11 @@ final class MakerHomeActions
         $actions = [];
         $stores = $this->shopify->connections($maker, $ownerId)->latest('id')->get();
         $picker = $stores->isNotEmpty() ? $this->picker($maker, $stores) : null;
-        if ($picker) {
+        $selection = app(MakerLaunchGuide::class)->selection($maker);
+        if ($selection) {
+            $actions[] = $this->action('import-review', $selection['step'], $selection['selected'] ? 'Review picks' : 'Choose products',
+                $selection['url'], 'bag', 'Private selection');
+        } elseif ($picker) {
             $actions[] = $picker;
         }
         $setupUrl = route('marketplace.public.maker.setup', $maker->id);
@@ -139,7 +143,7 @@ final class MakerHomeActions
             default => ['First product' => $first ? ($first->status === 'draft' ? 'Draft' : 'Saved') : 'Next'],
         } + ['Visibility' => 'Private'] : null;
         $prepared = isset($plan['submitted']) || $path === 'community';
-        if (! $prepared && $path !== 'shopify' && ! $picker) {
+        if (! $prepared && $path !== 'shopify' && ! $picker && ! $selection) {
             if (! $first && ($pending || $native)) {
                 $actions[] = $this->action('first-product', 'Add your first product', 'Add product', $add,
                     'plus', 'Set up your shop', 'Start with a photo and a price.');

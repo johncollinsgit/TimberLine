@@ -264,6 +264,15 @@
             @include('marketplace.partials.import-checks')
             <p class="bring-review-count">
                 <span>{{ count($selected) }} of {{ count($draft['items']) }} options chosen</span>
+                @if(!$linked)
+                    @php
+                        $chosenRows = collect($draft['items'])->whereInStrict('key', $selected);
+                        $productCount = $chosenRows->unique('product')->count();
+                        $photoCount = $chosenRows->flatMap(fn ($item) => [$item['photo'] ?? null, ...($draft['galleries'][$item['product']] ?? [])])->filter()->unique()->count();
+                    @endphp
+                    <span>{{ $productCount }} {{ \Illuminate\Support\Str::plural('product', $productCount) }}</span>
+                    <span>{{ $photoCount }} {{ \Illuminate\Support\Str::plural('photo', $photoCount) }}</span>
+                @endif
                 @if($changes && !$privateShopify)<strong>{{ $changes['added'] }} to add · {{ $changes['hidden'] }} to hide</strong>@endif
             </p>
         @else

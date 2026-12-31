@@ -11,8 +11,10 @@
     $hasGoods = $features || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || $storeProducts->total() || !empty($everbranchCollection);
     [$destination,$action] = match(true) {
         $family => [route('marketplace.public.maker.feature',[$maker->slug,$clip]), 'Watch their story · '.$features[$clip]['duration']],
+        ($useWindow ?? false) && $showroom => [null, null],
         $showroom => [route('marketplace.public.shop.stave-rise'), 'Explore the showroom'],
         $nextDate !== null => [$makerUrl.'?section=markets'.($visitor?'&visitor=1':''),'See upcoming markets'],
+        ($useWindow ?? false) && $hasGoods => [null, null],
         $hasGoods => [$makerUrl.'?section=products'.($visitor?'&visitor=1':''),'Browse products'],
         $videos->isNotEmpty() => [route('marketplace.public.watch.show',$videos->first()->id),'Watch a video'],
         $posts->isNotEmpty() => ['#maker-posts','Latest posts'],

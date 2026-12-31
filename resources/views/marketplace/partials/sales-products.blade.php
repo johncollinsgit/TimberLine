@@ -41,6 +41,7 @@
     @endif
     @if($canPlanMarkets && (int) session('shop_imported') === $maker->id)
         <nav class="ms-actions" aria-label="After import">
+            <a class="ms-action" href="{{ route('marketplace.public.maker.guide', $maker->id) }}">Review shop launch</a>
             <a class="ms-link" href="{{ route('marketplace.public.maker.market-plan', $maker->id) }}">Choose market dates</a>
             <a class="ms-link" href="/maker/{{ $maker->id }}/delivery">Delivery</a>
         </nav>

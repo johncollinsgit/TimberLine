@@ -12,7 +12,7 @@
 <article class="directory-card" id="maker-{{ $maker->id }}" tabindex="-1">
     <a @class(['directory-art', 'directory-portrait' => ! $cover]) href="{{ $shop }}" aria-label="Meet {{ $maker->name }}">
         @if($cover)
-            <img src="{{ $cover }}" alt="" loading="{{ $eager ? 'eager' : 'lazy' }}" width="640" height="320">
+            <img src="{{ $cover }}" style="object-position:{{ (int) ($maker->private_details['public_profile']['banner']['focus'] ?? config('marketplace-makers.'.$maker->slug.'.window.focus', 50)) }}% {{ (int) ($maker->private_details['public_profile']['banner']['height'] ?? 50) }}%" alt="" loading="{{ $eager ? 'eager' : 'lazy' }}" width="640" height="320">
         @else
             @include('marketplace.partials.craft-avatar')
         @endif
