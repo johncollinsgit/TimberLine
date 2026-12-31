@@ -2,8 +2,10 @@
     @php
         $selection = $canPlanMarkets && !request()->attributes->has('studio_maker')
             ? app(\App\Services\Marketplace\ShopIntake::class)->draft($maker) : null;
-        $savedCount = ($selection?->payload['type'] ?? '') === 'website'
-            ? collect($selection->payload['items'])->whereInStrict('key', $selection->result['selected'] ?? [])->pluck('product')->unique()->count() : 0;
+        $savedOptions = ($selection?->payload['type'] ?? '') === 'website'
+            ? collect($selection->payload['items'])->whereInStrict('key', $selection->result['selected'] ?? []) : collect();
+        $savedProducts = $savedOptions->unique('product');
+        $savedCount = $savedProducts->count();
     @endphp
     <div class="ms-title">
         <h1>Products</h1>
@@ -24,10 +26,18 @@
         </div>
     </div>
     @if($savedCount)
-        <div class="ms-actions">
-            <a class="ms-action ms-primary" href="{{ route('marketplace.public.bring', ['id'=>$maker->id, 'review'=>1]) }}">Review {{ $savedCount }} {{ Str::plural('product', $savedCount) }}</a>
-            <a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Edit selection</a>
-        </div>
+        <section class="panel stack" aria-label="Saved website selection">
+            <div class="ms-actions">
+                @foreach($savedProducts->take(3) as $picked)
+                    @include('marketplace.partials.sales-image', ['photo'=>$selection->payload['galleries'][$picked['product']][0] ?? $picked['photo'] ?? null])
+                @endforeach
+                <strong>{{ $savedOptions->count() }} {{ Str::plural('option', $savedOptions->count()) }} saved</strong>
+            </div>
+            <div class="ms-actions">
+                <a class="button" href="{{ route('marketplace.public.bring', ['id'=>$maker->id, 'review'=>1]) }}">Review {{ $savedCount }} {{ Str::plural('product', $savedCount) }}</a>
+                <a class="button secondary" href="{{ route('marketplace.public.bring', $maker->id) }}">Edit selection</a>
+            </div>
+        </section>
     @endif
     @if($canPlanMarkets && (int) session('shop_imported') === $maker->id)
         <nav class="ms-actions" aria-label="After import">
