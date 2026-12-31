@@ -62,7 +62,7 @@ class ParallelReleaseTest(unittest.TestCase):
         by_name = {step.get('name'): step for step in steps}
         for check in required:
             if check['name'] == 'Run PHP tests in parallel':
-                continue  # Full coverage is now divided into the six shards below.
+                continue  # Full coverage is divided into the PHP shards below.
             with self.subTest(check=check['name']):
                 self.assertIn(check['name'], by_name)
                 actual = by_name[check['name']]['run']
@@ -76,10 +76,14 @@ class ParallelReleaseTest(unittest.TestCase):
 
     def test_shards_cover_the_full_default_php_suite_without_path_filters(self):
         php = self.jobs['php']
-        self.assertEqual(php['strategy']['matrix']['shard'], list(range(1, 7)))
+        self.assertEqual(php['strategy']['matrix']['shard'], list(range(1, 9)))
         command = next(step['run'] for step in php['steps'] if step.get('name') == 'Run PHP test shard in parallel')
-        self.assertEqual(command, 'python3 scripts/ci/php-test-shards.py --index=${{ matrix.shard }} --total=6\n'
+        self.assertEqual(command, 'python3 scripts/ci/php-test-shards.py --index=${{ matrix.shard }} --total=8\n'
                          'php -d memory_limit=1G ./vendor/bin/pest --parallel --compact --configuration=.phpunit-ci.xml')
+        _, previous = shards.partition(ROOT, 6)
+        _, proposed = shards.partition(ROOT, 8)
+        self.assertCountEqual([path for group in proposed for path in group],
+                              [path for group in previous for path in group])
         node = next(step for step in php['steps'] if step.get('uses', '').startswith('actions/setup-node'))
         self.assertEqual(node['with']['node-version'], '22')
         self.assertIn('npm ci', [step.get('run') for step in php['steps']])
@@ -113,13 +117,17 @@ class ParallelReleaseTest(unittest.TestCase):
         browser = self.jobs['browser']
         groups = browser['strategy']['matrix']['group']
         self.assertCountEqual(groups, ['teams', 'commerce', 'workspace', 'marketplace',
-                                       'trajectory', 'website', 'fleet-property'])
+                                       'trajectory', 'trajectory-startup', 'website', 'fleet-property'])
         self.assertEqual(browser['runs-on'], 'ubuntu-24.04')
         self.assertEqual(browser['environment'], 'Testing')
         self.assertFalse(browser['strategy']['fail-fast'])
         owners = {
             'marketplace': ('Prepare Watch and maker Studio', 'Verify Marketplace management'),
-            'trajectory': ('Verify Trajectory',),
+            'trajectory': ('Verify Trajectory mobile household', 'Verify Trajectory sales tax',
+                           'Verify Trajectory money flow', 'Verify Trajectory visual analysis',
+                           'Verify Trajectory SimpleFIN', 'Verify Trajectory chart explanations',
+                           'Verify Trajectory phone review'),
+            'trajectory-startup': ('Verify Trajectory progressive startup',),
             'website': ('Verify Website editor', 'Verify native shipping', 'Verify public offer'),
             'fleet-property': ('Verify Fleet embedding', 'Verify native property'),
             'workspace': ('Verify shared customer', 'Verify workspace branch',
@@ -244,7 +252,7 @@ class ParallelReleaseTest(unittest.TestCase):
     def test_affected_products_only_reorder_each_complete_shard(self):
         step = next(step for step in self.jobs['php']['steps'] if step.get('name') == 'Run PHP test shard in parallel')
         self.assertEqual(step['env']['PHP_TEST_PRIORITY'], '${{ needs.plan.outputs.priority }}')
-        _, groups = shards.partition(ROOT, 6)
+        _, groups = shards.partition(ROOT, 8)
         for files in groups:
             self.assertEqual(shards.prioritize(files, ['']), files)
             selected = shards.prioritize(files, ['Marketplace', 'Trajectory'])

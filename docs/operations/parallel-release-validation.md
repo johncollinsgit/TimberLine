@@ -69,7 +69,7 @@ All other diffs, manual/reusable runs and the nightly 08:00 UTC schedule run:
   Both `public/build` and `apps/enterprise/public/build` are retained and restored
   at their original paths. Workers verify both manifests and the Node image
   renderer before starting PHP tests, so missing inputs fail immediately.
-- Six PHP 8.4 file partitions generated from every directory/file configured in
+- Eight PHP 8.4 file partitions generated from every directory/file configured in
   `phpunit.xml`, each retaining Pest's `--parallel`. Explicit file discovery keeps
   legacy unnamespaced test classes in the suite. The generated configuration
   preserves the original bootstrap, environment and source settings. Together
@@ -80,8 +80,9 @@ All other diffs, manual/reusable runs and the nightly 08:00 UTC schedule run:
   against actual step durations after release before adjusting this heuristic.
   Each worker retains Node 22/npm dependencies, Ghostscript and the pinned
   tracer because PHP's real label-conversion tests invoke those tools.
-- Seven independent browser jobs cover Teams, commerce, shared workspace,
-  Markets & Makers, Trajectory, websites and Fleet/property. Each uses the
+- Eight independent browser jobs cover Teams, commerce, shared workspace,
+  Markets & Makers, Trajectory, websites and Fleet/property. Trajectory startup
+  runs separately from the other Trajectory scenarios in Chromium and WebKit. Each uses the
   same build artifact. Keep fixture generation with its consumer on the same
   runner. For a transient failure on an unchanged revision, rerun only the
   affected job and its dependent gate. A new commit requires fresh checks.
