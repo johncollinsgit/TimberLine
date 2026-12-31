@@ -1,0 +1,30 @@
+name: Native Safari verification
+on:
+  push:
+    branches: [codex/ci-native-safari-trial]
+permissions:
+  contents: read
+jobs:
+  safari:
+    name: Watch history and Trajectory charts
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Exercise native Safari on loopback fixtures
+        run: |
+          set -euo pipefail
+          sudo safaridriver --enable
+          safaridriver --port 4444 &
+          driver=$!
+          node tests/e2e/trajectory-donut-explanation.browser.mjs --safari-fixture &
+          fixture=$!
+          trap 'kill "$driver" "$fixture" 2>/dev/null || true' EXIT
+          python3 scripts/ci/safari-trial.py

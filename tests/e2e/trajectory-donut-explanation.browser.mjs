@@ -31,6 +31,7 @@ const server = createServer(async (request, response) => {
   if(request.url==='/module.js')source=source.replace("import './donut-explanation.css';",'');
   response.setHeader('Content-Type',path.endsWith('.css')?'text/css':'application/javascript');response.end(source);
 });
+if (process.argv.includes('--safari-fixture')) await new Promise(done=>server.listen(4182,'127.0.0.1').once('close',done));
 await new Promise(done=>server.listen(0,'127.0.0.1',done));
 try {
   for (const [name, engine] of [['chromium',chromium],['webkit',webkit]]) {
