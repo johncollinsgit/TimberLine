@@ -93,6 +93,7 @@ return [
         'publishable_key' => env('MARKETPLACE_STRIPE_PUBLISHABLE_KEY'),
         'automatic_payouts' => (bool) env('MARKETPLACE_AUTOMATIC_PAYOUTS', false),
         'pilot_payout_maker_ids' => env('MARKETPLACE_PILOT_PAYOUT_MAKER_IDS'),
+        'enrollment_pairs' => env('MARKETPLACE_STRIPE_ENROLLMENT_PAIRS'),
         'initial_hold_days' => (int) env('MARKETPLACE_INITIAL_HOLD_DAYS', 14),
         'business_day_payouts' => (bool) env('MARKETPLACE_MAKER_BUSINESS_DAY_PAYOUTS', true),
     ],
