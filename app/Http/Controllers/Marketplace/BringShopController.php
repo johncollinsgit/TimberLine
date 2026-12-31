@@ -206,7 +206,9 @@ class BringShopController extends Controller
         $url = $draft['url'] ?? $maker->private_details['bring_website'] ?? '';
         $platform = $draft['platform'] ?? ($url ? $this->web->platform($url) : 'Website');
 
-        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'sourceRevision', 'review', 'changes', 'site', 'collections', 'shared', 'stores', 'initialStore', 'staleShopify', 'url', 'platform', 'pickerCollections', 'pickerGroups'))
+        $reviewedCopy = \App\Services\Marketplace\MakerStudioKit::forOwner($request, $maker)?->copy ?? [];
+
+        return response()->view('marketplace.bring', compact('maker', 'draft', 'selected', 'future', 'revision', 'sourceRevision', 'review', 'changes', 'site', 'collections', 'shared', 'stores', 'initialStore', 'staleShopify', 'url', 'platform', 'pickerCollections', 'pickerGroups', 'reviewedCopy'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -236,6 +238,7 @@ class BringShopController extends Controller
             'file' => 'required_if:source,csv|nullable|file|extensions:csv,txt|max:4096',
             'collection' => 'nullable|integer|min:0', 'store' => 'required_if:source,shopify|nullable|integer|min:1',
             'permission' => 'exclude_unless:source,website,csv|required|accepted',
+            'reviewed' => 'sometimes|array|max:20', 'reviewed.*' => 'string|size:64',
         ]);
         try {
             $source = match ($request->input('source')) {
@@ -244,6 +247,10 @@ class BringShopController extends Controller
                 'everbranch' => $this->everbranch($maker, $request->integer('collection')),
                 'shopify' => $this->shopify->preview($this->shopify->connections($maker, $this->access->identity($request)->id)->findOrFail($request->integer('store'))),
             };
+            if ($request->filled('reviewed') && $request->input('source') === 'website') {
+                $source = \App\Services\Marketplace\MakerStudioKit::forOwner($request, $maker)
+                    ?->reviewed($source, $request->input('reviewed')) ?? $source;
+            }
             if (! $source['items']) {
                 throw ValidationException::withMessages(['source' => 'No current products found. Check which products you’ve published to this channel or try a product file.']);
             }

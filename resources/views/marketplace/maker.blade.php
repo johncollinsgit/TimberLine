@@ -1,7 +1,9 @@
 @extends('marketplace.layout')
 @section('title', $maker->name)
 @php
-    $cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker) ?? ($storeGoods->first()['photo_url'] ?? null);
+    $features = \App\Services\Marketplace\MakerFeatures::visible($maker, $identity);
+    $cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker)
+        ?? ($features ? \App\Services\Marketplace\MakerFeatures::artwork($maker, 'banner.webp') : ($storeGoods->first()['photo_url'] ?? null));
 @endphp
 @section('public-share')
     @include('marketplace.partials.share-preview', ['share' => [
@@ -13,7 +15,7 @@
 @section('content')
 @php
     $photos = app(\App\Services\Marketplace\MakerProfile::class)->photos($maker);
-    $portrait = $channelArt ? $channelArt.'-avatar.webp' : $maker->image_url;
+    $portrait = $channelArt ? $channelArt.'-avatar.webp' : ($maker->image_url ?? ($features ? \App\Services\Marketplace\MakerFeatures::artwork($maker, 'logo.webp') : null));
     $picturedProducts = $listings->getCollection()->filter(fn ($product) => !empty($product->images[0]))->take(6);
     $communityUrl = route('marketplace.public.community.index', ['maker' => $maker->slug]);
     $makerUrl = route('marketplace.public.maker', $maker->slug);
@@ -120,17 +122,18 @@
             @endif
             @if($section === 'products' || $section === 'overview')
             @php($hasShowroom = $maker->slug === \App\Services\Marketplace\StaveRise\Showroom::MAKER_SLUG && $maker->status === 'approved')
-            @php($hasCatalog = $hasShowroom || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
+            @php($hasCatalog = $features || $hasShowroom || $listings->isNotEmpty() || $storeGoods->isNotEmpty() || !empty($everbranchCollection))
             @if($section === 'products' || $hasCatalog || $storeProducts->total())
             <section class="mm-profile-panel" id="maker-goods"><div class="mm-profile-section-title"><h2>Products</h2>@if($section === 'overview')<a href="{{ route('marketplace.public.maker', ['slug' => $maker->slug, 'section' => 'products', ...($visitor ? ['visitor'=>1] : [])]) }}">All products</a>@endif</div>
                 @if($hasShowroom)@include('marketplace.stave-rise.link')@endif
+                @if($features)@include('marketplace.videos.feature-grid')@endif
                 @if($listings->isNotEmpty() || $storeGoods->isNotEmpty())
                     <div class="market-product-grid">
                         @foreach(($section === 'products' ? $listings : $listings->getCollection()->take(3)) as $listing)@include('marketplace.partials.card')@endforeach
                         @foreach(($section === 'products' ? $storeGoods : $storeGoods->take(max(0, 3 - $listings->count()))) as $item)@include('marketplace.partials.editorial-shop-card')@endforeach
                     </div>
                     @if($section === 'products'){{ $listings->links('marketplace.partials.pagination') }}@endif
-                @elseif(! $hasShowroom && ! $storeProducts->total() && empty($everbranchCollection))
+                @elseif(! $features && ! $hasShowroom && ! $storeProducts->total() && empty($everbranchCollection))
                     <p>No products listed yet. <a class="text-link" href="{{ route('marketplace.public.shop') }}">Browse the shop</a></p>
                 @endif
             @if(! empty($everbranchCollection))

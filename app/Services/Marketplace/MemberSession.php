@@ -414,6 +414,13 @@ class MemberSession
                     ->withFragment('payout-setup')->with('maker_payout_feedback', ['kind' => 'resumed', 'maker_id' => $shop->id]);
             }
             $editor = $request->session()->pull('mm_video_editor');
+            $kit = $request->session()->pull('mm_studio_kit');
+            if (($kit['expires'] ?? 0) > now()->timestamp && ($shop = $shops->find($kit['maker']))
+                && $shop->slug === ($destination['maker'] ?? null) && $shop->status === 'approved'
+                && ! $editor && ! $request->session()->has('url.intended') && MakerStudioKit::forOwner($request, $shop)) {
+                return redirect()->route('marketplace.public.maker.videos.open-kit', [$shop->id, $kit['target']])
+                    ->header('Cache-Control', 'private, no-store');
+            }
             if (($editor['expires'] ?? 0) > now()->timestamp
                 && ($shop = $shops->find($editor['maker'])) && $shop->slug === ($destination['maker'] ?? null)
                 && $shop->status === 'approved' && MakerVideo::invited($shop->id)) {

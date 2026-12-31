@@ -16,11 +16,14 @@
     }
     $scope = $viewer->id.'-'.($writingForShop ? 'shop-'.$maker->id : 'event-'.$event->id).($thanks ? '-thanks-'.$neighbor->id : '');
     if ($direct) $scope .= '-introduce-'.$introduction;
+    $welcomeCopy = $writingForShop && !$revision && !$thanks && !request()->filled('market') && request()->boolean('welcome')
+        ? \App\Services\Marketplace\MakerStudioKit::forOwner(request(), $maker)?->introduction : null;
+    if ($welcomeCopy) $scope .= '-welcome';
     $saved = $revision?->story_context ?? [];
     $version = $saved['version'] ?? 0;
     if ($revision) $scope .= '-edit-'.$revision->id.'-'.$version;
     $defaults = [
-        'request_key' => $revision?->request_key, 'body' => $revision?->body, 'heading' => $saved['title'] ?? null,
+        'request_key' => $revision?->request_key, 'body' => $revision?->body ?? $welcomeCopy, 'heading' => $saved['title'] ?? null,
         'product' => $saved['product'] ?? null, 'market' => $saved['event'] ?? null, 'video_ref' => $saved['video_ref'] ?? null,
         'vendor' => $saved['vendor'] ?? null, 'story_format' => $saved['format'] ?? null,
     ];

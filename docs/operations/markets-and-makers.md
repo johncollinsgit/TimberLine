@@ -1,5 +1,11 @@
 # Markets and Makers
 
+## Private Studio gifts and editorial features
+
+Deliver reviewed files atomically on the private marketplace video disk. Use the active owner and approved shop with `MakerStudioKit::folder`. A private kit has a kit.json manifest with up to three Clip titles, descriptions, themes and MP4 SHA-256 values. Each slot has a clip-N.mp4, matching JPEG poster (.jpg) and .vtt caption file. Banner, logo, phone and desktop proofs are owner downloads. Optional welcome text pre-fills a separate composer draft. Owner-selected copy edits match only the same domain, item key, title and original text hash. Never create a listing or a member post as part of delivery.
+
+Public features use a separate, explicitly reviewed directory at `MakerFeatures::folder`. Add the maker's approved URLs and Clip keys to the marketplace maker configuration. Verify the public MP4, JPG, VTT, banner.webp and logo.webp files before placing edition.json with the exact maker ID, slug and ordered Clip keys. A private kit alone never enables public files. The owner can hide a feature from Studio, including its product link. Withdraw the edition manifest to remove the entire feature. No inventory, order, payment or maker moderation settings change.
+
 ## Discovery, private feedback and alerts
 
 The home page displays a reviewed home placement first when eligible, followed by relevant makers and a mix of other shops. One eligible Modern Forestry product rotates through the first six positions. A sponsored placement for that shop counts as its one appearance. Local Ad labels identify the placement type. Geographic targeting and automatic billing are outside the pilot. A change to creative requires another review. Searching shows matching products without inserting an advertisement. A Save returns to the same rotation even with another tab open.
