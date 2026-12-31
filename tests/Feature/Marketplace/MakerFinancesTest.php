@@ -17,6 +17,9 @@ use App\Models\TenantPaymentAccount;
 use App\Services\Billing\TenantStripeConnectionService;
 use App\Services\Marketplace\MakerStripeOnboarding;
 use App\Services\Marketplace\MarketplaceAccess;
+use App\Services\Marketplace\MarketplaceMakerSettlements;
+use App\Services\Marketplace\MarketplacePilotParticipants;
+use App\Services\Marketplace\MarketplacePilotReview;
 use App\Services\Marketplace\MarketplaceStripePlatform;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\Request;
@@ -316,6 +319,34 @@ it('blocks uninvited live payout setup before creating a reservation or calling 
     }
     expect(Operation::where('kind', 'mm_maker_recipient')->exists())->toBeFalse();
     Http::assertNothingSent();
+});
+
+it('allows only the invited owner to enroll without expanding the reviewed sales or transfer pilot', function () {
+    $id = $this->maker->id;
+    $owner = $this->owner->id;
+    $key = 'marketplace.stripe_platform.enrollment_pairs';
+    config(['marketplace.stripe_platform.live' => true, 'marketplace.stripe_platform.pilot_payout_maker_ids' => '999',
+        'marketplace.stripe_platform.pilot_buyer_ids' => '7', 'marketplace.stripe_platform.pilot_maker_listings' => '999:88',
+        'marketplace.stripe_platform.manual_cards' => true, $key => null]);
+    $this->partialMock(MarketplaceStripePlatform::class)->shouldReceive('enabled')->andReturnTrue();
+    $scope = MarketplacePilotReview::current()->scope;
+    foreach ([$id.':'.($owner + 1), ($id + 1).':'.$owner, "$id:*", "$id:$owner,*", "0$id:$owner", (string) $id] as $invalid) {
+        config([$key => $invalid]);
+        $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    }
+    config([$key => "998:99, $id:$owner"]);
+    expect(MarketplacePilotReview::current()->scope)->toBe($scope)
+        ->and(MarketplacePilotParticipants::permitsPayout($id, true))->toBeFalse()
+        ->and(app(MarketplaceMakerSettlements::class)->enabled($id))->toBeFalse();
+    $this->get($this->screen)->assertOk()->assertSeeText('Set up payouts');
+    Http::assertNothingSent();
+    Http::fake(['https://api.stripe.com/v1/account' => Http::response($this->platform),
+        'https://api.stripe.com/v2/core/accounts' => Http::response([], 503)]);
+    $this->post($this->start, ['action' => 'start'])->assertRedirect($this->payoutSetup);
+    expect(Operation::where('kind', 'mm_maker_recipient')->sole()->status)->toBe('reserved');
+    config([$key => null]);
+    $this->post($this->start, ['action' => 'start'])->assertForbidden();
+    Http::assertSentCount(2);
 });
 
 it('checks the live invite again before retrying an unconfirmed recipient', function () {

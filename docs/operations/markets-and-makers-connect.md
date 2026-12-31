@@ -271,7 +271,9 @@ The live native marketplace platform requires three explicit lists in addition t
 | `MARKETPLACE_PILOT_MAKER_LISTINGS` | Exact approved maker and listing ID pairs, such as `7:93,8:94`. |
 | `MARKETPLACE_PILOT_PAYOUT_MAKER_IDS` | Makers approved for settlement, such as `7,8`. A pilot sale needs the maker on this list even while weekly transfers are off. |
 
-Add each approved maker ID to the payout list before starting live Stripe enrollment. Checkout, listings and automatic transfers can stay off during setup. Removing a maker blocks new recipient creation and retries without a saved Stripe account. Existing Stripe recipients can still finish verification and manage their accounts. Sandbox enrollment remains independent of this list.
+For setup before a sale, use `MARKETPLACE_STRIPE_ENROLLMENT_PAIRS` with comma-separated `maker_id:owner_identity_id` pairs. Verify the approved shop and its active owner. Apply through the normal configuration release and confirm **Set up payouts**. This grants only the owner's Stripe enrollment and leaves checkout, settlement, and the reviewed pilot scope unchanged. Remove the pair when moving to the separately approved payout list.
+
+Makers on the payout list already have enrollment access. Removing both forms of admission blocks new recipient creation and retries without a saved Stripe account. Existing Stripe recipients can still finish verification and manage their accounts. Sandbox enrollment remains independent.
 
 These examples are fictional. Check each listing's current maker and approved status. Each participating maker needs an approved delivery setup and a distinct, ready Stripe recipient tied to an active owner. Confirm the publishable key belongs to the selected Stripe account and mode. The app rechecks saved recipient readiness and delivery eligibility on checkout. Transfer processing separately verifies each recipient at Stripe.
 

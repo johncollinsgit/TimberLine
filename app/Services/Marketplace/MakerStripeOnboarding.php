@@ -75,9 +75,11 @@ class MakerStripeOnboarding
     }
 
     /** Enrollment must work before the first listing, sale or transfer is enabled. */
-    private function canCreateRecipient(int $makerId): bool
+    private function canCreateRecipient(int $makerId, int $ownerId): bool
     {
-        return ! $this->platform->live() || MarketplacePilotParticipants::permitsPayout($makerId, true);
+        // Enrollment alone never admits a shop to checkout or settlement.
+        return ! $this->platform->live() || MarketplacePilotParticipants::permitsPayout($makerId, true)
+            || in_array($makerId.':'.$ownerId, MarketplacePilotParticipants::entries('enrollment_pairs', 2), true);
     }
 
     /** Offline state only. The transfer service rechecks the recipient at Stripe immediately before sending. */
@@ -156,7 +158,7 @@ class MakerStripeOnboarding
         if (! $operation && config('marketplace.supplier_transfers.accounts.'.$maker->id)) {
             return 'managed';
         }
-        if (empty($operation?->result['account']) && ! $this->canCreateRecipient($maker->id)) {
+        if (empty($operation?->result['account']) && ! $this->canCreateRecipient($maker->id, $owner->id)) {
             return 'offline';
         }
         if (! $operation) {
@@ -230,7 +232,7 @@ class MakerStripeOnboarding
         $id = $operation->result['account'] ?? null;
         if (! $id) {
             // A reserved retry can still create an account. Recheck eligibility at dispatch.
-            abort_unless($this->canCreateRecipient($operation->subject_id), 403);
+            abort_unless($this->canCreateRecipient($operation->subject_id, $operation->payload['owner_id']), 403);
             // An interrupted creation may have succeeded. Replay only the immutable, unexpired request.
             abort_unless($setup && $operation->status === 'reserved' && $this->canReplay($operation), 409);
             $response = (clone $client)->withHeaders(['Idempotency-Key' => $operation->uuid])
