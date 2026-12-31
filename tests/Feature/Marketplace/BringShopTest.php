@@ -402,9 +402,16 @@ it('imports a Squarespace storefront with grouped private options, USD sale pric
         ->and($ocean['reference']['quantity'])->toBe(0)
         ->and($ocean['key'])->not->toBe($sand['key'])->and($ocean['product'])->toBe($sand['product'])
         ->and($dish['option'])->toBe('')->and($dish['photo'])->toBeNull()->and(Listing::count())->toBe(0);
-    $this->get($this->url)->assertOk()->assertSee($cdn.'cover.jpg')->assertSee($cdn.'2.jpg')->assertSee('0 in stock');
-    $this->post($this->url.'/save', ['revision' => $draft->result['revision'], 'selected' => [$ocean['key']], 'next' => 'review'])
+    $this->get($this->url)->assertOk()->assertSee($cdn.'cover.jpg')->assertSee($cdn.'2.jpg')->assertSee('0 in stock')
+        ->assertSeeText('Blue is sold out on your website.');
+    $this->post($this->url.'/save', ['revision' => $draft->result['revision'], 'selected' => [$sand['key']], 'next' => 'review'])
         ->assertRedirect($this->url.'?review=1');
+    $this->get($this->url.'?review=1')->assertOk()->assertSeeText('Sand')->assertSee($cdn.'2.jpg')
+        ->assertDontSeeText('Sold out on your website')->assertDontSeeText('Blue')->assertDontSee('class="import-review"', false);
+    $this->post($this->url.'/save', ['revision' => $draft->fresh()->result['revision'], 'selected' => [$ocean['key']], 'next' => 'review'])
+        ->assertRedirect($this->url.'?review=1');
+    $this->get($this->url.'?review=1')->assertOk()->assertSeeText('Blue')->assertSee($cdn.'4.jpg')->assertSeeText('Sold out on your website')
+        ->assertDontSeeText('A product photo is missing.');
     $this->get(Str::beforeLast($this->url, '/bring').'?tab=products')->assertOk()
         ->assertSee('Review 1 product')->assertSee($this->url.'?review=1')->assertDontSee('No products yet');
     $this->post($this->url.'/confirm', ['revision' => $draft->fresh()->result['revision'], 'confirm' => 1])->assertSessionHasNoErrors()

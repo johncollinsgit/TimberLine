@@ -93,6 +93,24 @@ it('flags import issues without rewriting source data', function () {
         'Sold out on your website. Confirm stock before selling here.', 'The same option has different prices.');
 });
 
+it('keeps spelling comparisons across the site but only flags the selected options at review', function () {
+    $items = [];
+    foreach (['soap' => 'Lavendr', 'lotion' => 'Lavender'] as $product => $scent) {
+        foreach ([$scent, 'Rose', 'Mint', 'Orange', 'Honey'] as $option) {
+            $items[] = compact('product', 'option') + ['title' => ucfirst($product), 'price' => 900, 'photo' => 'product.jpg'];
+        }
+    }
+    $items[2]['price'] = 0;
+    $items[2]['photo'] = '';
+    $items[2]['reference'] = ['quantity' => 0];
+    $checks = app(ImportChecks::class);
+    expect($checks->inspect([$items[1]], $items))->toBe([])
+        ->and($checks->inspect([$items[0]], $items))->toBe(['soap' => ['Did you mean “Lavender” instead of “Lavendr”?']])
+        ->and($checks->inspect([$items[1], $items[2]], $items)['soap'])->toContain(
+            'Check the price before listing.', 'A product photo is missing.', 'Mint is sold out on your website.'
+        );
+});
+
 it('shows a stall only after a day and omits private draft data and non-selling shops', function () {
     $guide = app(MakerLaunchGuide::class);
     $draft = app(ShopIntake::class)->draft($this->shop);
