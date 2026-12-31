@@ -1,3 +1,7 @@
+## Markets & Makers / Shop collections
+
+Shop opens with product collections, a featured maker and fresh finds. The Categories drawer lists populated categories and maker shortcuts. Market dates stay below the products unless the shopper selects or saves a market.
+
 ## Markets & Makers / Nood Clean catalog
 
 Nood Clean’s Products tab shows the full public collection, including products featured in Clips. Visitors can browse photos and scents and see prices before orders open. Makers can resume a saved website selection from Products. Guest review links go through sign-in and require shop ownership.

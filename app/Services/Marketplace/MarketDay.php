@@ -41,7 +41,25 @@ final class MarketDay
         $requested = $request->validate(['market' => 'nullable|string|max:200'])['market'] ?? null;
         $preferred = $request->cookie(self::COOKIE);
         $dates = $this->dates($requested, $preferred);
-        $market = $dates->get($requested) ?? $dates->get($preferred) ?? $dates->first();
+        $selectedMarket = $dates->get($requested) ?? $dates->get($preferred);
+        $regions = ['SC' => 'Upstate SC', 'NC' => 'Western NC', 'GA' => 'North GA'];
+        $groups = $dates->groupBy(function ($date) {
+            preg_match('/(?:^|,\s*)(SC|NC|GA|South Carolina|North Carolina|Georgia)\b/i', $date->address ?? '', $match);
+
+            return match (strtoupper($match[1] ?? '')) {
+                'SC', 'SOUTH CAROLINA' => 'SC',
+                'NC', 'NORTH CAROLINA' => 'NC',
+                'GA', 'GEORGIA' => 'GA',
+                default => 'all',
+            };
+        });
+        $regions = array_intersect_key($regions, $groups->all()) + ['all' => 'All areas'];
+        $area = $request->string('area')->toString();
+        $area = isset($regions[$area]) ? $area : array_key_first($regions);
+        $nearby = ($area === 'all' ? $dates : $groups->get($area))->unique('name')->take(3);
+        $savedDates = $viewer && $nearby->isNotEmpty() ? DB::table('marketplace_saved_events')
+            ->where('identity_id', $viewer->id)->whereIn('market_id', $nearby->pluck('id'))->pluck('market_id') : collect();
+        $market = $selectedMarket ?? $nearby->first();
         $blocked = $viewer ? app(MakerCommunity::class)->blockedShops($viewer)->pluck('maker_id')->all() : [];
         $followed = $viewer ? DB::table('marketplace_maker_follows')->where('identity_id', $viewer->id)
             ->whereNotIn('maker_id', $blocked)->pluck('maker_id') : collect();
@@ -66,6 +84,11 @@ final class MarketDay
             $placement = null;
         }
         $priced = $pool->filter(fn ($tile) => isset($tile['price']));
+        $morning = $priced->filter(fn ($tile) => preg_match('/coffee|espresso|latte|\bmugs?\b|breakfast|honey|pancake/i', $tile['title']))
+            ->sortByDesc(fn ($tile) => str_contains(strtolower($tile['title']), 'coffeehouse'));
+        $weekend = ($morning->isNotEmpty() ? $morning : $priced)->take(8);
+        $gift = $priced->filter(fn ($tile) => $tile['price'] <= 2500)
+            ->sortByDesc(fn ($tile) => preg_match('/wax melts?$/i', $tile['title']))->first();
         $candidates = ($priced->isNotEmpty() ? $priced : $pool)->unique('maker.id')->values();
         $highlight = $placement ? $placement['ad']->maker : ($candidates->get(now('America/New_York')->dayOfYear % max(1, $candidates->count()))['maker'] ?? null);
         $picks = $highlight ? $pool->filter(fn ($item) => $item['maker']->is($highlight))->take(3) : collect();
@@ -93,7 +116,7 @@ final class MarketDay
                 && app(SellerLaunch::class)->allowed($item, 'shipping') && app(MarketplacePilotAccess::class)->canShop($viewer, $item))->pluck('id')->all();
         }
 
-        return compact('savedListings', 'quickShip', 'dates', 'market', 'preferred', 'lineup', 'followed', 'offers', 'deadlines', 'place', 'towns', 'collections', 'placement', 'highlight', 'picks', 'shelves', 'clips');
+        return compact('regions', 'area', 'nearby', 'savedDates', 'selectedMarket', 'weekend', 'morning', 'gift', 'savedListings', 'quickShip', 'dates', 'market', 'preferred', 'lineup', 'followed', 'offers', 'deadlines', 'place', 'towns', 'collections', 'placement', 'highlight', 'picks', 'shelves', 'clips');
     }
 
     private function place(Market $market): string

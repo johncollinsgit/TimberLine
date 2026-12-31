@@ -6,14 +6,13 @@
         <style>
         html[data-basket-preview] .mb-shop .shop-showcase .shop-product-link{grid-template-columns:minmax(0,1fr)}
         html[data-basket-preview] .mb-shop .shop-showcase .shop-price{grid-area:3 / 1;margin-top:4px;font-size:.875rem;font-weight:450}
-        .market-day nav.day-block .day-categories{grid-template-columns:repeat(var(--category-count),minmax(0,1fr))}
-        .market-day nav.day-block .day-categories img{max-height:158px}
-        @media(max-width:760px){.market-day nav.day-block .day-categories{grid-template-columns:repeat(min(3,var(--category-count)),minmax(0,1fr))}}
         </style>
+        <link rel="stylesheet" href="/images/marketplace/market-day/pin.css">
+        <link rel="stylesheet" href="/images/marketplace/market-day/shop.css">
+        <link rel="stylesheet" href="/images/marketplace/market-day/collections.css">
+        <script defer src="/images/marketplace/market-day/collections.js"></script>
         @if($day ?? null)
-            <link rel="stylesheet" href="/images/marketplace/market-day/pin.css">
-            <link rel="stylesheet" href="/images/marketplace/market-day/shop.css">
-            <script defer src="/images/marketplace/market-day/shop.js"></script>
+            <script defer src="/images/marketplace/market-day/shop.js?v=collections"></script>
         @endif
     @endpush
 @endif
@@ -21,15 +20,23 @@
 @php
     $basketShop = $basketPreview ?? false;
     $otherFilters = array_filter(Arr::except($filters, 'category'), fn ($value) => filled($value));
-    $isBrowsing = ! $category && ! array_filter($filters, fn ($value) => filled($value)) && $listings->currentPage() === 1;
+    $isBrowsing = ! request()->boolean('all') && ! $category && ! array_filter($filters, fn ($value) => filled($value)) && $listings->currentPage() === 1;
     $shopUrl = $category ? route('marketplace.public.shop.category', $category['slug']) : route('marketplace.public.shop');
     $spotlight = $isBrowsing ? $storeGoods->first(fn ($item) => filled($item['photo_url']) && isset($item['price_cents']) && ($item['purchase_mode'] ?? '') !== 'quote') : null;
     $desktopCategoryCount = 6;
     $hasGoods = $listings->isNotEmpty() || ($listings->currentPage() === 1 && ($storeGoods->isNotEmpty() || $showcases->isNotEmpty()));
 @endphp
-<div @class(['market-shop', 'shop-browse' => $isBrowsing, 'mb-shop' => $basketShop, 'market-day' => isset($day)])>
+<div @class(['market-shop', 'shop-browse' => $isBrowsing, 'mb-shop' => $basketShop, 'market-day' => $basketShop])>
+    @if($basketShop)
+        @include('marketplace.partials.shop-drawer')
+    @endif
     @if(isset($day))
         @include('marketplace.partials.market-day', $day)
+    @elseif($basketShop)
+        <header class="collection-heading">
+            <h1>{{ $category['name'] ?? (filled($filters['q'] ?? null) ? 'Search results' : 'All products') }}</h1>
+            <a class="day-soft" href="{{ route('marketplace.public.shop') }}">Back to shop</a>
+        </header>
     @else
     <header class="market-shop-intro">
         @if($category)<a class="back-link" href="{{ route('marketplace.public.shop', $otherFilters) }}">All goods</a>@endif
@@ -81,7 +88,7 @@
     @endif
     <section class="shop-shelves" aria-label="Products" id="all-products">
         <div class="shop-shelf-tools">
-            <h2>{{ filled($filters['q'] ?? null) ? 'Search results' : 'Products' }}</h2>
+            <h2 @if($basketShop && !isset($day)) class="sr-only" @endif>{{ filled($filters['q'] ?? null) ? 'Search results' : 'Products' }}</h2>
             @if($isBrowsing)<a class="shop-price-shortcut" href="{{ route('marketplace.public.shop', ['budget' => 25]) }}">$25 or less</a>@endif
             <details class="shop-refine" @if(filled($filters['delivery'] ?? null) || filled($filters['city'] ?? null) || filled($filters['budget'] ?? null)) open @endif>
                 <summary aria-label="Filters" title="Filters">
@@ -130,7 +137,7 @@
                 </div>
             </div>
         @endif
-        @if(! $hasGoods && ! $storeProducts->total() && $relatedGoods->isNotEmpty())
+        @if(! $category && ! $hasGoods && ! $storeProducts->total() && $relatedGoods->isNotEmpty())
             <h2 class="shop-related-heading">More to explore</h2>
             <div class="market-product-grid">
                 @foreach($relatedGoods as $item)
@@ -146,8 +153,9 @@
     @endif
     @isset($day)
         <div class="day-foot">
+            <button data-day-open="day-tour" class="day-secondary">Market tour</button>
             <button data-day-open="day-welcome" class="day-secondary">Replay welcome</button>
-            <button data-day-open="day-gifts" class="day-secondary">Gift finder</button>
+            @if($day['selectedMarket'])<button data-day-open="day-gifts" class="day-secondary">Gift finder</button>@endif
         </div>
     @endisset
 </div>

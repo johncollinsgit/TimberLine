@@ -10,7 +10,7 @@
             <form class="shop-save-form" action="{{ route('marketplace.public.product.preference', [$listing->slug, 'saved']) }}" method="post">
                 @csrf
                 <input type="hidden" name="from" value="shop">
-                <input type="hidden" name="market" value="{{ $day['market']?->slug }}">
+                <input type="hidden" name="market" value="{{ $day['selectedMarket']?->slug }}">
                 <input type="hidden" name="selected" value="{{ $selected ? 0 : 1 }}">
                 <button class="shop-save-action" aria-pressed="{{ $selected ? 'true' : 'false' }}" aria-label="Save {{ $listing->title }}">{{ $selected ? 'Saved · Remove' : 'Save' }}</button>
             </form>
