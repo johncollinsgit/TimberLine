@@ -302,6 +302,9 @@ if (config('marketplace.host')) {
         Route::post('/sell', [MakerController::class, 'apply'])->middleware('throttle:mm-shop-application')->name('apply');
         Route::get('/maker/{id}', [MakerController::class, 'dashboard'])->whereNumber('id')->name('maker.dashboard');
         require __DIR__.'/marketplace-finances.php';
+        Route::get('/maker/{id}/start', [\App\Http\Controllers\Marketplace\MakerLaunchGuideController::class, 'show'])->whereNumber('id')->name('maker.guide');
+        Route::post('/maker/{id}/start/reminder', [\App\Http\Controllers\Marketplace\MakerLaunchGuideController::class, 'remind'])
+            ->whereNumber('id')->middleware('throttle:10,60,mm-maker-reminder')->name('maker.guide.remind');
         Route::get('/maker/{id}/shop-preview', [MakerController::class, 'previewShop'])->whereNumber('id')->name('maker.shop-preview');
         Route::get('/maker/{id}/profile', [\App\Http\Controllers\Marketplace\MakerProfileController::class, 'edit'])->whereNumber('id')->name('maker.profile.edit');
         Route::post('/maker/{id}/profile/person', [\App\Http\Controllers\Marketplace\MakerPersonController::class, 'save'])->whereNumber('id')->middleware('throttle:30,1')->name('maker.profile.person');

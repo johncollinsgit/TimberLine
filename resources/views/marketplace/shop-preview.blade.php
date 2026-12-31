@@ -9,9 +9,16 @@
         <a href="{{ route('marketplace.public.maker.profile.edit', $maker->id) }}">Edit profile</a>
     </nav>
     <article class="mm-profile">
-        @include('marketplace.partials.shop-preview-header')
-        <p class="maker-shop-bio">{{ $bio['practice'] ?? $maker->story }}</p>
-        <div class="maker-shop-products">
+        @php($frame = app(\App\Services\Marketplace\ShopWindow::class)->preview($maker))
+        @if($frame['src'])
+            @include('marketplace.partials.shop-window', ['shopAction'=>$listings->isNotEmpty() ? '#draft-products' : null])
+        @else
+            @include('marketplace.partials.shop-preview-header')
+        @endif
+        @if(($bio['practice'] ?? $maker->story) !== $frame['line'])
+            <p class="maker-shop-bio">{{ $bio['practice'] ?? $maker->story }}</p>
+        @endif
+        <div id="draft-products" class="maker-shop-products">
             @forelse($listings as ['item' => $item, 'options' => $options])
                 <a href="{{ route('marketplace.public.maker.product-preview', [$maker->id, $item->id, 'from'=>'shop', 'page'=>$listings->currentPage()]) }}">
                     @if($image = $item->editorImages()[0] ?? null)

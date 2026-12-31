@@ -1,3 +1,7 @@
+## Markets & Makers / Shop launch
+
+Shop headers frame an existing photo beside the maker’s name, with a stacked phone layout and a product link. Owners can compare the two crops, resume a website or CSV selection, review listing visibility and stock, preview a post and Clips, or request a reminder. Night Watch lists unresolved import failures and stalled shops under Growth → Makers.
+
 ## Markets & Makers / Meet the makers
 
 The directory and suggested shops use the same banner selection as the public shop. Brief introductions replace clipped biographies. Cards retain public product and portrait fallbacks for makers without banners.

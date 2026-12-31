@@ -1,7 +1,5 @@
 @php
-    $artwork = array_key_first($profile->photos($maker));
-    $banner = $artwork !== null ? route('marketplace.public.maker.photos.preview', [$maker->id, $artwork])
-        : ($profile->coverImage($maker) ?: '/images/marketplace/welcome/blue-ridge.webp');
+    $banner = app(\App\Services\Marketplace\ShopWindow::class)->preview($maker)['src'] ?: '/images/marketplace/welcome/blue-ridge.webp';
     $bio = $profile->biography($maker);
 @endphp
 <section class="maker-showcase" aria-label="Your storefront">
@@ -15,7 +13,7 @@
         <div class="maker-preview-actions">
             <a class="mb-maker-btn outline" href="{{ $shopPreview }}">@include('marketplace.partials.maker-glyph', ['glyph'=>'eye']) {{ $approved ? 'Shopper view' : 'Preview shop' }}</a>
             <a class="mb-maker-btn outline" href="{{ $editUrl }}">Edit profile</a>
-            <a class="mb-maker-btn outline" href="{{ $editUrl }}#gallery">Shop photos</a>
+            <a class="mb-maker-btn outline" href="{{ route('marketplace.public.maker.guide', $maker->id) }}">Shop launch</a>
         </div>
     </div>
 </section>

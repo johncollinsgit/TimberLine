@@ -30,19 +30,31 @@ final class MakerAgreement
     public function __construct(private MarketplaceRates $rates, private SellerLaunch $launch) {}
 
     /** Include the effective default even before the first listing, plus any item overrides. */
-    private function current(Maker $maker): Collection
+    private function current(Maker $maker, bool $readOnly = false): Collection
     {
         $titles = $maker->listings()->pluck('title', 'id');
         $shop = 'maker:'.$maker->id;
         $scopes = $titles->keys()->map(fn ($id) => 'listing:'.$id)->push($shop);
         $overrides = RateAgreement::whereIn('scope_key', $scopes)->latest('version')->get()->unique('scope_key');
-        $default = $overrides->firstWhere('scope_key', $shop) ?? $this->rates->global();
+        $default = $overrides->firstWhere('scope_key', $shop) ?? ($readOnly ? $this->rates->publishedGlobal() : $this->rates->global());
+        if (! $default) {
+            return collect();
+        }
 
         return $overrides->reject(fn ($rate) => $rate->is($default))->prepend($default)
             ->mapWithKeys(fn ($rate) => [$rate->id => [
                 'rate' => $rate,
                 'scope' => $rate->is($default) ? 'Shop rate' : $titles[(int) substr($rate->scope_key, 8)],
             ]]);
+    }
+
+    /** Background reminders must never create a rate or accept an agreement. */
+    public function requiresReview(Maker $maker): bool
+    {
+        $ids = $this->current($maker, true)->keys();
+        [$signed] = self::signatures($maker->id);
+
+        return $ids->isEmpty() || $ids->diff($signed->keys())->isNotEmpty();
     }
 
     public function pending(Maker $maker): int

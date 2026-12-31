@@ -6,6 +6,7 @@ return [
         'directory_intro' => 'Jim, Deana and Jessica make soaps for laundry, dishes and home.',
         'catalog' => json_decode(file_get_contents(__DIR__.'/../resources/data/marketplace/nood-clean.json'), true, flags: JSON_THROW_ON_ERROR),
         'collection' => 'Home & Cleaning',
+        'window' => ['line' => 'Soap for hands, laundry and home.', 'focus' => 78],
         'welcome' => ['profile' => 'Meet Nood Clean', 'clip' => 'two-generations', 'align_top' => true],
         // The photo published alongside Our Story at https://www.noodclean.net/about.
         'welcome_photo' => 'https://images.squarespace-cdn.com/content/v1/67af55e04a6f42109fa7e08f/e96d17e3-c666-4321-a1c4-c1cb149106bc/IMG_8392.jpg?format=750w',
