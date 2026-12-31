@@ -76,8 +76,12 @@ All other diffs, manual/reusable runs and the nightly 08:00 UTC schedule run:
   the partitions execute the unchanged default suite; new files are included
   automatically and unsupported discovery definitions fail closed.
   File cost includes a 70 KB equivalent per PosLiveTestCase example because each
-  setup rebuilds the database. Files remain intact. Confirm the slowest shard
-  against actual step durations after release before adjusting this heuristic.
+  setup rebuilds the database. Pest distributes whole files to workers. Keep
+  the register and owned-stock scenarios in focused files, with setup and API
+  helpers in `tests/PosLive/Fixtures/`. The SQLite reset runs for every example.
+  The disposable MySQL job still runs the entire directory. Compare names,
+  datasets and counts with `php vendor/bin/pest --list-tests tests/PosLive`
+  when regrouping tests. Measure the last shard before adjusting the weights.
   Each worker retains Node 22/npm dependencies, Ghostscript and the pinned
   tracer because PHP's real label-conversion tests invoke those tools.
   Within each priority, expensive files start first to avoid leaving one
