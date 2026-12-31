@@ -2,6 +2,9 @@
     <div class="ms-title">
         <h1>Products</h1>
         <div class="ms-actions">
+            @if($canPlanMarkets && \App\Services\Marketplace\MakerFeatures::available($maker))
+                <a class="ms-action" href="{{ route('marketplace.public.maker.videos', $maker->id) }}#features">Featured products</a>
+            @endif
             @if(in_array($maker->status, ['approved','pending'], true))
                 <a class="ms-action" href="{{ route('marketplace.public.bring', $maker->id) }}">Import products</a>
                 @if($canPlanMarkets && app(\App\Services\Marketplace\SquarespaceConnection::class)->ready() && \App\Models\Marketplace\SquarespaceStore::where('maker_id', $maker->id)->where('status', 'connected')->exists())

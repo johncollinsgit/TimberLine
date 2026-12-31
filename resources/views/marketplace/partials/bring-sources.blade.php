@@ -48,6 +48,17 @@
                 @if($source === 'website')
                     <p>Paste a public page to preview product photos and USD prices. Choose what to copy once. Stock won’t sync.</p>
                     <label>{{ $platform === 'Website' ? 'Product or collection link' : $platform.' address' }}<input type="text" name="website" required inputmode="url" autocapitalize="none" autocomplete="url" maxlength="1800" placeholder="yourshop.com/products" value="{{ is_string(old('website', $url)) ? old('website', $url) : $url }}" @if($errors->has('website')) aria-invalid="true" @endif></label>
+                    @if(!empty($reviewedCopy))
+                        <details>
+                            <summary>Suggested descriptions ({{ count($reviewedCopy) }})</summary>
+                            @foreach($reviewedCopy as $edit)
+                                <label class="form-choice">
+                                    <input type="checkbox" name="reviewed[]" value="{{ $edit['key'] }}" @checked(in_array($edit['key'], (array)old('reviewed', []), true))>
+                                    <span><strong>{{ $edit['title'] }}</strong><br>{{ $edit['description'] }}</span>
+                                </label>
+                            @endforeach
+                        </details>
+                    @endif
                     <label class="form-choice"><input type="checkbox" name="permission" value="1" required><span>I manage this shop and can use its content.</span></label>
                 @elseif($source === 'csv')
                     <p>Use a Shopify, Squarespace, Wix, Square, WooCommerce or Etsy export with USD retail prices.</p>

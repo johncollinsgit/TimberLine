@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\RenderMarketplaceVideo;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\MakerVideo;
+use App\Services\Marketplace\MakerStudioKit;
 use App\Services\Marketplace\MakerVideoCaptions;
 use App\Services\Marketplace\MakerVideoCatalog;
 use App\Services\Marketplace\MakerVideoQualities;
@@ -41,8 +42,76 @@ class MakerVideoController extends Controller
             })->latest('updated_at')->latest('id')->paginate(20)->withQueryString();
         $channel = $invited ? $youtube->channel($maker) : null;
 
-        return response()->view('marketplace.videos.studio', compact('maker', 'invited', 'videos', 'counts', 'channel', 'kind'))
+        $kit = $invited && ! $kind && empty($filters['q']) ? MakerStudioKit::forOwner($request, $maker) : null;
+
+        return response()->view('marketplace.videos.studio', compact('maker', 'invited', 'videos', 'counts', 'channel', 'kind', 'kit'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function openKit(Request $request, int $id, string $target, MarketplaceAccess $access)
+    {
+        abort_if($request->attributes->has('studio_maker'), 403);
+        if (! $access->identity($request)) {
+            $maker = Maker::where('status', 'approved')->findOrFail($id);
+            $request->session()->put('mm_studio_kit', ['maker' => $id, 'target' => $target, 'expires' => now()->addMinutes(30)->timestamp]);
+
+            return redirect()->route('marketplace.public.account', ['role' => 'maker', 'maker' => $maker->slug])
+                ->header('Cache-Control', 'private, no-store');
+        }
+        $maker = $access->maker($request, $id);
+        abort_unless(MakerStudioKit::forOwner($request, $maker), 404);
+        $response = match ($target) {
+            'intro' => redirect()->route('marketplace.public.maker.update', ['id' => $id, 'welcome' => 1]),
+            'features' => redirect()->route('marketplace.public.maker.videos', $id)->withFragment('features'),
+            'products' => redirect()->route('marketplace.public.maker.dashboard', ['id' => $id, 'tab' => 'products']),
+            'import' => redirect()->route('marketplace.public.bring', $id),
+            'dates' => redirect()->route('marketplace.public.maker.market-plan', $id),
+            default => redirect()->route('marketplace.public.maker.videos', $id)->withFragment($target),
+        };
+
+        return $response->header('Cache-Control', 'private, no-store');
+    }
+
+    public function kitFile(Request $request, int $id, string $name, MarketplaceAccess $access)
+    {
+        $maker = $access->maker($request, $id);
+        $kit = MakerStudioKit::forOwner($request, $maker) ?? abort(404);
+        $file = $kit->asset($name);
+        $type = match (pathinfo($name, PATHINFO_EXTENSION)) {
+            'mp4' => 'video/mp4', 'jpg' => 'image/jpeg', 'png' => 'image/png', 'vtt' => 'text/vtt',
+        };
+        $response = response()->file($file, ['Content-Type' => $type, 'X-Content-Type-Options' => 'nosniff',
+            'Cross-Origin-Resource-Policy' => 'same-origin', 'X-Robots-Tag' => 'noindex']);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response->setContentDisposition($request->boolean('download') ? 'attachment' : 'inline', 'market-'.$name);
+    }
+
+    public function keepClip(Request $request, int $id, int $slot, MarketplaceAccess $access, MakerVideoCatalog $catalog, MakerVideoCaptions $captions)
+    {
+        $maker = $access->maker($request, $id);
+        $kit = MakerStudioKit::forOwner($request, $maker) ?? abort(404);
+        $clip = $kit->clips[$slot] ?? abort(404);
+        abort_unless($request->input('version') === $clip['sha256'], 409);
+
+        return DB::transaction(function () use ($maker, $slot, $kit, $clip, $catalog, $captions) {
+            $maker = Maker::lockForUpdate()->findOrFail($maker->id);
+            abort_unless($maker->status === 'approved' && MakerVideo::invited($maker->id), 403);
+            $saved = MakerVideo::where('maker_id', $maker->id)->where('studio_options->kit_sha256', $clip['sha256'])->first();
+            if ($saved) {
+                return redirect()->route('marketplace.public.maker.videos.edit', [$maker->id, $saved->id]);
+            }
+            // Do not forward user fields, including action, rights, or scheduling.
+            $draft = Request::create('/', 'POST', [
+                'action' => 'draft', 'format' => 'short', 'revision' => 0, 'title' => $clip['title'],
+                'theme' => $clip['theme'], 'description' => $clip['description'], 'source_sha256' => $clip['sha256'],
+                'captions' => file_get_contents($kit->asset("clip-$slot.vtt")),
+            ]);
+            $file = new UploadedFile($kit->asset("clip-$slot.mp4"), "clip-$slot.mp4", 'video/mp4', null, true);
+            [$response] = $this->saveDraft($draft, $maker, null, $catalog, $captions, $file, null, $clip['sha256']);
+
+            return $response;
+        });
     }
 
     public function youtube(Request $request, int $id, MarketplaceAccess $access, MakerYouTubeLibrary $youtube)
@@ -157,7 +226,7 @@ class MakerVideoController extends Controller
     }
 
     private function saveDraft(Request $request, Maker $maker, ?int $videoId, MakerVideoCatalog $catalog, MakerVideoCaptions $captions,
-        ?UploadedFile $staged = null, ?string $stagedName = null): array
+        ?UploadedFile $staged = null, ?string $stagedName = null, ?string $kitHash = null): array
     {
         $id = $maker->id;
         $maxKb = config('marketplace.video_upload_mb') * 1024;
@@ -183,6 +252,9 @@ class MakerVideoController extends Controller
         }
         $studio = app(VideoStudioOptions::class);
         $options = $studio->read($request, $maker, $submit);
+        if ($kitHash) {
+            $options['kit_sha256'] = $kitHash;
+        }
         if ($submit && $request->boolean('rights')) {
             $options['rights_confirmed_at'] = now()->toISOString();
         }
@@ -238,6 +310,9 @@ class MakerVideoController extends Controller
                     throw ValidationException::withMessages(['source' => 'Attach the original video before submitting this YouTube draft.']);
                 }
                 $original = $video->youtubePublishedAt();
+                if (isset($video->studio_options['kit_sha256'])) {
+                    $options['kit_sha256'] = $video->studio_options['kit_sha256'];
+                }
                 $priorCover = $video->studio_options['cover'] ?? null;
                 if ($cover || $removeCover) {
                     $obsolete[] = $priorCover;

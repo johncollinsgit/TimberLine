@@ -171,6 +171,14 @@ if (config('marketplace.host')) {
         Route::post('/watch/{videoId}/play', [WatchController::class, 'viewed'])->whereNumber('videoId')->middleware('throttle:60,1')->name('watch.play');
         Route::post('/watch/{videoId}/products/{tagId}', [WatchController::class, 'shop'])->whereNumber(['videoId', 'tagId'])->middleware('throttle:60,1')->name('watch.shop');
         Route::get('/maker/{id}/studio', [MakerVideoController::class, 'index'])->whereNumber('id')->name('maker.videos');
+        Route::post('/maker/{id}/studio/features/{clip}', [\App\Http\Controllers\Marketplace\MakerFeatureController::class, 'visibility'])
+            ->whereNumber('id')->where('clip', '[a-z0-9-]+')->middleware('throttle:30,1,mm-shop-features')->name('maker.videos.visibility');
+        Route::get('/maker/{id}/studio/open/{target}', [MakerVideoController::class, 'openKit'])->whereNumber('id')
+            ->whereIn('target', ['clip-1', 'clip-2', 'clip-3', 'shop-images', 'features', 'products', 'import', 'dates', 'intro'])->name('maker.videos.open-kit');
+        Route::get('/maker/{id}/studio/files/{name}', [MakerVideoController::class, 'kitFile'])->whereNumber('id')
+            ->where('name', '[a-z0-9-]+\.(jpg|png|mp4|vtt)')->name('maker.videos.file');
+        Route::post('/maker/{id}/studio/keep/{slot}', [MakerVideoController::class, 'keepClip'])->whereNumber('id')
+            ->whereIn('slot', ['1', '2', '3'])->middleware('throttle:20,60')->name('maker.videos.keep');
         Route::match(['get', 'post'], '/maker/{id}/studio/youtube', [MakerVideoController::class, 'youtube'])->whereNumber('id')->middleware('throttle:15,1,mm-youtube')->name('maker.videos.youtube');
         Route::get('/maker/{id}/studio/{videoId}/cover', [MakerVideoController::class, 'cover'])->whereNumber(['id', 'videoId'])->name('maker.videos.cover');
         Route::get('/watch/shared/{videoId}/{key}/{asset?}', \App\Http\Controllers\Marketplace\SharedVideoController::class)->whereNumber('videoId')->where('key', '[a-f0-9]{64}')->whereIn('asset', ['film', 'poster', 'captions'])->name('watch.shared');
@@ -188,6 +196,10 @@ if (config('marketplace.host')) {
         Route::get('/products/{slug}', [StorefrontController::class, 'product'])->name('product');
         Route::post('/makers/{slug}/follow', [StorefrontController::class, 'follow'])->middleware('throttle:60,1')->name('maker.follow');
         Route::get('/makers/{slug}', [StorefrontController::class, 'maker'])->name('maker');
+        Route::get('/makers/{slug}/clips/{clip}', [\App\Http\Controllers\Marketplace\MakerFeatureController::class, 'show'])
+            ->where('clip', '[a-z0-9-]+')->name('maker.feature');
+        Route::get('/makers/{slug}/features/{name}', [\App\Http\Controllers\Marketplace\MakerFeatureController::class, 'asset'])
+            ->where('name', '[a-z0-9-]+\.(mp4|jpg|vtt|webp)')->name('maker.feature.asset');
         Route::controller(MakerConversationController::class)->group(function (): void {
             Route::get('/account/messages', 'inbox')->name('account.messages');
             Route::get('/account/makers/{id}/messages', 'shopperThread')->whereNumber('id')->name('account.maker-messages');

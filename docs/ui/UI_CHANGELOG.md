@@ -1,3 +1,7 @@
+## Markets & Makers / Maker Studio gifts
+
+Shop owners can download a gift Clip, review its captions and save an editable draft. A separate Markets & Makers feature can link the approved shop to reviewed products on the maker's own website. Featured products can be hidden individually. The introductory post and proposed product description edits are private until the owner chooses to use them.
+
 ## Markets & Makers / Squarespace product picker
 
 Website imports show the product cover in signup and the shop picker. Open a Squarespace collection to choose individual options by photo and price. Review the selection before saving private drafts. Product edits preserve the imported gallery unless the maker replaces it.

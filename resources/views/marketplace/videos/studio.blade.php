@@ -27,6 +27,24 @@
         </form>@endif
     @endunless
 
+    @if($kit)
+        @include('marketplace.videos.kit')
+    @endif
+    @if($invited && ($features = \App\Services\Marketplace\MakerFeatures::available($maker)))
+        <section class="panel" id="features" style="scroll-margin-top:110px">
+            <h2>Featured products</h2>
+            @foreach($features as $key => $feature)
+                @php
+                    $hidden = isset($maker->private_details['hidden_features'][$key]);
+                @endphp
+                <form method="post" action="{{ route('marketplace.public.maker.videos.visibility', [$maker->id,$key]) }}" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0;padding:12px 0;border-top:1px solid #d8ddcf">
+                    @csrf
+                    <span style="flex:1 1 134px"><strong>{{ $feature['product'] }}</strong>@if(isset($feature['title']))<br><small>{{ $feature['title'] }}</small>@endif</span>
+                    <button class="button secondary" name="visible" value="{{ $hidden ? '1' : '0' }}">{{ $hidden ? 'Show on shop' : 'Hide from shop' }}</button>
+                </form>
+            @endforeach
+        </section>
+    @endif
     @if($counts->total)
         <form class="studio-filters" method="get">
             <input type="search" name="q" maxlength="160" aria-label="Search your videos" placeholder="Search your videos" value="{{ request('q') }}">
@@ -76,7 +94,7 @@
                 @if($link)<a href="{{ $link }}" class="studio-open" aria-label="{{ $edit ? 'Edit' : 'View' }} {{ $video->title }}">{{ $edit ? 'Edit' : 'View' }}</a>@endif
             </article>
         @empty
-            <p>{{ $counts->total ? 'No videos match these filters.' : 'Your first saved video will appear here.' }}</p>
+            @unless($kit)<p>{{ $counts->total ? 'No videos match these filters.' : 'Your first saved video will appear here.' }}</p>@endunless
         @endforelse
     </div>
     {{ $videos->links('marketplace.partials.pagination') }}

@@ -24,6 +24,149 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 
+it('keeps the editorial Clips separate from Studio originals and honors owner removal and invitation status', function () {
+    $slug = 'nood-clean-foohcv';
+    $this->maker->update(['slug' => $slug, 'name' => 'Nood Clean']);
+    mmDeliverKit($this->maker, $this->identity);
+    $shop = $this->published.'/makers/'.$slug;
+    $url = $shop.'/clips/which-scent';
+    $file = $shop.'/features/which-scent.mp4';
+    $toggle = $this->studio.'/features/which-scent';
+    $this->get($url)->assertNotFound();
+    $this->get($file)->assertNotFound();
+    $folder = \App\Services\Marketplace\MakerFeatures::folder($this->maker);
+    $disk = Storage::disk('marketplace_video');
+    $disk->put($folder.'/edition.json', json_encode(['maker' => $this->maker->id, 'slug' => $slug, 'clips' => ['which-scent', 'keep-the-pump', 'two-generations']]));
+    $disk->put($folder.'/which-scent.mp4', 'editorial video');
+    $this->get($shop)->assertOk()->assertSee($url)->assertSee('banner.webp')->assertSee('logo.webp')->assertDontSee('No products listed yet');
+    $this->get($shop.'?section=products')->assertOk()->assertSee('Hand soap refill')->assertSee('Laundry soap concentrate')->assertSee('https://www.noodclean.net/shop/p/dish-soap');
+    $this->get($shop.'/clips/dish-soap')->assertNotFound();
+    $this->get($url)->assertOk()->assertSee('Which scent gets your vote?')->assertSee('https://www.noodclean.net/shop/p/foaming-hand-soap')->assertSee($file);
+    $this->get($shop.'/clips/keep-the-pump')->assertOk()->assertSee('https://www.noodclean.net/shop/p/32-oz-foaming-hand-soap-refill');
+    $this->get($shop.'/clips/two-generations')->assertOk()->assertSee('https://www.noodclean.net/shop/p/laundry-soap-12-gallon');
+    $this->get($file.'?download=1')->assertDownload('which-scent.mp4');
+    $this->get($file, ['Range' => 'bytes=0-2'])->assertStatus(206);
+    foreach (['kit.json', 'edition.json', 'clip-1.mp4', 'phone.jpg', 'desktop.jpg', 'other.mp4'] as $name) {
+        $this->get($shop.'/features/'.$name)->assertNotFound();
+    }
+    $this->post($toggle, ['visible' => 0])->assertForbidden();
+    $other = Identity::create(['email' => 'not-this-shop@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->post($toggle, ['visible' => 0])->assertForbidden();
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio)->assertOk()->assertSee('Hide from shop');
+    $this->post($toggle, ['visible' => 0])->assertRedirect($this->studio.'#features');
+    $this->get($shop)->assertOk()->assertDontSee($url)->assertSee('keep-the-pump');
+    $this->get($url)->assertNotFound();
+    $this->get($file)->assertNotFound();
+    $this->get($this->studio.'/files/clip-1.mp4')->assertOk();
+    $this->post($this->studio.'/features/dish-soap', ['visible' => 0])->assertRedirect();
+    $this->get($shop.'?section=products')->assertOk()->assertDontSee('https://www.noodclean.net/shop/p/dish-soap');
+    $this->post($toggle, ['visible' => 1])->assertRedirect();
+    $this->get($url)->assertOk();
+    $this->maker->update(['status' => 'pending']);
+    $this->get($url)->assertNotFound();
+    $this->get($file)->assertNotFound();
+    expect(MakerVideo::count())->toBe(0)->and(Listing::count())->toBe(0);
+});
+
+function mmDeliverKit(Maker $maker, Identity $owner): string
+{
+    mmEnableVideoMaker($maker);
+    $folder = \App\Services\Marketplace\MakerStudioKit::folder($maker, $owner);
+    $disk = Storage::disk('marketplace_video');
+    $bytes = "\0\0\0\x18ftypmp42\0\0\0\0mp42isom".str_repeat("\0", 128);
+    $hash = hash('sha256', $bytes);
+    $disk->put($folder.'/kit.json', json_encode([
+        'domain' => 'clay.test',
+        'introduction' => 'Welcome to my pottery studio.',
+        'clips' => [['title' => 'At the wheel', 'description' => 'A blue cup', 'theme' => 'maker-showcases', 'sha256' => $hash]],
+        'copy' => [['key' => hash('sha256', 'cup'), 'title' => 'Cup', 'original' => hash('sha256', 'Old label'), 'description' => 'New label']],
+    ]));
+    $disk->put($folder.'/clip-1.mp4', $bytes);
+    $disk->put($folder.'/clip-1.jpg', 'poster');
+    $disk->put($folder.'/clip-1.vtt', "WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nPottery.");
+
+    return $hash;
+}
+
+it('keeps studio gifts private to the intended current owner with private range playback and downloads', function () {
+    $hash = mmDeliverKit($this->maker, $this->identity);
+    $file = $this->studio.'/files/clip-1.mp4';
+    $this->get($file)->assertForbidden();
+    $other = Identity::create(['email' => 'someone-else@example.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $other->id])->get($file)->assertForbidden();
+    Membership::create(['maker_id' => $this->maker->id, 'identity_id' => $other->id, 'active' => true, 'role' => 'owner']);
+    $this->get($file)->assertNotFound();
+    $this->get($this->studio)->assertOk()->assertDontSee('At the wheel');
+    $this->post($this->studio.'/keep/1', ['version' => $hash])->assertNotFound();
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio)
+        ->assertOk()->assertSee('At the wheel')->assertSee('clip-1.vtt')->assertSee('Edit draft');
+    $this->get($file.'?download=1')->assertOk()->assertDownload('market-clip-1.mp4')->assertHeader('Content-Type', 'video/mp4');
+    $playback = $this->get($file, ['Range' => 'bytes=0-9'])->assertStatus(206)->assertHeader('Content-Length', '10');
+    expect($playback->headers->hasCacheControlDirective('private'))->toBeTrue()
+        ->and($playback->headers->hasCacheControlDirective('no-store'))->toBeTrue()
+        ->and($playback->headers->hasCacheControlDirective('public'))->toBeFalse();
+    $this->get($this->studio.'/files/kit.json')->assertNotFound();
+    $this->get($this->studio.'/files/render.mp4')->assertNotFound();
+    $this->get($this->studio.'/files/clip-2.mp4')->assertNotFound();
+    DB::table('marketplace_video_invitations')->delete();
+    $this->get($file)->assertNotFound();
+    $this->post($this->studio.'/keep/1', ['version' => $hash])->assertNotFound();
+    expect(MakerVideo::count())->toBe(0);
+});
+
+it('only saves a studio gift as a private draft once even when submission fields are supplied', function () {
+    $hash = mmDeliverKit($this->maker, $this->identity);
+    $url = $this->studio.'/keep/1';
+    $this->withSession(['marketplace_identity' => $this->identity->id])->post($url, ['version' => 'stale'])->assertStatus(409);
+    $this->post($url, ['version' => $hash, 'action' => 'publish', 'title' => 'Bad', 'rights' => 1, 'timing' => 'now'])
+        ->assertSessionHasNoErrors()->assertRedirect();
+    $video = MakerVideo::sole();
+    expect($video->status)->toBe('draft')->and($video->title)->toBe('At the wheel')
+        ->and($video->format)->toBe('short')->and($video->publish_at)->toBeNull()
+        ->and($video->captions)->toContain('Pottery.')->and($video->first_submitted_at)->toBeNull();
+    Storage::disk('marketplace_video')->assertExists($video->source_path);
+    $this->post($url, ['version' => $hash])->assertRedirect($this->studio.'/'.$video->id);
+    expect(MakerVideo::count())->toBe(1);
+    Queue::assertNothingPushed();
+});
+
+it('resumes an emailed studio link only after the intended owner signs in', function () {
+    mmDeliverKit($this->maker, $this->identity);
+    $destination = ['role' => 'maker', 'maker' => $this->maker->slug];
+    $url = $this->studio.'/open/clip-1';
+    $password = 'demo-only-password';
+    \App\Models\Marketplace\IdentityFactor::create(['identity_id' => $this->identity->id, 'version' => 1,
+        'password_hash' => \Illuminate\Support\Facades\Hash::make($password)]);
+    $this->get($url)->assertRedirect(route('marketplace.public.account', $destination));
+    $this->post(route('marketplace.public.password.login'), $destination + ['email' => $this->identity->email, 'password' => $password])
+        ->assertRedirect($url)->assertSessionMissing('mm_studio_kit');
+    $this->get($url)->assertRedirect($this->studio.'#clip-1');
+    $this->get($this->studio.'/open/import')->assertRedirect($this->published.'/maker/'.$this->maker->id.'/bring');
+    $this->get($this->studio.'/open/products')->assertRedirect($this->published.'/maker/'.$this->maker->id.'?tab=products');
+    $this->get($this->studio.'/open/dates')->assertRedirect($this->published.'/maker/'.$this->maker->id.'/markets/plan');
+    $update = $this->published.'/maker/'.$this->maker->id.'/update';
+    $this->get($this->studio.'/open/intro')->assertRedirect($update.'?welcome=1');
+    $this->get($update.'?welcome=1')->assertOk()->assertSee('Welcome to my pottery studio.');
+    $this->get($update)->assertOk()->assertDontSee('Welcome to my pottery studio.');
+    expect(\App\Models\Marketplace\CommunityEntry::count())->toBe(0);
+    $this->get($this->studio.'/open/other')->assertNotFound();
+});
+
+it('applies only selected suggested text to the same unchanged website item', function () {
+    mmDeliverKit($this->maker, $this->identity);
+    $this->withSession(['marketplace_identity' => $this->identity->id])->get($this->studio)->assertOk();
+    $kit = \App\Services\Marketplace\MakerStudioKit::forOwner(request(), $this->maker);
+    $key = hash('sha256', 'cup');
+    $item = ['key' => $key, 'title' => 'Cup', 'description' => 'Old label'];
+    $source = ['type' => 'website', 'url' => 'https://www.clay.test/shop', 'items' => [$item]];
+    expect($kit->reviewed($source, [$key])['items'][0]['description'])->toBe('New label')
+        ->and($kit->reviewed($source, []))->toBe($source);
+    foreach ([['type' => 'csv'], ['url' => 'https://clay.test.example'], ['items' => [['description' => 'Revised'] + $item]],
+        ['items' => [['key' => 'elsewhere'] + $item]]] as $change) {
+        expect($kit->reviewed($change + $source, [$key]))->toBe($change + $source);
+    }
+});
+
 it('imports selected public channel metadata once and requires native footage to submit', function () {
     mmEnableVideoMaker($this->maker);
     $channel = 'UCbzQ9XZQutOW1ufaeD0tPFg';
