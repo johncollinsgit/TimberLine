@@ -2,8 +2,7 @@
 @section('title', $maker->name)
 @php
     $features = \App\Services\Marketplace\MakerFeatures::products($maker, $identity);
-    $cover = app(\App\Services\Marketplace\MakerProfile::class)->coverImage($maker)
-        ?? ($features ? \App\Services\Marketplace\MakerFeatures::artwork($maker, 'banner.webp') : ($storeGoods->first()['photo_url'] ?? null));
+    $cover = app(\App\Services\Marketplace\MakerProfile::class)->shopBanner($maker, (bool) $features, $storeGoods->first()['photo_url'] ?? null);
 @endphp
 @section('public-share')
     @include('marketplace.partials.share-preview', ['share' => [

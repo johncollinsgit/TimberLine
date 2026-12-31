@@ -34,7 +34,7 @@ class PublicDiscovery
         $blocked = $viewer ? app(MakerCommunity::class)->blockedShops($viewer) : [];
         $directory = fn (string $search) => $this->matchingMakers($search)->whereNotIn('id', $blocked)
             ->with(['listings' => fn ($query) => $query->publiclyVisible()->whereJsonLength('images', '>', 0)
-                ->select('id', 'maker_id', 'images')->latest('id')->limit(1)]);
+                ->select('id', 'maker_id', 'title', 'images')->latest('id')->limit(1)]);
 
         $matches = $directory($term);
         if ($view === 'local') {

@@ -1,14 +1,18 @@
 @inject('profiles', 'App\Services\Marketplace\MakerProfile')
 @php
     $bio = $profiles->biography($maker);
-    $cover = $profiles->coverImage($maker) ?: ($maker->listings->first()?->images[0] ?? null);
+    $cover = $profiles->shopBanner(
+        $maker,
+        (bool) \App\Services\Marketplace\MakerFeatures::visible($maker, $identity),
+        app(\App\Services\Marketplace\EditorialShopCatalog::class)->reviewedFor($maker)->first()['photo_url'] ?? $maker->listings->first()?->images[0] ?? null,
+    );
     $following = $followedMakers->has($maker->id);
     $shop = route('marketplace.public.maker', $maker->slug);
 @endphp
 <article class="directory-card" id="maker-{{ $maker->id }}" tabindex="-1">
     <a @class(['directory-art', 'directory-portrait' => ! $cover]) href="{{ $shop }}" aria-label="Meet {{ $maker->name }}">
         @if($cover)
-            <img src="{{ $cover }}" alt="" loading="{{ $eager ? 'eager' : 'lazy' }}" width="480" height="300">
+            <img src="{{ $cover }}" alt="" loading="{{ $eager ? 'eager' : 'lazy' }}" width="640" height="320">
         @else
             @include('marketplace.partials.craft-avatar')
         @endif
@@ -16,7 +20,7 @@
     <div class="directory-story">
         <h3>{{ $maker->name }}</h3>
         @if(filled($bio['location'] ?? null))<small>{{ $bio['location'] }}</small>@endif
-        @if($practice = ($bio['practice'] ?? $maker->story))<p>{{ Str::limit($practice, 92) }}</p>@endif
+        <p>{{ $profiles->directoryIntro($maker) }}</p>
     </div>
     <div class="directory-actions">
         <a class="button" href="{{ $shop }}" aria-label="Visit shop for {{ $maker->name }}">Visit shop</a>

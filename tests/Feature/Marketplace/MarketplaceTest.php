@@ -321,6 +321,22 @@ test('the dedicated makers directory paginates approved shops and accepts saved 
     $this->get($base.'/makers?page=2')->assertOk()->assertSee('Weaver 9')->assertDontSee('Weaver 1');
 });
 
+test('maker cards prefer the current public shop photo and a complete short introduction', function () {
+    $base = 'https://marketsandmakers.test/makers';
+    $maker = Maker::create(['slug' => 'fern-pottery', 'name' => 'Fern Pottery', 'status' => 'approved',
+        'city' => 'Easley', 'image_url' => '/old-image.jpg', 'story' => 'Previous introduction.',
+        'private_details' => ['note' => 'Private detail', 'public_profile' => [
+            'practice' => 'We throw bowls by hand. The longer story stays in the shop.',
+            'photos' => ['2a13fa02-f88e-4fd0-ba43-bb6e9c02757a' => 'Pottery', '9fe41ed9-3fb1-4d81-875f-07345a763376' => 'Cups'],
+        ]]]);
+    $this->get($base)->assertOk()->assertSee('/fern-pottery/photos/2a13fa02-f88e-4fd0-ba43-bb6e9c02757a')
+        ->assertSeeText('We throw bowls by hand.')->assertDontSeeText('The longer story')
+        ->assertDontSeeText('Private detail')->assertDontSeeText('Previous introduction.');
+    $maker->update(['private_details' => [], 'story' => 'Fresh pottery for the table.']);
+    $this->get($base.'?q=Fern')->assertOk()->assertSee('/old-image.jpg')
+        ->assertSeeText('Fresh pottery for the table.')->assertDontSee('2a13fa02-f88e-4fd0-ba43-bb6e9c02757a');
+});
+
 test('shoppers can discover new makers, search their town and keep their place when following from the directory', function (): void {
     $fixture = getenv('MAKER_DIRECTORY_FIXTURES');
     if ($fixture) {

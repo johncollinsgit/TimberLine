@@ -13,6 +13,10 @@ test('maker profiles and follow actions stay readable from phones to ultrawide s
         await page.setViewportSize({width, height: 900});
         const metrics = await cards.evaluateAll(nodes => ({
             narrowest: Math.min(...nodes.map(node => node.getBoundingClientRect().width)),
+            clipped: nodes.some(node => {
+                const intro = node.querySelector<HTMLElement>('.directory-story p');
+                return !intro || intro.scrollHeight > intro.clientHeight + 1 || intro.scrollWidth > intro.clientWidth + 1;
+            }),
             overflow: document.documentElement.scrollWidth - innerWidth,
             bounds: nodes.map(node => node.getBoundingClientRect().toJSON()),
             controls: nodes.map(node => Array.from(node.querySelectorAll('.directory-actions a'), link => {
@@ -31,6 +35,7 @@ test('maker profiles and follow actions stay readable from phones to ultrawide s
             expect(metrics.narrowest, 'profile width at ' + width).toBeGreaterThanOrEqual(258);
         }
         for (const actions of metrics.controls) expect(actions, 'Visit and Follow at ' + width).toEqual([true, true]);
+        expect(metrics.clipped, 'complete introductions at ' + width).toBe(false);
         expect(metrics.overflow, 'horizontal overflow at ' + width).toBeLessThanOrEqual(1);
     }
     const weaver = cards.filter({has: page.getByRole('heading', {name: 'Weaver 1', exact: true})});
