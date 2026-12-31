@@ -223,3 +223,104 @@ it('does not send to a user removed from the workspace or for a channel that has
     $this->tenant->users()->updateExistingPivot($this->user->id, ['membership_active' => false]);
     expect($send())->toBe('suppressed')->and($this->push->sent)->toBeEmpty();
 });
+
+it('keeps browsing, photo previews and chunk transfers out of the message send and attachment start limits', function () {
+    Illuminate\Support\Facades\Storage::fake('local');
+    $room = app(TeamCommunicationService::class)->directChannel($this->tenant, $this->user, $this->other);
+    $channel = $this->base.'/channels/'.$room->id;
+    for ($i = 0; $i < 32; $i++) {
+        $this->getJson($channel)->assertOk();
+    }
+    $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR6kAAAAASUVORK5CYII=');
+    $data = ['file_name' => 'Photo.png', 'mime_type' => 'image/png', 'file_size' => strlen($bytes), 'client_uuid' => (string) Str::uuid()];
+    $upload = $this->postJson($channel.'/attachments/initialize', $data)->assertCreated()->json();
+    $endpoint = $channel.'/attachments/'.$upload['upload_id'];
+    // Small chunks simulate the request count of several full-size photos.
+    foreach (str_split($bytes, 2) as $index => $part) {
+        $this->postJson($endpoint.'/chunks', ['token' => $upload['token'], 'offset' => $index * 2, 'contents_base64' => base64_encode($part), 'checksum_sha256' => hash('sha256', $part)])->assertOk();
+    }
+    $this->postJson($endpoint.'/complete', ['token' => $upload['token'], 'checksum_sha256' => hash('sha256', $bytes)])->assertOk();
+    $this->postJson($channel.'/messages', ['client_uuid' => (string) Str::uuid(), 'attachment_ids' => [$upload['upload_id']]])->assertCreated();
+    $this->get($endpoint)->assertOk()->assertHeader('Content-Type', 'image/png')->assertStreamedContent($bytes);
+    for ($i = 1; $i < 30; $i++) {
+        $this->postJson($channel.'/attachments/initialize', $data)->assertCreated();
+    }
+    $this->postJson($channel.'/attachments/initialize', $data)->assertTooManyRequests()->assertHeader('Retry-After');
+    $this->postJson($channel.'/messages', ['client_uuid' => (string) Str::uuid(), 'body' => 'Still here'])->assertCreated();
+});
+
+it('previews a web upload on its job note and refuses unrelated or already linked photos', function () {
+    Illuminate\Support\Facades\Storage::fake('local');
+    config(['filesystems.workspace_asset_disk' => 'local']);
+    $job = FieldServiceJob::create(['tenant_id' => $this->tenant->id, 'title' => 'Kitchen', 'status' => 'open', 'assigned_user_id' => $this->user->id]);
+    $other = FieldServiceJob::create(['tenant_id' => $this->tenant->id, 'title' => 'Panel', 'status' => 'open', 'assigned_user_id' => $this->user->id]);
+    $file = Illuminate\Http\UploadedFile::fake()->image('panel.jpg', 640, 480);
+    $bytes = file_get_contents($file->getRealPath());
+    $path = $this->base.'/uploads';
+    $data = ['file_name' => 'Photo.jpg', 'mime_type' => 'image/jpeg', 'file_size' => strlen($bytes), 'job_id' => $job->id];
+    $this->withHeader('Idempotency-Key', (string) Str::uuid());
+    $upload = $this->postJson($path.'/initialize', $data)->assertCreated()->json();
+    $chunk = ['token' => $upload['token'], 'offset' => 0, 'contents_base64' => base64_encode($bytes), 'checksum_sha256' => hash('sha256', $bytes)];
+    $this->putJson($path.'/'.$upload['upload_id'].'/chunks/0', $chunk)->assertOk();
+    $id = $this->postJson($path.'/complete', ['token' => $upload['token'], 'checksum_sha256' => $chunk['checksum_sha256']])->assertCreated()->json('asset_id');
+    $asset = App\Models\WorkspaceAsset::findOrFail($id);
+    $jobUrl = $this->base.'/jobs/'.$job->id;
+    for ($i = 0; $i < 32; $i++) {
+        $this->getJson($this->base.'/web/job-order')->assertOk();
+    }
+    $this->postJson($jobUrl.'/materials/requests', ['name' => 'Switch'])->assertCreated();
+    $note = ['attachment_asset_ids' => [$id]];
+    $this->postJson($this->base.'/jobs/'.$other->id.'/comments', $note)->assertUnprocessable();
+    $asset->update(['uploaded_by_user_id' => $this->other->id]);
+    $this->postJson($jobUrl.'/comments', $note)->assertUnprocessable();
+    $asset->update(['uploaded_by_user_id' => $this->user->id, 'visibility' => 'owner']);
+    $this->postJson($jobUrl.'/comments', $note)->assertUnprocessable();
+    $asset->update(['visibility' => 'team']);
+    $this->postJson($jobUrl.'/comments', $note)->assertCreated()->assertJsonPath('attachments.0.id', $id);
+    $this->postJson($jobUrl.'/comments', $note)->assertUnprocessable();
+    $this->getJson($jobUrl)->assertOk()->assertJsonCount(1, 'job.activity')->assertJsonPath('job.activity.0.attachments.0.id', $id);
+    $this->get($this->base.'/assets/'.$id.'?thumbnail=1')->assertOk();
+});
+
+it('keeps the document and photo library usable after browsing without bypassing the shared action limit', function () {
+    Illuminate\Support\Facades\Storage::fake('local');
+    config(['filesystems.workspace_asset_disk' => 'local']);
+    TenantModuleEntitlement::create(['tenant_id' => $this->tenant->id, 'module_key' => 'documents', 'availability_status' => 'available', 'enabled_status' => 'enabled', 'entitlement_source' => 'test']);
+    for ($i = 0; $i < 32; $i++) {
+        $this->getJson($this->base.'/web/job-order')->assertOk();
+    }
+    $base = '/api/mobile/v1/workspaces/collins-electric';
+    $url = $base.'/modules/documents/actions/upload_assets';
+    $photo = Illuminate\Http\UploadedFile::fake()->image('Photo.jpg', 640, 480);
+    $id = $this->post($url, ['files' => [$photo]], ['Accept' => 'application/json'])->assertCreated()->json('resource_ids.0');
+    $this->getJson($base.'/modules/documents')->assertOk()->assertJsonPath('screen.sections.0.items.0.id', (string) $id);
+    $this->get($this->base.'/assets/'.$id.'?thumbnail=1')->assertOk();
+    for ($i = 1; $i < 30; $i++) {
+        $this->postJson($url)->assertUnprocessable();
+    }
+    $this->postJson($base.'/branches/documents/actions/upload_assets')->assertTooManyRequests();
+});
+
+it('lets a crew member clock in, take a break and finish after browsing and polling messages', function () {
+    $job = FieldServiceJob::create(['tenant_id' => $this->tenant->id, 'title' => 'Site check', 'status' => 'open', 'operational_status' => 'active', 'assigned_user_id' => $this->user->id]);
+    $room = app(TeamCommunicationService::class)->directChannel($this->tenant, $this->user, $this->other);
+    for ($i = 0; $i < 61; $i++) {
+        $this->getJson($this->base.'/channels/'.$room->id)->assertOk();
+    }
+    $clock = $this->base.'/clock';
+    $this->postJson($clock.'/start', ['job_id' => $job->id, 'client_uuid' => (string) Str::uuid()])->assertCreated()->assertJsonPath('timer.status', 'running');
+    $this->postJson($clock.'/pause', ['client_uuid' => (string) Str::uuid()])->assertOk()->assertJsonPath('timer.status', 'paused');
+    $this->postJson($clock.'/resume', ['client_uuid' => (string) Str::uuid()])->assertOk()->assertJsonPath('timer.status', 'running');
+    $this->postJson($clock.'/stop', ['client_uuid' => (string) Str::uuid()])->assertOk()->assertJsonPath('timer.status', 'submitted');
+    $this->postJson($this->base.'/channels/'.$room->id.'/unread')->assertOk();
+    $this->postJson($this->base.'/jobs/'.$job->id.'/materials/requests', ['name' => 'Cover'])->assertCreated();
+});
+
+it('still throttles clock changes together without blocking the crew from viewing their timer', function () {
+    $clock = $this->base.'/clock';
+    for ($i = 0; $i < 60; $i++) {
+        $this->postJson($clock.'/pause', ['client_uuid' => 'invalid'])->assertUnprocessable();
+    }
+    $this->postJson($clock.'/start', ['client_uuid' => (string) Str::uuid()])->assertTooManyRequests()->assertHeader('Retry-After');
+    $this->getJson($clock.'/current')->assertOk()->assertJsonPath('timer', null);
+});
