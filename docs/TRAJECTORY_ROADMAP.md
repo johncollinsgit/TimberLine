@@ -2,6 +2,23 @@
 
 Baseline audit opened December 1, 2026 against `bdddb8569`. The production readiness endpoint and active Forge checkout both reported this SHA. Existing financial data and bank connections are read-only during acceptance. Use dedicated fictional customers and disposable databases for changes. Store customer-specific evidence outside Git.
 
+## Household installment evidence and connected cash
+
+Plan, Debt and Bills can now count dated monthly withdrawals while payoff
+terms remain under review. `CashInstallmentService` reads a bounded schedule
+from a provider bill or scheduled payment notice. The dated forecast releases
+applicable medical reserves once and excludes matched posted installments
+from everyday spending history. `monthly-plan.js`, `personal-tools.js` and
+`plan-debt.js` show included amounts, end dates and separate bank feed clocks.
+There is no migration or change to bank permissions.
+
+Local coverage includes `CashInstallmentTest.php`, the Trajectory feature and
+JavaScript suites, the production build and Chromium/WebKit walkthroughs at
+phone and desktop widths on an isolated customer fixture. Protected release
+and live readback are tracked on the pull request. An absent institution
+timestamp still requires balance evidence. Future statement amounts and
+unmatched payments remain open until verified.
+
 ## Household planning wizard and savings runway
 
 The goal picker now previews the household cash horizon and the extra monthly

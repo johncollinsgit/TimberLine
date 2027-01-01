@@ -228,6 +228,12 @@ class RecordService
         if ($kind === 'bill_observation') {
             $data = app(MonthlyBillsService::class)->validateObservation($space, $data);
         }
+        if ($kind === 'medical_bill' && $data['confirmed']) {
+            unset($data['cash_schedule_through']);
+        }
+        if (in_array($kind, ['payment_notice', 'medical_bill'], true)) {
+            app(CashInstallmentService::class)->validate($space, $kind, $data);
+        }
         if ($kind === 'payment_notice') {
             abort_unless(in_array(Account::findOrFail($data['account_id'])->kind, ['credit', 'loan'], true), 422, 'Choose a loan or credit account.');
             abort_unless($data['amount_cents'] > 0, 422, 'Payment must be positive.');

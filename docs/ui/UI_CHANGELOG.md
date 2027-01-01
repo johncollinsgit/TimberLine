@@ -1,3 +1,11 @@
+## Trajectory · Scheduled installments and bank update times
+
+Household Plan lists included monthly withdrawals with their next dates and
+the end of each verified regular amount. Debt keeps full terms under review.
+Plan and Accounts show when the bank feed was checked and when transactions
+were updated if a connected balance has no timestamp. The cash estimate
+continues to flag missing dates.
+
 ## Markets & Makers / Switching Shopify stores
 
 Opening a second Shopify store shows its current products. Makers can keep their saved draft or confirm a switch. Opening a store leaves the draft and all public listings unchanged.

@@ -5,6 +5,24 @@ const inputValue = value => known(value) ? (value / 100).toFixed(2) : '';
 const sum = (...amounts) => amounts.every(known) ? amounts.reduce((total, value) => total + value, 0) : null;
 const shortDate = value => new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
 
+const longDate = day => new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', year:'numeric', timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+
+export function feedTiming(feeds, timezone, esc) {
+  const stamp = raw => {
+    if (!raw || !Number.isFinite(Date.parse(raw))) return '';
+    try {
+      return new Intl.DateTimeFormat('en-US',{timeZone:timezone || 'UTC',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(raw));
+    } catch { return ''; }
+  };
+  return (feeds ?? []).filter(feed=>feed.count>0).map(feed=>{
+    const updated = stamp(feed.transactions_at), checked = stamp(feed.checked_at);
+    return `<div class="mp-feed"><strong>${esc(feed.name || 'Plaid')} · ${esc(String(feed.count))} ${feed.count===1?'balance':'balances'} without a bank date</strong>
+      ${updated?'<span>Transactions updated '+esc(updated)+'</span>':''}
+      ${checked?'<span>Feed checked '+esc(checked)+'</span>':''}
+      <span>Plaid supplied no balance timestamp. The forecast keeps opening cash unverified.</span></div>`;
+  }).join('');
+}
+
 export function cashEvidence(accounts) {
   const groups = {connected:[], manual:[], current:[], undated:[], stale:[], unavailable:[]};
   for (const row of accounts) {
@@ -66,6 +84,9 @@ export function monthlyPlan(data, {esc, precise}) {
   const bars = [income,costs].every(known) ? [income,costs].map((value,i) =>
     `<div class="mp-comparison"><span>${i?'Living costs':'Take-home'}</span><i><i style="width:${Math.max(0,value)/Math.max(1,income,costs)*100}%"></i></i><b>${money(value)}</b></div>`).join('') : '';
   const missing = data.planning.debt_strategy?.missing?.length ?? 0;
+  const installments = (data.planning.fixed_records || []).filter(row=>row.scheduled_on && row.through && known(row.monthly_cents));
+  const cashOnly = installments.reduce((cents,row)=>cents+row.monthly_cents,0);
+  const unresolved = Math.max(0,missing-installments.length);
   const editable = canEdit ? '<button type="button" data-action="plan-monthly-edit">Edit monthly plan</button>' : '<span>Only the household owner can save changes.</span>';
   const partial = m.status !== 'estimated' || data.planning.provisional;
   const recorded = actual ? `<section class="mp-actual"><header><h2>Recorded this month</h2><span>${shortDate(actual.from)} – ${shortDate(actual.through)}</span></header>
@@ -90,7 +111,10 @@ export function monthlyPlan(data, {esc, precise}) {
       <div>${link('Bills & goals','bills')}${link('Debt','debt')}</div>
     </section>${recorded}
   </div>
-  ${missing ? `<div class="mp-attention"><span>Check ${missing} debt ${missing===1?'item':'items'}. Missing terms can change the monthly estimate.</span>${link('Review terms','debt')}</div>` : ''}`;
+  ${installments.length ? `<details class="mp-installments"><summary>${money(cashOnly)} in monthly installments included</summary>
+    ${installments.map(item=>row(esc(item.name),item.monthly_cents,'Scheduled '+longDate(item.scheduled_on)+' · regular amount through '+longDate(item.through))).join('')}
+    <p>These payments count toward living costs. Payoff dates still need full terms. Check past payments against your statement.</p></details>` : ''}
+  ${missing ? `<div class="mp-attention"><span>${installments.length ? (unresolved?unresolved+' '+(unresolved===1?'payment amount is':'payment amounts are')+' still missing. ':'')+'Payoff terms need review.' : 'Check '+missing+' debt '+(missing===1?'item':'items')+'. Missing terms can change the monthly estimate.'}</span>${link('Review terms','debt')}</div>` : ''}`;
 }
 
 export function openingCash(data, {esc,precise}) {
@@ -104,6 +128,7 @@ export function openingCash(data, {esc,precise}) {
       ${g.connected.length ? line('Connected balances ('+g.connected.length+')',subtotal(g.connected)) : ''}
       ${g.manual.length ? line('Manual & imported ('+g.manual.length+')',subtotal(g.manual)) : ''}
       <p>${esc(status || (cash.accounts.length ? 'Dated account balances' : 'No cash accounts'))}. ${status ? 'These subtotals may include old balances.' : ''}</p>
+      ${feedTiming(cash.undated_feeds,data.space?.timezone,esc)}
     </div><div>
       ${line('Reserved for medical bills',cash.medical_reserved_cents)}
       ${runway?.pledged_cents ? line('Already saved for goals',runway.pledged_cents) : ''}

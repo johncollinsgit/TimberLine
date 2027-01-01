@@ -276,9 +276,13 @@ class QuestionSummaryService
                 $payments[$account->id.'|'.$date] = ['amount_cents' => $amount, 'type' => 'schedule'];
             }
         }
+        foreach (app(CashInstallmentService::class)->events($records, $accounts, ['debts' => []], $start, $end) as $event) {
+            $hasSource = true;
+            $payments[$event['notice_account_id'].'|'.$event['next_due_on']] = ['amount_cents' => -$event['amount_cents'], 'type' => 'notice'];
+        }
         // Select one notice per account/date; a scheduled withdrawal is more specific
         // than a minimum due. Repeated notices cannot add the same payment twice.
-        $notices = $records->where('kind', 'payment_notice')->filter(fn ($r) => ($r->data['confirmed'] ?? false) === true
+        $notices = app(CashInstallmentService::class)->singleNotices($records)->filter(fn ($r) => ($r->data['confirmed'] ?? false) === true
             && $this->validDate($r->data['due_on'] ?? null) && $r->data['due_on'] >= $start->toDateString() && $r->data['due_on'] <= $end->toDateString()
             && $this->validDate($r->data['observed_on'] ?? null) && $r->data['observed_on'] <= $today->toDateString()
             && $this->nonnegative($r->data['amount_cents'] ?? null) && $debts->contains('id', $r->data['account_id'] ?? null))
@@ -299,7 +303,7 @@ class QuestionSummaryService
         }
         foreach ($debts as $account) {
             if (! isset($terms[$account->id])) {
-                $missing[] = $account->name.' payment terms are incomplete; any known notice covers only its stated date.';
+                $missing[] = $account->name.' payment terms are incomplete; only documented cash dates are counted.';
             }
             if ($account->balance_cents === null || ! $account->observed_at || $account->observed_at->lt($today->subDays(2)) || $account->observed_at->gt($today->endOfDay())) {
                 $missing[] = $account->name.' needs a current balance observed within two days.';

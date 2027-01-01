@@ -223,7 +223,11 @@ class ProjectionService
                         $incomeFlow += $event['amount_cents'];
                     } else {
                         $outflow += -$event['amount_cents'];
-                        if (isset($event['debt_account_id'])) {
+                        if (isset($event['reserve_need_id'])) {
+                            $needId = $event['reserve_need_id'];
+                            $medicalReserves[$needId] = max(0, ($medicalReserves[$needId] ?? 0) + $event['amount_cents']);
+                        }
+                        if (isset($event['debt_account_id']) || isset($event['reserve_need_id']) || isset($event['notice_account_id'])) {
                             $debtCash -= $event['amount_cents'];
                         } else {
                             $billCash -= $event['amount_cents'];

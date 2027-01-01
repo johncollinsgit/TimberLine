@@ -184,6 +184,9 @@ class DashboardService
         unset($debt);
         $medical = app(MedicalSharingService::class)->summary($space, $records, $today);
         $debts = [...$debts, ...$medical['debts']];
+        $installments = app(CashInstallmentService::class);
+        $cashDates = $space->kind === 'household' ? $installments->events($records, $allAccounts, $medical, $today, $today->addMonthsNoOverflow(60)->endOfMonth()) : [];
+        $installmentIds = $installments->paidIds($records, array_column($cashDates, 'notice_account_id'), $entries);
         $historyStart = $accounts->min('history_start');
         $days = $historyStart ? min(90, max(1, (int) CarbonImmutable::parse($historyStart)->diffInDays($today))) : 0;
         $historical = $entries->where('date', '>=', $today->subDays($days ?: 90)->toDateString())->where('date', '<', $today->toDateString());
@@ -194,7 +197,7 @@ class DashboardService
                 continue;
             }
             $isRecurring = collect($historySchedules)->contains(fn ($r) => $r['account_id'] === $entry['account_id'] && ClassificationService::merchant($r['merchant']) === ClassificationService::merchant($entry['merchant']));
-            if ($isRecurring || $entry['category'] === 'interest') {
+            if ($isRecurring || in_array($entry['id'], $installmentIds, true) || $entry['category'] === 'interest') {
                 continue;
             }
             // Spending follows allocations; account cash/debt timing follows the complete source movement.
@@ -212,7 +215,7 @@ class DashboardService
                 $dailyByAccount[$id][$bucket] = is_array($sum) ? array_map(fn ($v) => Money::ratio($v, 1, $denominator), $sum) : Money::ratio($sum, 1, $denominator);
             }
         }
-        $seasonalSources = $seasonal ? app(HistoryService::class)->seasonal($entries, $accounts, $schedules, $today) : [];
+        $seasonalSources = $seasonal ? app(HistoryService::class)->seasonal($entries->whereNotIn('id', $installmentIds), $accounts, $schedules, $today) : [];
         foreach ($seasonalSources as $id => $months) {
             $dailyByAccount[$id] ??= ['income' => 0, 'expense' => 0, 'categories' => []];
             $dailyByAccount[$id]['seasonal'] = $months;
@@ -251,12 +254,14 @@ class DashboardService
         }
         // Verified next-payment notices fill cash timing only until full debt terms are known.
         // A matching debt plan already contains the payment and takes precedence.
-        foreach ($plans('payment_notice') as $notice) {
+        foreach ($installments->singleNotices($records) as $record) {
+            $notice = [...$record->data, 'name' => $record->name, 'id' => $record->id];
             if (! $notice['confirmed'] || $notice['due_on'] <= $today->toDateString() || collect($debts)->contains('account_id', $notice['account_id']) || collect($schedules)->contains('id', $notice['recurring_record_id'] ?? null)) {
                 continue;
             }
             $schedules[] = ['id' => $notice['id'], 'name' => $notice['name'], 'merchant' => '', 'account_id' => $notice['payment_account_id'] ?? 0, 'amount_cents' => -$notice['amount_cents'], 'debt_account_id' => $notice['account_id'], 'next_due_on' => $notice['due_on'], 'cadence' => 'once', 'expense_type' => 'fixed', 'category' => 'uncategorized', 'confirmed' => true];
         }
+        $schedules = [...$schedules, ...$cashDates];
         // Unknown card terms must not turn card purchases into immediate cash spending.
         // Keep known liabilities and purchases, with no invented APR or future minimums.
         $forecastDebts = $debts;
@@ -385,7 +390,7 @@ class DashboardService
                 : null;
             $runwayBaseline = $baseline;
             if ($household && ! $seasonal && $entries->where('reviewed', true)->whereIn('flow', ['expense', 'refund'])->isNotEmpty()) {
-                $seasonalRunway = app(HistoryService::class)->seasonal($entries->where('reviewed', true), $accounts, $schedules, $today);
+                $seasonalRunway = app(HistoryService::class)->seasonal($entries->where('reviewed', true)->whereNotIn('id', $installmentIds), $accounts, $schedules, $today);
                 if ($seasonalRunway !== []) {
                     foreach ($seasonalRunway as $id => $months) {
                         $dailyByAccount[$id] ??= ['income' => 0, 'expense' => 0, 'categories' => []];

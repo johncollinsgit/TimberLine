@@ -3,6 +3,7 @@
 namespace App\Services\Trajectory;
 
 use App\Models\Trajectory\Account;
+use App\Models\Trajectory\Connection;
 use App\Models\Trajectory\Record;
 use App\Models\Trajectory\Space;
 use App\Models\Trajectory\Transaction;
@@ -24,6 +25,9 @@ class HouseholdTrajectoryService
         $historyFrom = $month->subMonthsNoOverflow(3)->toDateString();
         $paceFrom = $month->subYearsNoOverflow(2)->toDateString();
         $monthNumber = $month->format('m');
+        $noticeIds = collect($planning['fixed_records'])->whereNotNull('scheduled_on')->pluck('record_id');
+        $noticeAccounts = $records->where('kind', 'payment_notice')->whereIn('id', $noticeIds)->pluck('data.account_id');
+        $installments = app(CashInstallmentService::class)->paidIds($records, $noticeAccounts->all(), $entries);
         $selected = $entries->filter(fn ($row) => $row['date'] >= $historyFrom
             || (substr($row['date'], 5, 2) === $monthNumber && $row['date'] >= $paceFrom));
         // Ledger rows can already contain reviewed economic splits. Use the same
@@ -52,7 +56,7 @@ class HouseholdTrajectoryService
             }
         }
         $membershipIds = $records->where('kind', 'medical_membership')->filter(fn ($r) => in_array($r->data['recurring_record_id'] ?? null, $fixedIds, true))
-            ->map(fn ($r) => $r->data['transaction_id'] ?? null)->filter()->flip();
+            ->map(fn ($r) => $r->data['transaction_id'] ?? null)->filter()->concat($installments)->flip();
         $history = [];
         foreach ([3, 2, 1] as $offset) {
             $from = $month->subMonthsNoOverflow($offset);
@@ -64,6 +68,13 @@ class HouseholdTrajectoryService
         $average = $basis->isEmpty() ? null : max(0, Money::ratio($basis->sum('flexible_cents'), 1, $basis->count()));
         $override = $space->settings['flexible_monthly_cents'] ?? null;
         $flexible = $override ?? $average;
+        $cashOnly = collect($planning['fixed_records'])->whereNotNull('scheduled_on')->keyBy('record_id');
+        foreach ($medicalFunds['bills'] as &$bill) {
+            if ($cashOnly->has($bill['id'])) {
+                $bill['monthly_cents'] = $cashOnly[$bill['id']]['monthly_cents'];
+            }
+        }
+        unset($bill);
         $medicalMonthly = array_sum(array_column($medicalFunds['bills'], 'monthly_cents'));
         $fixedOther = (int) collect($planning['fixed_records'])->whereNotIn('record_id', array_column($medicalFunds['bills'], 'id'))->sum('monthly_cents');
         $goals = $planning['goals_monthly_cents'];
@@ -226,7 +237,12 @@ class HouseholdTrajectoryService
         $status = ! $complete ? ($total === null ? 'unavailable' : 'partial') : ($observed->contains('status', 'stale') ? 'stale'
             : ($medical['unlinked_share_cents'] > 0 ? 'medical_review' : 'current'));
 
-        return ['accounts' => $balances->all(), 'observed_balance_cents' => $total, 'balance_cents' => $complete ? $total : null,
+        $undated = $cash->filter(fn ($account) => $account->connection_id && $account->observed_at === null && $account->balance_cents !== null);
+        $feeds = $undated->isEmpty() ? collect() : Connection::whereIn('id', $undated->pluck('connection_id'))->where('provider', 'plaid')->where('status', 'connected')->get()
+            ->map(fn ($c) => ['name' => $c->institution_name, 'count' => $undated->where('connection_id', $c->id)->count(),
+                'transactions_at' => $c->coverage['plaid_transactions_updated_at'] ?? null, 'checked_at' => $c->synced_at?->toIso8601String()]);
+
+        return ['accounts' => $balances->all(), 'undated_feeds' => $feeds->all(), 'observed_balance_cents' => $total, 'balance_cents' => $complete ? $total : null,
             'medical_reserved_cents' => $medical['reserved_cents'], 'after_known_reserves_cents' => $afterReserves,
             'available_cents' => $status === 'current' ? max(0, $afterReserves) : null, 'status' => $status];
     }

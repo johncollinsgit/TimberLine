@@ -73,6 +73,13 @@
 }
 .tr-app :is(.mp-breakdown,.mp-actual,.mp-cash,.mp-attention,.mp-method,.mp-editor-actions,.pa-debt-note) button:hover {text-decoration:underline}
 .mp-attention {background:#fff6e7;color:#704625;border:1px solid #f2dfc2;border-radius:12px;padding:6px 17px;font-size:.9rem;line-height:1.4}
+.mp-feed,.mp-installments {border-radius:12px;padding:12px 16px;font-size:.88rem;background:#edf6f3;color:#184d43;line-height:1.45;overflow-wrap:anywhere}
+.mp-feed {display:grid;gap:4px;margin:6px 0;grid-column:1/-1}
+.mp-feed span {font-size:.83rem}
+.mp-installments summary {font-weight:650;cursor:pointer;padding:5px 0}
+.mp-installments .mp-row {border-color:#cededa;gap:16px}
+.mp-installments .mp-row b {flex:none}
+.mp-installments p {margin:10px 0 2px}
 .mp-attention button {flex:none}
 .mp-cash > header {margin-bottom:10px}
 .mp-cash-columns {column-gap:34px}
