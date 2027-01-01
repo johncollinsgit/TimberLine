@@ -44,6 +44,17 @@ unmatched payments remain open until verified.
 
 ## Household planning wizard and savings runway
 
+The fictional reporting day in `trajectory-money-flow.browser.mjs` and
+`trajectory-bootstrap.browser.mjs` is December 16, 2026 for the lender
+and planning scenarios. January 1 had collapsed both statement cutoffs,
+put a reconstructed opening and current card balance on the same day,
+and left no completed day of income. The Plan walkthrough in
+`trajectory-plan-trajectory.browser-helpers.mjs` now verifies that the
+income basis exists before checking all 12 months. Chromium and WebKit
+passed the money flow and focused planning suites locally. Protected
+checks and release verification are pending. Customer calculations and
+the separate seasonal Home scenario retain their existing behavior.
+
 The goal picker now previews the household cash horizon and the extra monthly
 income needed to keep one month in reserve. The next confirmed bill and the
 reviewed minimum debt payment use the same Plan response. `plan-wizard.js`

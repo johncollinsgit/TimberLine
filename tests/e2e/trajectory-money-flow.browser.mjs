@@ -16,7 +16,10 @@ await mkdir(evidence,{recursive:true});await writeFile(join(dir,'db.sqlite'),'')
 const env={...process.env,APP_ENV:'testing',APP_DEBUG:'false',APP_URL:origin,APP_KEY:'base64:MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI=',APP_CONFIG_CACHE:join(dir,'config.php'),DB_CONNECTION:'sqlite',DB_DATABASE:join(dir,'db.sqlite'),DB_URL:'',DATABASE_URL:'',CACHE_STORE:'array',SESSION_DRIVER:'database',SESSION_SECURE_COOKIE:'false',SESSION_DOMAIN:'',MAIL_MAILER:'array',QUEUE_CONNECTION:'sync',LOG_CHANNEL:'null',BCRYPT_ROUNDS:'4',TRAJECTORY_ENABLED:'true',TRAJECTORY_AI_ENABLED:'false',NIGHTWATCH_ENABLED:'false',TELESCOPE_ENABLED:'false',PULSE_ENABLED:'false'};
 // Keep the fixture, report server, and browser on the same reporting day even
 // when the suite runs across midnight in the reporting workspace's timezone.
-const reportingTime = new Date();
+// Choose a day with two earlier dates in this calendar year for the lender cutoffs.
+// A session cookie must survive even when the fixture predates the browser.
+const reportingTime = new Date('2026-12-16T17:00:00Z');
+env.SESSION_EXPIRE_ON_CLOSE = 'true';
 const testClock = join(dir, 'clock.php');
 await writeFile(testClock, `<?php
 require_once getenv('TRAJECTORY_FIXTURE_AUTOLOAD');
