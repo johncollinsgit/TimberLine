@@ -404,3 +404,21 @@
     .mplus .mplus-price {padding:.38rem .5rem}
     .mplus .mplus-sample summary>svg {display:none}
 }
+
+.mplus .mplus-price .mplus-paused {margin:0 0 .45rem; color:#704017; font-weight:650; line-height:1.35}
+.mplus .mplus-top .mplus-shop-name {min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.mplus .mplus-top .mplus-back {overflow:hidden}
+.mplus .mplus-price details.mplus-extra:not([open]) summary:has(.mplus-for) {margin-bottom:.25rem}
+.mplus .mplus-top .mplus-shop-status {flex:none}
+@media(max-width:740px) {
+    .mplus .mplus-copy {display:flex; flex-direction:column}
+    .mplus .mplus-copy h1 {order:-2}
+    .mplus .mplus-copy .mplus-price {order:-1; margin:.55rem 0 0}
+    .mplus .mplus-offer:has(.mplus-local) {display:flex; flex-direction:column}
+    .mplus .mplus-offer .mplus-local {order:1}
+}
+@media(max-width:420px) {
+    .mplus .mplus-top .mplus-back:has(.mplus-shop-status) {display:grid; grid-template-columns:auto minmax(0,1fr); gap:0 .35rem}
+    .mplus .mplus-top .mplus-back .mplus-shop-status {grid-column:2; margin:0}
+    .mplus .mplus-top .mplus-back svg {grid-row:1 / span 2}
+}

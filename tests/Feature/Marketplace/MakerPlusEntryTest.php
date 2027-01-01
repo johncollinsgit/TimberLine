@@ -54,6 +54,7 @@ test('the fee guide links to the public offer without selecting a shop or prepar
             ->assertSeeText('$8 per shop per month, plus applicable tax')->assertSeeText('AI application assistant')->assertSeeText('No trial.');
     }
     $page = $this->get($this->entry.'?maker=1&return_to=https://unrelated.test')->assertOk()
+        ->assertSeeText('Plus signup is paused')->assertDontSeeText('Start before shop approval.')
         ->assertDontSee('data-plus-sample', false)->assertDontSee('data-plus-markets', false)
         ->assertSeeText('$8 per shop per month, plus applicable tax')->assertSeeText('AI application assistant')
         ->assertSeeText('No trial.')->assertDontSeeText('free for')

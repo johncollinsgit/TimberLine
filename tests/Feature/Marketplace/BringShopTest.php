@@ -233,6 +233,8 @@ it('only reads structured product data from the supplied shop page', function ()
         }
     };
     app()->instance(ShopImportWebsite::class, $website);
+    [$picker] = ($this->previewLink)('https://marketsandmakers.test/sell', ['website' => 'studio.example.test/shop', 'permission' => 1]);
+    $this->get($picker)->assertOk()->assertSeeText('1 product option.')->assertDontSeeText('1 product options.');
     $this->post($this->url.'/preview', ['source' => 'website', 'permission' => 1, 'website' => 'studio.example.test/shop'])->assertSessionHasNoErrors()->assertRedirect();
     $source = ($this->draft)()->payload;
     expect($source['platform'])->toBe('Shopify')->and($source['items'])->toHaveCount(1)->and($source['items'][0])
@@ -1384,6 +1386,10 @@ it('previews the supplied public Shopify catalog instead of just the homepage fe
 
         protected function read(string $url, int $milliseconds, ?string &$redirect): string
         {
+            if (str_contains($url, '/pages/')) {
+                return '<html><head><meta property="og:site_name" content="Pine Works"><script>Shopify.currency = {"active":"USD"}</script></head></html>';
+            }
+
             return '<html><head><meta property="og:site_name" content="Pine Works"><script>Shopify.currency = {"active":"'.$this->currency.'"}</script>
             <script type="application/json" data-product-json>{"title":"Christmas Garland","variants":[{"price":2300}]}</script></head></html>';
         }
@@ -1429,6 +1435,11 @@ it('previews the supplied public Shopify catalog instead of just the homepage fe
     expect($collection['items'])->toHaveCount(2)->and($collection['items'][0]['title'])->toBe('Tea set')
         ->and($website->reads[2])->toBe('https://pine.example.test/collections/gifts/products.json?limit=60&page=1');
     $website->reads = [];
+    $sheet = $website->preview('pine.example.test/pages/wholesale-line-sheet', true);
+    expect($sheet['scope'])->toBe('shop')->and($sheet['items'])->toHaveCount(122)
+        ->and($website->reads[0])->toBe('https://pine.example.test/products.json?limit=60&page=1');
+    $website->reads = [];
+    expect($website->preview('pine.example.test/pages/about', true)['items'])->toBe([]);
     expect($website->preview('pine.example.test/products/garland')['items'])->toHaveCount(1);
     $website->preview('pine.example.test/collections/gifts/products/garland');
     $website->preview('pine.example.test/collections/../../elsewhere');

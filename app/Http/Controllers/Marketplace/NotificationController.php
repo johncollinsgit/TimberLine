@@ -8,6 +8,7 @@ use App\Models\Marketplace\Market;
 use App\Models\Marketplace\Order;
 use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\ProductReview;
+use App\Services\Marketplace\ActivityEmails;
 use App\Services\Marketplace\ConversationSignIn;
 use App\Services\Marketplace\MakerCircles;
 use App\Services\Marketplace\MakerCommunity;
@@ -138,6 +139,17 @@ class NotificationController extends Controller
 
         return response()->view('marketplace.notification-preferences', compact('identity', 'id', 'video', 'videoMuted', 'muted'))
             ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function activityEmail(Request $request, MarketplaceAccess $access, ActivityEmails $activity)
+    {
+        $identity = $access->identity($request) ?? abort(403);
+        $request->validate(['enabled' => 'required|boolean']);
+        $enabled = $request->boolean('enabled');
+        $activity->set($identity, $enabled);
+
+        return to_route('marketplace.public.account.notifications.preferences', [], 303)
+            ->with('activity_result', $enabled ? 'Activity emails are on.' : 'Activity emails are off.');
     }
 
     public function videoAlerts(Request $request, MarketplaceAccess $access, VideoAlertPreferences $preferences)

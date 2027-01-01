@@ -46,6 +46,17 @@ test('a failed Google script keeps the directory, entrance pin and manual editin
     await expect(page.locator('[name=longitude]')).toHaveValue('');
 });
 
+test('adjacent market pins straddling a grid boundary share one clickable cluster', async ({page}) => {
+    // Place targets 18 pixels apart on opposite sides of the old grid boundary.
+    await page.addInitScript(() => Object.assign(window, {qaMarketBoundary: true}));
+    await directory(page, true, false, false);
+    await page.locator('[data-map-view]').click();
+    const cluster = page.getByRole('button', {name:'Zoom into 2 market locations'});
+    await expect(cluster).toBeVisible();
+    await cluster.click();
+    await expect(page.locator('[data-market-map]')).toHaveAttribute('data-zoom','11');
+});
+
 test('Google search centers on a place and the organizer can adjust the matched entrance', async ({page}) => {
     await directory(page, true);
     await page.getByRole('button', {name:'Map',exact:true}).click();
@@ -148,12 +159,13 @@ const providerDouble = [
     'window.google = { maps: {',
     'Map: class { constructor(el) {this.el = el; const rect=el.getBoundingClientRect();',
     'el.dataset.visibleOnLoad=String(rect.width>0 && rect.bottom>0 && rect.top<innerHeight);',
-    'el.dataset.mapLoads=String(Number(el.dataset.mapLoads||0)+1)} setZoom(){} getZoom(){return 9} setCenter(){} fitBounds(){}',
+    'el.dataset.mapLoads=String(Number(el.dataset.mapLoads||0)+1)} setZoom(z){this.el.dataset.zoom=z} getZoom(){return 9} setCenter(){} fitBounds(){}',
     'addListener(event,cb){this.el.addEventListener(event,()=>cb({latLng:{lat:()=>34.87,lng:()=>-82.41}}))} },',
     'importLibrary(){return {PlaceAutocompleteElement:Picker,AdvancedMarkerElement:class { addListener(){} }}},',
     'InfoWindow: class { close(){} }, LatLngBounds: class {extend(){}}, LatLng: class {},',
     'OverlayView: class { static preventMapHitsAndGesturesFrom(){} setMap(map){this.map=map; this.onAdd()}',
-    'getPanes(){return {overlayMouseTarget:this.map.el}} getProjection(){return {fromLatLngToDivPixel:()=>({x:100,y:120})}} },',
+    'getPanes(){return {overlayMouseTarget:this.map.el}} getProjection(){',
+    'return {fromLatLngToDivPixel:()=>({x:window.qaMarketBoundary?(this.x=this.x===111?129:111):100,y:120})}} },',
     'Geocoder: class { geocode(){return {results:[{formatted_address:"33 East Street",geometry:{location:{lat:()=>34.8523,lng:()=>-82.4}}}]}} },',
     'event:{trigger(){},addListenerOnce(_,event,callback){setTimeout(callback,0)}}',
     '}};window.marketDirectoryReady();',

@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus')
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=7">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=8">
 @endpush
 @section('content')
 <div class="page-shell mplus">
@@ -22,7 +22,7 @@
                     </a>
                 @endforeach
             @else
-                @include('marketplace.plus.offer')
+                @include('marketplace.plus.offer', ['paused' => ! $accepting])
                 @if(!$signedIn)
                     <form class="mplus-start" method="post" action="{{ route('marketplace.public.plus.sign-in') }}">
                         @csrf
@@ -35,9 +35,9 @@
                 @else
                     <a class="button mplus-start" href="{{ route('marketplace.public.sell') }}">Open a free shop</a>
                 @endif
-                @unless($pending)
+                @if(!$pending && $accepting)
                     <p class="mplus-hint">Start before shop approval.</p>
-                @endunless
+                @endif
             @endif
         </div>
     </section>

@@ -1,7 +1,7 @@
 @extends('marketplace.layout')
 @section('title', 'Maker Plus · '.$maker->name)
 @push('head')
-    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=7">
+    <link rel="stylesheet" href="/images/marketplace/basket/maker-plus.css?v=8">
     @if($eligible) @vite(['resources/css/marketplace-maker-notes.css', 'resources/js/marketplace-maker-notes.js']) @endif
 @endpush
 @section('content')
@@ -19,7 +19,7 @@
     <div class="mplus-top">
         <a class="mplus-back" href="{{ route($maker->status === 'pending' ? 'marketplace.public.maker.setup' : 'marketplace.public.maker.dashboard', $maker->id) }}">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>
-            <span>{{ $maker->name }}</span>
+            <span class="mplus-shop-name" title="{{ $maker->name }}">{{ $maker->name }}</span>
             @if($showOffer && $maker->status === 'pending')
                 <span class="mplus-shop-status" role="status">In review</span>
             @endif
@@ -59,6 +59,7 @@
                     'resume' => $billing['status'] === 'checkout',
                     'renew' => $previousAccess,
                     'rate' => $price,
+                    'paused' => !$billing['can_checkout'],
                 ])
                 @if($billing['can_checkout'])
                     <div class="mplus-choice-row">
@@ -84,7 +85,6 @@
                             <button type="submit" class="button">Request an invite</button>
                         </form>
                     @endif
-                    <p class="mplus-hint">Plus signup is paused. You can still apply for free.</p>
                 @endif
             </div>
         </section>

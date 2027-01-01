@@ -48,6 +48,9 @@
     @endif
 </ul>
 <div class="mplus-price">
+    @if($paused ?? false)
+        <p class="mplus-paused" role="status">Plus signup is paused. You can still apply for free.</p>
+    @endif
     @if(isset($previewArea) && $billing['can_checkout'])
         @include('marketplace.plus.included', ['billedShop' => $maker->name])
     @endif

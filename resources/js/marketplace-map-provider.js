@@ -179,17 +179,36 @@ async function googleMap(canvas, maps, mapId, cluster) {
         draw() {
             if (!this.node || !this.getProjection()) return;
             const focus = document.activeElement?.dataset?.marketPin;
-            const groups = new Map();
+            const groups = [];
+            const nearby = new Map();
+            const width = pointed ? 46 : 85, height = pointed ? 46 : 50;
+            const canCluster = cluster && map.getZoom() < 19;
             for (const item of [...pins,...stops]) {
                 const pixel = this.getProjection().fromLatLngToDivPixel(new maps.LatLng(...item.point));
                 if (!pixel) continue;
-                const cell = cluster && !item.stop && map.getZoom() < 19
-                    ? Math.round(pixel.x/(pointed?46:85))+':'+Math.round(pixel.y/(pointed?46:50)) : item;
-                if (!groups.has(cell)) groups.set(cell,{pixel,items:[]});
-                groups.get(cell).items.push(item);
+                if (!canCluster || item.stop) {
+                    groups.push({pixel,items:[item]});
+                    continue;
+                }
+                // Pins across a cell boundary can still cover one another's tap targets.
+                const x = Math.floor(pixel.x / width), y = Math.floor(pixel.y / height);
+                let group;
+                for (let i = x-1; i <= x+1 && !group; i++) {
+                    for (let j = y-1; j <= y+1 && !group; j++) {
+                        const anchor = nearby.get(i+':'+j);
+                        if (anchor && Math.abs(anchor.pixel.x-pixel.x) < width
+                            && Math.abs(anchor.pixel.y-pixel.y) < height) group = anchor;
+                    }
+                }
+                if (!group) {
+                    group = {pixel,items:[]};
+                    nearby.set(x+':'+y,group);
+                    groups.push(group);
+                }
+                group.items.push(item);
             }
             this.node.replaceChildren();
-            for (const {pixel,items} of groups.values()) {
+            for (const {pixel,items} of groups) {
                 const first = items[0], multi = items.length > 1;
                 const button = document.createElement('button');
                 button.type = 'button';

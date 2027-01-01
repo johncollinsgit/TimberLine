@@ -3,10 +3,16 @@
 use App\Models\Marketplace\Identity;
 use App\Models\Marketplace\Maker;
 use App\Models\Marketplace\Operation;
+use App\Services\Marketplace\ActivityEmails;
+use App\Services\Marketplace\ConversationAlerts;
 use App\Services\Marketplace\MakerConversations;
 use App\Services\Marketplace\MakerFollows;
+use App\Services\Marketplace\MarketplaceEventAlerts;
+use App\Services\Marketplace\MarketplaceNotifications;
 use App\Services\Marketplace\TravelersRest;
 use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -80,4 +86,64 @@ it('shows private unread counts and inbox actions on the market without consumin
     $this->getJson($this->host.'/account/notifications/counts')->assertJson(['total' => 1, 'chats' => 1]);
     $this->get($this->thread)->assertOk()->assertSee('Private reply');
     $this->get($this->host.'/Tr')->assertDontSee('Inbox, 1 unread')->assertDontSee('Notifications, 1 unread');
+});
+
+it('keeps the activity email limit separate from profile edits on a shared network', function () {
+    ($this->asViewer)($this->owner);
+    $choice = $this->host.'/account/notifications/activity-email';
+    $this->post($this->host.'/account/profile', ['name' => 'Studio Owner'])->assertValid()->assertRedirect();
+    foreach (range(1, 12) as $attempt) {
+        $this->post($choice, ['enabled' => 0])->assertRedirect($this->host.'/account/notifications/preferences');
+    }
+    $this->post($choice, ['enabled' => 0])->assertTooManyRequests();
+});
+
+it('sends one branded activity email only for opted-in unread notices without disclosing private content', function () {
+    Http::preventStrayRequests();
+    Http::fake(['api.sendgrid.com/*' => Http::response([], 202)]);
+    config(['marketplace_alerts.email_enabled' => true, 'services.sendgrid.api_key' => 'fixture',
+        'marketplace.profile' => 'markets', 'marketplace.basket_design_preview' => true]);
+    $prefs = $this->host.'/account/notifications/preferences';
+    $choice = $this->host.'/account/notifications/activity-email';
+    $run = fn () => app(ActivityEmails::class)->run(app(MarketplaceEventAlerts::class));
+    $notices = app(MarketplaceNotifications::class);
+    $this->post($choice, ['enabled' => 1])->assertForbidden();
+    $notices->makerPageApproved($this->shop);
+    $run();
+    Http::assertNothingSent();
+    $this->travel(2)->seconds();
+    ($this->asViewer)($this->owner)->get($prefs)->assertOk()->assertSee('Activity emails');
+    $this->post($choice, ['enabled' => 1])->assertRedirect($prefs);
+    $run();
+    Http::assertNothingSent();
+    $this->travel(2)->seconds();
+    app(MakerFollows::class)->follow($this->shopper, $this->shop);
+    $chat = app(MakerConversations::class);
+    foreach (['Private question', 'Second question'] as $body) {
+        $chat->send($this->shopper->id, $this->shop->id, false, ['body' => $body, 'request_id' => Str::uuid()->toString()]);
+    }
+    $thread = DB::table('marketplace_maker_conversations')->sole();
+    $mute = fn ($mute) => app(ConversationAlerts::class)->setMuted($this->owner, true, $this->shop->id, $thread->id, $mute);
+    $mute(true);
+    $run();
+    Http::assertNothingSent();
+    $mute(false);
+    $run();
+    $run();
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($request) => $request['from']['name'] === 'Markets & Makers'
+        && $request['personalizations'][0]['to'][0]['email'] === $this->owner->email
+        && str_contains($request['content'][1]['value'], 'wordmark-mail.png')
+        && str_contains($request['content'][1]['value'], $prefs)
+        && str_contains($request['content'][0]['value'], 'new private message')
+        && ! str_contains($request->body(), 'Private question') && ! str_contains($request->body(), 'Second question')
+        && ! str_contains($request->body(), $this->shopper->email));
+    $this->travel(2)->seconds();
+    $chat->send($this->shopper->id, $this->shop->id, false, ['body' => 'One more', 'request_id' => Str::uuid()->toString()]);
+    $this->owner->update(['email' => 'new@example.test']);
+    $run();
+    $this->post($choice, ['enabled' => 0])->assertRedirect($prefs);
+    $this->owner->update(['email' => 'owner@example.test']);
+    $run();
+    Http::assertSentCount(1);
 });
