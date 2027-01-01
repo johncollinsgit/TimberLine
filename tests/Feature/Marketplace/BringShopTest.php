@@ -590,7 +590,9 @@ it('opens the exact connected Shopify catalog and keeps prior choices without ov
     $this->postJson($this->url.'/save', ['revision' => $picker->viewData('revision'),
         'initial_store' => $link->id, 'selected' => ['48']])->assertOk();
     $this->get($urls['studio'])->assertOk()->assertSeeText('Switch to studio.myshopify.com')
+        ->assertSeeText('studio cap')->assertDontSeeText('satellite cap')->assertSeeText('Keep my draft')
         ->assertViewHas('selected', ['48']);
+    $this->get($this->url)->assertOk()->assertSeeText('satellite cap')->assertDontSeeText('studio cap');
     expect(ChannelVariant::publiclyVisible()->where('channel_installation_id', $link->id)->sole()->variant_id)->toBe('47');
 
     // Older installations could disappear while leaving a private picker draft behind.
@@ -605,6 +607,47 @@ it('opens the exact connected Shopify catalog and keeps prior choices without ov
     $this->postJson($this->url.'/save', $input)->assertConflict();
     expect($draft->fresh()->payload['label'])->toBe('studio.myshopify.com')
         ->and($draft->fresh()->result['selected'])->toBe(['48']);
+});
+
+it('shows the launched Shopify publication over thirteen saved products and requires a current confirmed switch', function () {
+    $this->maker->update(['status' => 'approved']);
+    foreach (['previous' => 13, 'requested' => 1] as $shop => $count) {
+        $domain = $shop.'.myshopify.com';
+        $receipt = \App\Services\Marketplace\ChannelAgreement::accept($this->maker, $this->owner->id, $domain, [
+            'agreement_store' => $domain, 'agreement_digest' => \App\Services\Marketplace\ChannelAgreement::digest(),
+            'data_agreement' => '1'], [], true);
+        $links[$shop] = Operation::create(['kind' => 'mm_direct_store_install', 'subject_id' => $this->maker->id,
+            'uuid' => Str::uuid(), 'status' => 'connected', 'payload' => [...$receipt, 'domain' => $domain,
+                'owner_id' => $this->owner->id, 'maker_id' => $this->maker->id, 'installed_at' => now()->timestamp]]);
+        foreach (range(1, $count) as $i) {
+            ChannelVariant::create(['maker_id' => $this->maker->id, 'channel_installation_id' => $links[$shop]->id,
+                'shop_domain' => $domain, 'product_id' => (string) $i, 'variant_id' => (string) $i,
+                'title' => $shop === 'previous' ? 'Preset '.$i : 'Stylish Caps', 'visible' => false, 'checked_at' => now(),
+                'snapshot' => ['price_cents' => 1500, 'option' => 'One size', 'available' => true]]);
+        }
+    }
+    $this->post($this->url.'/preview', ['source' => 'shopify', 'store' => $links['previous']->id])->assertRedirect();
+    $draft = ($this->draft)();
+    $before = $draft->result;
+    $target = $links['requested'];
+    $path = $this->url.'?store='.$target->id;
+    $this->get($path)->assertOk()->assertSeeText('Stylish Caps')->assertDontSeeText('Preset ')
+        ->assertSeeText('1 product')->assertSeeText('Keep my draft');
+    $this->get($this->url.'?store=99999999')->assertNotFound();
+    $input = ['revision' => $before['revision'], 'store' => $target->id, 'source' => 'shopify'];
+    $this->postJson($this->url.'/preview', $input)->assertJsonValidationErrors('replace');
+    $this->postJson($this->url.'/preview', ['revision' => (string) Str::uuid(), 'replace' => 1] + $input)->assertConflict();
+    $grant = $target->payload;
+    $target->update(['payload' => [...$grant, 'agreement_digest' => 'expired']]);
+    $this->get($path)->assertOk()->assertDontSeeText('Stylish Caps')->assertDontSeeText('Preset ')->assertSeeText('Check again');
+    $this->postJson($this->url.'/preview', ['replace' => 1] + $input)->assertConflict();
+    expect($draft->fresh()->result)->toBe($before)
+        ->and($draft->fresh()->payload['items'])->toHaveCount(13);
+    $target->update(['payload' => $grant]);
+    $this->post($this->url.'/preview', ['replace' => 1] + $input)->assertRedirect($this->url);
+    $this->get($this->url)->assertOk()->assertSeeText('Stylish Caps')->assertDontSeeText('Preset ');
+    expect($draft->fresh()->payload['install_id'])->toBe($target->id)
+        ->and(ChannelVariant::publiclyVisible()->where('maker_id', $this->maker->id)->exists())->toBeFalse();
 });
 
 it('requires maker approval and private review before sharing or withdrawing Shopify variants', function () {

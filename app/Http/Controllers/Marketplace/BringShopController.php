@@ -191,6 +191,21 @@ class BringShopController extends Controller
         $stores = $this->shopify->connections($maker, $this->access->identity($request)->id)->get();
         $sourceRevision = $record->result['revision'] ?? '';
         $firstStore = $stores->find($request->integer('store'));
+        // A Shopify launch names a specific installation. Do not open a different
+        // saved selection, or replace it just because a link was followed.
+        abort_if($store && ! $firstStore, 404);
+        if ($firstStore && ($record->payload['type'] ?? null) === 'shopify'
+            && (int) $record->payload['install_id'] !== $firstStore->id && ! $this->canOpenPicker($record)) {
+            $preview = clone $record;
+            $products = $this->firstPreview($preview, $firstStore)
+                ? collect($preview->payload['items'])->unique('product')->values()
+                : collect();
+
+            return response()->view('marketplace.bring-switch', [
+                'maker' => $maker, 'store' => $firstStore, 'products' => $products,
+                'sourceRevision' => $sourceRevision, 'selected' => $record->result['selected'] ?? [],
+            ])->header('Cache-Control', 'private, no-store');
+        }
         $initialStore = $firstStore && $this->canOpenPicker($record) && $this->firstPreview($record, $firstStore)
             ? $firstStore->id : null;
         $draft = $record->payload ?? null;
@@ -288,6 +303,16 @@ class BringShopController extends Controller
             $draft = $this->current($request, $maker);
             if ($draft->exists) {
                 $request->validate(['replace' => 'required|accepted']);
+                if ($source['type'] === 'shopify' && ($draft->payload['type'] ?? null) === 'shopify'
+                    && $draft->payload['install_id'] !== $source['install_id']) {
+                    $install = $this->shopify->connections($maker, $this->access->identity($request)->id)
+                        ->lockForUpdate()->findOrFail($source['install_id']);
+                    $fresh = clone $draft;
+                    abort_unless($this->firstPreview($fresh, $install)
+                        && $source['label'] === $fresh->payload['label']
+                        && $source['installed_at'] === $fresh->payload['installed_at'], 409);
+                    $source = $fresh->payload;
+                }
             }
             $this->intake->stage($draft, $source, $maker, $this->sharingScope($request, $maker, $source));
             Audit::create(['subject_id' => $id, 'action' => PilotReviews::IMPORT_SUCCESS, 'details' => ['source' => $request->input('source')]]);

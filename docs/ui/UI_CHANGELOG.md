@@ -1,3 +1,7 @@
+## Markets & Makers / Switching Shopify stores
+
+Opening a second Shopify store shows its current products. Makers can keep their saved draft or confirm a switch. Opening a store leaves the draft and all public listings unchanged.
+
 ## Markets & Makers / Shop launch
 
 Shop headers frame an existing photo beside the maker’s name, with a stacked phone layout and a product link. Owners can compare the two crops, resume a website or CSV selection, review listing visibility and stock, preview a post and Clips, or request a reminder. Night Watch lists unresolved import failures and stalled shops under Growth → Makers.
