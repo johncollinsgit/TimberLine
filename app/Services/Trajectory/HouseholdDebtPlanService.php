@@ -58,6 +58,8 @@ class HouseholdDebtPlanService
         $entries = app(LedgerService::class)->entries($space, $from, $through);
         $charges = collect(app(AttributionService::class)->expandEntries($space, $entries))->where('flow', 'expense')
             ->where('category', 'interest')->whereNotNull('account_id')->groupBy('account_id');
+        $providerDebts = collect($debts)->where('kind', 'medical')->map(fn ($d) => [...$d, 'id' => (int) substr($d['id'], 8)]);
+        $dates = app(CashInstallmentService::class)->events($records, $accounts, ['debts' => $providerDebts], $today, $today->addMonthNoOverflow()->endOfMonth());
         $inventory = [];
         $review = [];
         $inputs = [];
@@ -102,12 +104,14 @@ class HouseholdDebtPlanService
             $latest = $accountStatements->first();
             $annual = $ytd->get($accountId);
             $notice = $notices->get($accountId, collect())->first();
+            $cashDate = collect($dates)->first(fn ($event) => $medical ? $event['id'] === $record?->id : ($accountId && ($event['notice_account_id'] ?? null) === $accountId));
             $row = [
                 'id' => $id, 'account_id' => $accountId, 'record_id' => $duplicate ? null : $record?->id, 'edit_kind' => $medical ? 'medical_bill' : 'debt',
                 'name' => $account?->name ?? $debt['name'], 'kind' => $kind, 'currency' => $account?->currency ?? 'USD',
                 'balance_cents' => $debt['balance_cents'] ?? null, 'balance_observed_on' => $on, 'balance_status' => $balanceStatus,
                 'rate_millis' => $rate, 'rate_status' => $rate === null ? 'unknown' : ($confirmed ? 'confirmed' : 'reported'),
                 'payment_cents' => $amount, 'payment_status' => $amount === null ? 'unknown' : ($confirmed && $due && $due >= $through ? 'confirmed' : 'reported'),
+                'scheduled_cash' => $cashDate ? ['amount_cents' => -$cashDate['amount_cents'], 'due_on' => $cashDate['next_due_on'], 'through' => $cashDate['cash_schedule_through']] : null,
                 'payment_notice' => $notice ? ['amount_cents' => $notice['amount_cents'], 'observed_on' => $notice['observed_on'],
                     'due_on' => $notice['due_on'], 'payment_type' => $notice['payment_type'] ?? 'payment',
                     'status' => ($notice['confirmed'] ?? false) === true ? 'confirmed' : 'reported'] : null,

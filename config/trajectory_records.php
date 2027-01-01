@@ -126,6 +126,7 @@ return [
         'reviewed' => ['label' => 'Account, year, cutoff and amount reviewed', 'type' => 'boolean', 'required' => true],
     ],
     'payment_notice' => [
+        'cash_schedule_through' => ['label' => 'Last verified monthly cash date at this amount (optional, when full terms are unknown)', 'type' => 'date', 'required' => false],
         'payment_type' => ['label' => 'Payment evidence type', 'type' => 'select', 'required' => false, 'choices' => ['minimum_due', 'scheduled_payment']],
         'recurring_record_id' => ['label' => 'Existing payment schedule', 'type' => 'recurring_record', 'required' => false],
         'account_id' => ['label' => 'Loan or credit account', 'type' => 'account', 'required' => true],
@@ -175,6 +176,7 @@ return [
         'reserve_shares' => ['label' => 'Reserve received shares for this need’s unpaid bills', 'type' => 'boolean', 'required' => true],
     ],
     'medical_bill' => [
+        'cash_schedule_through' => ['label' => 'Last verified monthly cash date at this amount (optional, when full terms are unknown)', 'type' => 'date', 'required' => false],
         'rate_millis' => ['label' => 'Verified annual interest rate (%)', 'type' => 'rate', 'required' => false],
         'medical_need_record_id' => ['label' => 'Medical need', 'type' => 'medical_need_record', 'required' => true],
         'provider' => ['label' => 'Provider', 'type' => 'text', 'required' => true],

@@ -76,7 +76,15 @@ class PlanningService
             $fixedRows[] = ['name' => $medicalDebt['name'], 'record_id' => $medicalDebt['id'], 'monthly_cents' => $minimum, 'estimated' => false];
             $debts[] = ['name' => $medicalDebt['name'], 'id' => $medicalDebt['id'], 'balance_cents' => $medicalDebt['balance_cents'], 'rate_millis' => $medicalDebt['rate_millis'], 'minimum_cents' => $minimum];
         }
-        $variable = $recent->whereIn('flow', ['expense', 'refund'])->filter(function ($e) use ($schedules, $terms) {
+        $installments = app(CashInstallmentService::class);
+        $events = $space->kind === 'household' ? $installments->events($records, $accounts, $medical, $today, $today->addMonthNoOverflow()->endOfMonth()) : [];
+        foreach (collect($events)->unique('id') as $event) {
+            $fixed -= $event['amount_cents'];
+            $fixedRows[] = ['name' => $event['name'], 'record_id' => $event['id'], 'monthly_cents' => -$event['amount_cents'],
+                'estimated' => false, 'scheduled_on' => $event['next_due_on'], 'through' => $event['cash_schedule_through']];
+        }
+        $paidIds = $installments->paidIds($records, array_column($events, 'notice_account_id'), $recent);
+        $variable = $recent->whereNotIn('id', $paidIds)->whereIn('flow', ['expense', 'refund'])->filter(function ($e) use ($schedules, $terms) {
             return ! $e['face_punched'] && $e['category'] !== 'interest' && ! $schedules->contains(fn ($r) => ($r->data['account_id'] ?? null) === $e['account_id'] && ClassificationService::merchant($r->data['merchant']) === ClassificationService::merchant($e['merchant']))
                 && ! $terms->contains(fn ($r) => ! empty($r->data['merchant']) && ClassificationService::merchant($r->data['merchant']) === ClassificationService::merchant($e['merchant']));
         });

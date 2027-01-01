@@ -1062,7 +1062,7 @@ function boot() {
     };
     const defaults={ministry:savedMedicalValue('medical_need','ministry'),provider:savedMedicalValue('medical_bill','provider'),reserve_shares:true,confirmed:false,reviewed:false,priority:1,purity_bps:9999,quantity:1,weight:1,distribution_retention_bps:10000};
     const propertyFields=['secured_property_id','home_lien_type','home_credit_limit_cents','home_credit_limit_on','confirm_lien_inventory','liens_reviewed_on'];
-    const definitions=Object.entries(data.definitions[kind]).filter(([key])=>scope==='personal'||!propertyFields.includes(key));
+    const definitions=Object.entries(data.definitions[kind]).filter(([key])=>scope==='personal'||(key!=='cash_schedule_through'&&!propertyFields.includes(key)));
     let html=field('name','Name','text',record?.name||preset.name||'',null,true);
     for(const [key,def] of definitions) {
       if(def.internal)continue;

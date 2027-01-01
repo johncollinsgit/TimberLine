@@ -1,4 +1,4 @@
-import {cashEvidence,subtotal} from './monthly-plan.js';
+import {cashEvidence,subtotal,feedTiming} from './monthly-plan.js';
 
 const amount = Number.isSafeInteger;
 const day = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0,10) : null;
@@ -14,6 +14,10 @@ export function balanceState(account,today) {
 export function accountsOverview(data,esc,precise) {
   const rows = data.accounts.map(a=>({...a,observed_on:day(a.observed_on ?? a.observed_at),status:balanceState(a,data.today ?? data.decision_support?.as_of)}));
   const groups = cashEvidence(rows);
+  const feeds = (data.connections || []).filter(c=>c.provider==='plaid' && c.status==='connected').map(c=>({
+    name:c.institution_name, count:groups.undated.filter(a=>a.connection_id===c.id).length,
+    transactions_at:c.provider_transactions_updated_at, checked_at:c.synced_at
+  }));
   const review = groups.undated.length + groups.stale.length + groups.unavailable.length;
   const card = (name,items,key,description) => `<button type="button" data-account-list="${key}"><span>${name}<i aria-hidden="true">↗</i></span>
     <strong>${esc(precise(subtotal(items)))}</strong><small>${esc(description)}</small></button>`;
@@ -24,6 +28,7 @@ export function accountsOverview(data,esc,precise) {
     ${review ? `<button type="button" class="pa-check" data-account-list="check"><span>Check cash balances<i aria-hidden="true">↗</i></span><strong>${review} to check</strong>
     <small>${[groups.undated.length+' undated',groups.stale.length+' older',groups.unavailable.length+' unavailable'].join(' · ')}</small></button>` : ''}
     ${groups.current.length && !review ? card('Dated cash total',groups.current,'cash','Before reserves') : ''}
+    ${feedTiming(feeds,data.space?.timezone,esc)}
     ${review ? '<p>Only dated, current balances can establish opening cash. A sync time is different from the date of a balance.</p>':''}
   </section>`;
 }

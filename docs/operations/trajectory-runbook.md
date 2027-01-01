@@ -839,6 +839,33 @@ With all accounts selected, the owner can use **Edit monthly plan**. An empty fi
 
 **Accounts** and **Cash for your forecast** separate connected USD balances from manual and imported balances. Historical duplicates stay out of these subtotals. Check the observation date independently of the sync time. Undated, stale, unsupported and missing balances prevent reliable opening cash. Confirm source evidence before changing any balances. For reconciliation, compare income to reviewed attributed income flows for the same period, net spending to expenses and allocated refunds, and the monthly target to the saved assumptions. Keep all figures and source details private.
 
+## Household installments with incomplete terms
+
+For a documented monthly withdrawal with unknown payoff terms, choose a
+scheduled payment notice with a verified amount, first due date and source.
+For a tracked provider invoice use the bill's monthly amount and date and
+leave full terms unchecked. On either record, set **Last verified monthly
+cash date** to the last date the same payment is documented. Exclude a
+smaller or uncertain final installment. Use the original monthly day, clamped
+to month end. A blank date retains the previous behavior. Do not link a
+second recurring schedule. Use a new observation for separately billed costs.
+
+Plan counts each active schedule once. Open the included installments to see
+the next date and last regular amount date. Bills and the dated forecast
+use only scheduled occurrences. A matched prior payment can be linked as
+a paid bill observation for a loan or as an invoice payment in Medical.
+Use the exact bank transaction, amount and posting date. Scheduled amounts
+never create transactions, establish APR or mark a bill paid. A fully
+reviewed loan or provider plan takes precedence. The optional repeating
+monthly preview still holds monthly costs constant across the preview.
+
+For connected cash, compare **Transactions updated** with **Feed checked**.
+The first is the transaction update reported by Plaid. The second records
+the app check. Neither supplies a missing balance timestamp. Keep account
+balances undated until a source provides their actual observation time.
+The [Plaid account reference](https://plaid.com/docs/api/accounts/) describes
+the availability of `last_updated_datetime`. No new Plaid product is needed.
+
 ## Household savings runway
 
 The three shortcuts show the cash horizon, the next confirmed bill and the minimum debt payment when available. Upcoming bills opens the month containing that bill. **Preview cash** opens the forecast directly. Choose **Dated cash forecast** for scheduled events or **Repeat my monthly plan** for the next twelve complete months before optional goals. The repeating preview requires an opening amount for the first month. Enter usable cash after reserves and savings commitments. Changing the method or selecting **Reset preview** clears the local scenario. The forecast setup has its own explicit save.

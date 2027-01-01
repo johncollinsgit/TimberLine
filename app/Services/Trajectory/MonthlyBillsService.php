@@ -135,6 +135,28 @@ class MonthlyBillsService
                 'account_id' => $d['payment_account_id'] ?? $transaction?->account_id ?? $d['account_id'] ?? null, 'estimated' => $state === 'estimated', 'carried_over' => (bool) $carry,
             ]);
         }
+        if ($space->kind === 'household' && $records->contains(fn ($r) => ! empty($r->data['cash_schedule_through']))) {
+            $medical = app(MedicalSharingService::class)->summary($space, $records, $today);
+            $byId = $records->keyBy('id');
+            foreach (app(CashInstallmentService::class)->events($records, $accounts, $medical, $start, $until) as $event) {
+                $source = $byId[$event['id']];
+                $date = $event['next_due_on'];
+                $period = substr($date, 0, 7);
+                $key = isset($event['notice_account_id']) ? 'account:'.$event['notice_account_id'] : $event['id'];
+                if (isset($superseded[$key.':'.$period])) {
+                    continue;
+                }
+                $superseded[$key.':'.$period] = true;
+                $pending = $date < $today->toDateString();
+                $rows[] = $this->row($source, isset($event['notice_account_id']) ? 'debt_payment' : 'health',
+                    $date, -$event['amount_cents'], $pending ? 'needs_review' : 'due', $period, $month, [
+                        'key' => 'installment:'.$event['id'].':'.$date,
+                        'account_id' => $event['account_id'] ?: null,
+                        'source' => $source->data['source'] ?? 'Monthly provider installment',
+                        'reasons' => $pending ? ['Verify whether the scheduled payment cleared.'] : [],
+                    ]);
+            }
+        }
         $replacementIds = $records->whereIn('kind', ['debt', 'medical_bill'])->pluck('data.recurring_record_id')->filter()->all();
         $loanTerms = $records->where('kind', 'debt')->sortBy('id')->keyBy(fn ($r) => $r->data['account_id'] ?? 0);
         $schedulesById = $records->where('kind', 'recurring')->keyBy('id');
@@ -146,7 +168,7 @@ class MonthlyBillsService
 
             return in_array($cadence, ['weekly', 'biweekly'], true) ? 'date:'.$due : substr($due, 0, 7);
         };
-        $notices = $records->where('kind', 'payment_notice')->sortBy(fn ($r) => ($r->data['observed_on'] ?? '').':'.str_pad((string) $r->id, 12, '0', STR_PAD_LEFT))
+        $notices = app(CashInstallmentService::class)->singleNotices($records)->sortBy(fn ($r) => ($r->data['observed_on'] ?? '').':'.str_pad((string) $r->id, 12, '0', STR_PAD_LEFT))
             ->groupBy(fn ($r) => ($r->data['account_id'] ?? '').':'.$noticePeriod($r->data))->map->last()->values();
         foreach ($notices as $notice) {
             $d = $notice->data;

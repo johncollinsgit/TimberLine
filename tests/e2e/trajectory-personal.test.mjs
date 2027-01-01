@@ -66,3 +66,20 @@ test('review deposits includes unclassified receipts, excludes transfers, refund
   assert.ok(!matches({...raw,amount_cents:-100}));
   for (const flow of ['transfer','refund','owner_wages','card_payment']) assert.ok(!matches({...raw,flow}));
 });
+
+test('the plan separates cash dates from unresolved payments and shows the location-specific feed clocks safely',async()=>{
+  const {monthlyPlan,feedTiming}=await import('../../resources/js/trajectory/monthly-plan.js');
+  const esc=value=>String(value).replaceAll('<','&lt;');
+  const html=monthlyPlan({...data,household_trajectory:{...data.household_trajectory,pace:[],as_of:'2028-01-02'},
+    planning:{...data.planning,debt_strategy:{missing:['A','B']},fixed_records:[{name:'<fixture>',monthly_cents:2500,scheduled_on:'2028-01-18',through:'2028-05-18'}]}},{esc,precise:cents=>(cents/100).toFixed(2)});
+  assert.match(html,/25.00 in monthly installments included/);
+  assert.match(html,/1 payment amount is still missing/);
+  assert.match(html,/May 18, 2028/);
+  assert.doesNotMatch(html,/<fixture>/);
+  const timing=feedTiming([{count:1,name:'<Bank>',checked_at:'2028-01-02T03:00:00Z',transactions_at:'2028-01-01T19:59:00Z'}],'America/New_York',esc);
+  assert.match(timing,/1 balance without a bank date/);
+  assert.match(timing,/Feed checked Jan 1, 2028/);
+  assert.match(timing,/Transactions updated/);
+  assert.doesNotMatch(timing,/<Bank>/);
+  assert.equal(feedTiming([],null,esc),'');
+});

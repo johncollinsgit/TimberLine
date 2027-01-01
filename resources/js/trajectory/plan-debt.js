@@ -42,6 +42,7 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
       : term.through ? ' through ' + date(term.through) : '');
     const interestSource = {posted:'posted transactions', statement:'lender statement'}[charge?.source];
     return `<div class="pt-debt-facts">${pair(reported ? 'Previously reported payment' : 'Recorded cash payment', payment(row))}
+      ${row.scheduled_cash ? pair('In your monthly plan', rowMoney(row,row.scheduled_cash.amount_cents)+' on '+date(row.scheduled_cash.due_on)+' · monthly through '+date(row.scheduled_cash.through)) : ''}
       ${isAmount(row.cash_payment_cents) && isAmount(row.payment_cents) ? pair('Lender principal and interest', rowMoney(row,row.payment_cents) + (cadence[row.payment_cadence] ? ' · ' + cadence[row.payment_cadence] : '')) : ''}
       ${row.payment_notice && isAmount(row.payment_notice.amount_cents) ? pair('Dated lender notice', rowMoney(row,row.payment_notice.amount_cents) + (row.payment_notice.due_on ? ' due ' + date(row.payment_notice.due_on) : '') + (row.payment_notice.observed_on ? ' · recorded ' + date(row.payment_notice.observed_on) : '')) : ''}
       ${pair(reported ? 'Previously reported due date' : 'Recorded due date', date(row.cash_next_due_on ?? row.next_due_on))}${row.terms_observed_on && reported ? pair('Terms reported on',date(row.terms_observed_on)) : ''}${showRate && isAmount(row.rate_millis) ? pair('Annual interest rate', rate(row.rate_millis) + (row.rate_status === 'reported' ? ' · reported' : '')) : ''}
