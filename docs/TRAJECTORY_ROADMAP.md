@@ -2,6 +2,13 @@
 
 ## Personal transaction decisions
 
+Historical matching in `HouseholdReviewService` preserves transaction IDs
+when filtering approved versions. `SmartReviewTest` reproduces a gap in
+the ID sequence and checks that an omitted or stale leg stays open, a
+fully selected pair links in both directions, and replay has no effect.
+The follow-up release checks the signed-in review counts against the
+inspected list after deployment. Keep account details outside this file.
+
 For enrolled households, `HouseholdReviewService` checks posted rows and
 `PurchaseClassifier` applies saved direction rules, confirmed bills, bank
 details and clear merchants. `CategoryMemory` learns from two independent

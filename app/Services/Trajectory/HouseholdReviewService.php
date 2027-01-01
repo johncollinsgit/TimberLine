@@ -47,7 +47,8 @@ class HouseholdReviewService
                 'medical_payment', 'medical_share', 'medical_membership', 'tax_remittance', 'bill_observation', 'metal', 'receipt', 'rule', 'recurring', 'debt',
             ])->get();
             $safe = $this->eligible($space, $open, $records);
-            $target = $target->only($safe->keys()->all());
+            // Eloquent only() reindexes rows. Pair eligibility must remain keyed by transaction ID.
+            $target = $target->filter(fn ($tx) => $safe->has($tx->id));
             $applied = $this->pairs($owner, $space, $target, $incoming ? $safe : $target, $open);
             $patterns = app(CategoryMemory::class)->patterns($space);
             $categories = app(WorkspaceService::class)->categories($space);

@@ -99,6 +99,23 @@ test('the catch-up checks scope versions, ambiguity, split and evidence protecti
         ->and(($this->postRow)('bank', 'Local grocer', -1000, ['bank_detail' => 'FOOD_AND_DRINK_GROCERIES', 'bank_confidence' => 'HIGH'])->category)->toBe('groceries');
 });
 
+test('historical pairs require both inspected versions even when ids differ from list offsets', function () {
+    $omitted = ($this->postRow)('old', 'Funds transfer CR', 100, [], $this->reserve);
+    $alone = ($this->postRow)('one', 'Funds transfer DB', -100);
+    ($this->postRow)('padding', 'Amazon', -350);
+    $out = ($this->postRow)('two', 'Funds transfer DB', -200);
+    $in = ($this->postRow)('three', 'Funds transfer CR', 200, [], $this->reserve);
+    $this->reviews->activate($this->owner, $this->space);
+    $versions = [$alone->id => $alone->version, $out->id => $out->version, $in->id => $in->version];
+    $applied = $this->reviews->run($this->owner, $this->space, $versions);
+    expect($applied)->toBe([$out->id => 'transfer', $in->id => 'transfer'])
+        ->and($alone->fresh()->reviewed)->toBeFalse()
+        ->and($omitted->fresh()->reviewed)->toBeFalse()
+        ->and($this->reviews->run($this->owner, $this->space, $versions))->toBe([])
+        ->and($this->reviews->run($this->owner, $this->space, $versions + [$omitted->id => $omitted->version + 1]))->toBe([])
+        ->and(Event::where('action', 'reconcile')->count())->toBe(2);
+});
+
 test('unique posted transfers pair in the same household and ambiguous amounts do not', function () {
     $this->reviews->activate($this->owner, $this->space);
     $a = ($this->postRow)('a', 'Funds transfer DB', -100);
