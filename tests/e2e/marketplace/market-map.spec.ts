@@ -170,3 +170,36 @@ const providerDouble = [
     'event:{trigger(){},addListenerOnce(_,event,callback){setTimeout(callback,0)}}',
     '}};window.marketDirectoryReady();',
 ].join('\n');
+
+test('Maker Plus map starts across all dates and looks up a town with Google on demand', async ({page}) => {
+    const source = readFileSync('storage/framework/testing/marketplace-console/maker-directory.html', 'utf8');
+    let loads = 0;
+    await page.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.hostname === 'maps.googleapis.com') {
+            loads++;
+            return route.fulfill({contentType:'text/javascript', body:providerDouble});
+        }
+        if (url.hostname !== '127.0.0.1') return route.abort();
+        if (url.pathname !== '/qa/events') return route.continue();
+        const html = source.replaceAll('https://marketsandmakers.test',url.origin)
+            .replaceAll('http://localhost',url.origin)
+            .replace('data-directory data-today', 'data-directory data-google-maps="qa-key" data-today');
+        return route.fulfill({contentType:'text/html',body:html});
+    });
+    await page.goto('/qa/events');
+    const root = page.locator('[data-directory]');
+    await root.locator('[data-month]').selectOption('2027-09');
+    await root.locator('[data-day="2027-09-03"]').click();
+    expect(loads).toBe(0);
+    await root.locator('[data-view=map]').click();
+    await expect(root.locator('[data-month]')).toBeHidden();
+    await expect(root.locator('[data-provider=google]')).toBeVisible();
+    await expect(root.locator('[data-scope]')).toContainText((await root.locator('[data-key]').count())+' events');
+    await root.locator('[data-geocode] input').fill('29601');
+    await root.locator('[data-geocode] button').click();
+    await expect(root.locator('[data-map-status]')).toHaveText('33 East Street');
+    await root.locator('[data-view=calendar]').click();
+    await expect(root.locator('[data-day="2027-09-03"]')).toHaveAttribute('aria-pressed','true');
+    expect(loads).toBe(1);
+});

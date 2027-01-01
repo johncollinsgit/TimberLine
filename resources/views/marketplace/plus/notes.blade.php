@@ -12,6 +12,13 @@
     @if($event)
         @include('marketplace.plus.notes-detail')
     @else
+        @if(\App\Services\Marketplace\MakerEventDirectory::inBeta($maker))
+        <a class="mn-explore" href="{{ route('marketplace.public.plus.directory', $maker->id) }}">
+            @include('marketplace.plus.tool-icon', ['icon'=>'markets'])
+            <strong>Event directory</strong>
+            @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])
+        </a>
+        @endif
         <div class="mn-heading">
             <h1>What makers say</h1>
             <label hidden data-search-notes>@include('marketplace.partials.icon', ['name'=>'search'])

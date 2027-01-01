@@ -4,10 +4,13 @@ import {MarkerClusterGroup} from 'leaflet.markercluster';
 const center = [34.85, -82.36];
 const coords = ([lat, lng]) => ({lat, lng});
 const position = p => [p.lat(), p.lng()];
+const directoryPin = canvas => canvas.closest('[data-directory]')?.querySelector('[data-directory-pin]')?.content.firstElementChild.cloneNode(true);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function fallback(canvas, status, cluster) {
-    const map = L.map(canvas, {scrollWheelZoom:false, zoomControl:!canvas.hasAttribute('data-event-canvas'), minZoom:3, maxZoom:19,
+    const directory = canvas.matches('[data-directory] [data-canvas]');
+    const map = L.map(canvas, {scrollWheelZoom:false, zoomSnap:directory ? 0.25 : 1,
+        zoomControl:!canvas.hasAttribute('data-event-canvas'), minZoom:3, maxZoom:19,
         maxBounds:[[-85,-180],[85,180]], maxBoundsViscosity:1}).setView(center, 9);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom:19, referrerPolicy:'origin',
@@ -23,7 +26,7 @@ function fallback(canvas, status, cluster) {
         iconCreateFunction: group => L.divIcon({className:'market-pin market-cluster',
             html:pointed ? String(group.getChildCount()) : group.getChildCount() + ' locations',
             iconSize:pointed ? [44,44] : [88,40], iconAnchor:pointed ? [22,22] : [44,20]}),
-    }).addTo(map) : map;
+    }).addTo(map) : L.layerGroup().addTo(map);
     const stops = L.layerGroup().addTo(map);
     let highlighted, highlightedIcon;
     function refreshHighlight() {
@@ -35,6 +38,8 @@ function fallback(canvas, status, cluster) {
     }
     if (pointed && cluster) map.on('zoomend moveend', refreshHighlight);
     const icon = (label, stop=false) => {
+        if (directory && !stop) return L.divIcon({className:'market-pin directory-point', html:directoryPin(canvas),
+            iconSize:[36,38],iconAnchor:[18,33],popupAnchor:[0,-29]});
         if (pointed && !stop) return L.divIcon({className:'market-pin', html:'', iconSize:[44,44], iconAnchor:[22,43],popupAnchor:[0,-40]});
         const width = stop ? 36 : label.length > 9 ? 122 : 74;
         const text = document.createElement('span');
@@ -44,10 +49,17 @@ function fallback(canvas, status, cluster) {
     };
     return {
         canvas,
+        clearPins() {
+            map.closePopup();
+            locations.clearLayers();
+            highlighted = highlightedIcon = null;
+        },
         step: delta => map.setZoom(map.getZoom()+delta, {animate:false}),
+        zoom: () => map.getZoom(),
+        onZoom: callback => map.on('zoomend',callback),
         fit(points,maxZoom=19) {
             map.closePopup();
-            map.fitBounds(L.latLngBounds(points), {paddingTopLeft:[36,cluster ? 90 : 36],paddingBottomRight:[36,36],maxZoom,animate:false});
+            map.fitBounds(L.latLngBounds(points), {paddingTopLeft:directory ? [12,50] : [36,cluster ? 90 : 36],paddingBottomRight:directory ? [12,12] : [36,36],maxZoom,animate:false});
         },
         resize: () => map.invalidateSize(),
         bounds() {
@@ -55,8 +67,10 @@ function fallback(canvas, status, cluster) {
             return [bounds.getSouth(),bounds.getNorth(),bounds.getWest(),bounds.getEast()];
         },
         pin(point,title,label,popup,select) {
-            const marker = L.marker(point,{title,alt:title,icon:icon(label)}).addTo(locations)
-                .bindPopup(popup,{maxHeight:280}).on('click',select);
+            const marker = L.marker(point,{title,alt:title,icon:icon(label)}).addTo(locations);
+            if (directory) marker.getElement()?.setAttribute('aria-label', title);
+            if (popup) marker.bindPopup(popup,{maxHeight:280});
+            marker.on('click',select);
             const reveal = () => {
                 map.panTo(point,{animate:!reduced()});
                 marker.openPopup();
@@ -134,6 +148,7 @@ function googleSearch(getMaps) {
 }
 
 async function googleMap(canvas, maps, mapId, cluster) {
+    const directory = canvas.matches('[data-directory] [data-canvas]');
     const pointed = canvas.matches('html[data-basket-preview] [data-market-map], html[data-basket-preview] [data-event-canvas]');
     const map = new maps.Map(canvas, {center:coords(center),zoom:9,minZoom:3,maxZoom:19,
         ...(canvas.hasAttribute('data-event-canvas') ? {zoomControl:false, cameraControl:false} : {}),
@@ -162,10 +177,12 @@ async function googleMap(canvas, maps, mapId, cluster) {
         maps.event.addListenerOnce(map,'idle',() => {
             if (map.getZoom() > maxZoom) map.setZoom(maxZoom);
         });
-        map.fitBounds(bounds,{left:36,right:36,top:cluster?90:36,bottom:36});
+        map.fitBounds(bounds,canvas.matches('[data-directory] [data-canvas]')
+            ? {left:12,right:12,top:50,bottom:12} : {left:36,right:36,top:cluster?90:36,bottom:36});
     }
     function show(item) {
         item.select?.();
+        if (!item.popup) return;
         info.setPosition(coords(item.point));
         info.setContent(item.popup);
         info.open({map,shouldFocus:true});
@@ -217,7 +234,13 @@ async function googleMap(canvas, maps, mapId, cluster) {
                 if (items.some(item => item.highlighted)) button.classList.add('market-pin-active');
                 button.style.left = pixel.x+'px';
                 button.style.top = pixel.y+'px';
-                button.textContent = pointed && !first.stop ? (multi ? String(items.length) : '') : multi ? items.length+' locations' : first.label;
+                if (directory) {
+                    button.classList.add('directory-point');
+                    button.append(directoryPin(canvas));
+                    button.title = first.title;
+                } else {
+                    button.textContent = pointed && !first.stop ? (multi ? String(items.length) : '') : multi ? items.length+' locations' : first.label;
+                }
                 button.setAttribute('aria-label',multi ? 'Zoom into '+items.length+' market locations' : first.title);
                 button.addEventListener('click',() => {
                     if (!multi) return show(first);
@@ -233,8 +256,16 @@ async function googleMap(canvas, maps, mapId, cluster) {
         onRemove() { this.node?.remove(); }
     };
     layer.setMap(map);
+    let redraw = 0;
     return {
         canvas,fit,
+        zoom: () => map.getZoom(),
+        onZoom: callback => map.addListener('zoom_changed', callback),
+        clearPins() {
+            info.close();
+            pins.length = 0;
+            layer.draw();
+        },
         step: delta => map.setZoom(Math.max(3, Math.min(19, map.getZoom()+delta))),
         ...googleSearch(() => maps),
         resize: () => maps.event.trigger(map,'resize'),
@@ -247,7 +278,8 @@ async function googleMap(canvas, maps, mapId, cluster) {
         pin(point,title,label,popup,select) {
             const item = {point,title,label,popup,select,id:'date'+pins.length};
             pins.push(item);
-            layer.draw();
+            if (!directory) layer.draw();
+            else if (!redraw) redraw = requestAnimationFrame(() => {redraw = 0; layer.draw();});
             return {
                 open() { map.setCenter(coords(point));map.setZoom(Math.max(14,map.getZoom()));show(item); },
                 highlight(active) {
@@ -305,7 +337,7 @@ export async function createMarketMap(root, canvas, status=null, cluster=false) 
     if (root.dataset.googleMaps) {
         try {
             const maps = await loadMaps(root.dataset.googleMaps);
-            if (cluster) await waitForDirectory(canvas);
+            if (cluster || root.hasAttribute('data-directory')) await waitForDirectory(canvas);
             const provider = await googleMap(canvas,maps,root.dataset.mapId,cluster);
             canvas.dataset.provider = 'google';
             return provider;
@@ -453,6 +485,10 @@ export function nearby(root) {
         const miles = 7918*Math.asin(Math.sqrt(Math.min(1,a)));
         el.querySelector('[data-event-address]').append(' · About '+Math.round(miles)+' mi from search center');
     }
+}
+
+export function lookupMarketTown(root, text) {
+    return googleSearch(() => loadMaps(root.dataset.googleMaps)).geocode(text);
 }
 
 export async function venueEditor(root) {

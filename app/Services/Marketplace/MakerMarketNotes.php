@@ -109,7 +109,7 @@ final class MakerMarketNotes
             ->whereNotExists(fn ($q) => $q->from('marketplace_market_organizers as host')
                 ->whereColumn('host.market_id', 'n.market_id')->whereColumn('host.identity_id', 'n.identity_id')->where('host.status', 'approved'))
             ->whereNotIn('n.maker_id', $this->community->blockedShops($viewer, true))
-            ->orderByDesc('n.updated_at')->get(['n.market_id', 'n.edition', 'n.choices', 'shop.name']);
+            ->orderByDesc('n.updated_at')->get(['n.market_id', 'n.edition', 'n.choices', 'shop.name', 'n.maker_id']);
     }
 
     /** Event cards get a link only. The private content is fetched when the owner opens it. */
@@ -127,11 +127,33 @@ final class MakerMarketNotes
         return array_intersect($groups, $available);
     }
 
-    private function showHighlights(Identity $viewer): bool
+    public function showHighlights(Identity $viewer): bool
     {
         $shop = Maker::where('slug', self::FORESTRY)->first(['id', 'status']);
 
         return ! $shop || ($shop->status === 'approved' && ! $this->community->blockedShops($viewer)->where('maker_id', $shop->id)->exists());
+    }
+
+    /** Only the predefined choices may travel to an explicitly linked directory date. */
+    public function directoryTips(Identity $viewer, Collection $events): array
+    {
+        $groups = $this->groups($events);
+        if (! $groups) {
+            return [];
+        }
+        $reports = $this->contributed($viewer, true)->whereNotNull('group')->groupBy('group');
+
+        return array_map(function ($group) use ($reports) {
+            // One vote per shop, using its latest report on the series.
+            $shops = $reports->get($group, collect())->unique('reporter');
+            $total = $shops->count();
+
+            return $shops->pluck('tips')->flatten()->countBy()->sortDesc()
+                ->map(fn ($count, $tip) => [
+                    'label' => $tip,
+                    'group' => $total >= 3 && $count * 2 > $total ? 'Most reporting vendors' : ($count > 1 ? 'Some vendors' : 'One vendor'),
+                ])->values()->all();
+        }, $groups);
     }
 
     public function library(Identity $viewer): Collection
@@ -151,7 +173,7 @@ final class MakerMarketNotes
         return $entries->sortByDesc('month')->values();
     }
 
-    private function contributed(Identity $viewer): Collection
+    private function contributed(Identity $viewer, bool $countShops = false): Collection
     {
         $entries = collect();
         $reports = $this->reports($viewer);
@@ -173,7 +195,7 @@ final class MakerMarketNotes
             $entries->push([
                 'event' => $date->name, 'place' => $date->address,
                 'month' => $date->starts_at->copy()->timezone($date->timezone)->format('Y-m'),
-                'shop' => $report->name, 'quote' => null,
+                ...($countShops ? ['reporter' => $report->maker_id] : ['shop' => $report->name, 'quote' => null]),
                 'tips' => array_values(array_intersect_key($labels, array_flip(json_decode($report->choices, true)))),
                 'group' => $groups[$date->id] ?? null,
             ]);

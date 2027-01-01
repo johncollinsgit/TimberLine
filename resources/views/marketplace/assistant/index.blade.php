@@ -7,25 +7,29 @@
 <section class="ap-desk" data-application-desk>
     <div class="ap-nav"><a href="{{ route('marketplace.public.maker.dashboard',['id'=>$maker->id,'tab'=>'markets']) }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>Markets</a><strong>{{ $maker->name }}</strong></div>
     <header class="ap-banner">
-        <h1>My applications</h1>
+        <h1>{{ ($guide ?? null) ? 'Application wizard' : 'My applications' }}</h1>
         <span>Private to you · {{ $maker->name }}</span>
     </header>
     @if($active)
-        <details class="ap-panel ap-start" @if($selected || $drafts->isEmpty() || $errors->any()) open @endif>
-            <summary>Add application</summary>
+        @if($guide ?? null)
+            <a class="ap-row" href="{{ route('marketplace.public.plus.directory', $maker->id) }}">← Event directory <span class="ap-tag">Beta</span></a>
+        @endif
+        <details class="ap-panel ap-start" @if($selected || ($guide ?? null) || $drafts->isEmpty() || $errors->any()) open @endif>
+            <summary>{{ ($guide ?? null) ? 'Review event details' : 'Add application' }}</summary>
             <form method="post" action="{{ route('marketplace.public.assistant.store',$maker->id) }}" enctype="multipart/form-data">
                 @csrf
-                <label>Market name<input name="name" required maxlength="150" value="{{ $selected['market']->name ?? '' }}" placeholder="Spring market"></label>
-                <label>Application link<input name="url" type="url" inputmode="url" maxlength="1800" value="{{ $selected['url'] ?? '' }}" placeholder="https://"></label>
+                <label>Market name<input name="name" required maxlength="150" value="{{ $selected['market']->name ?? $guide['name'] ?? '' }}" placeholder="Spring market"></label>
+                <label>Application link<input name="url" type="url" inputmode="url" maxlength="1800" value="{{ $selected['url'] ?? $guide['url'] ?? '' }}" placeholder="https://"></label>
                 <label class="ap-file">Or choose a blank PDF<input name="pdf" type="file" accept=".pdf,application/pdf"></label>
                 <div class="ap-pair">
                     <label>Organizer<input name="organizer" maxlength="100"></label>
                     <label>Season<input name="season" placeholder="Spring {{ now()->year + 1 }}" maxlength="80"></label>
-                    <label>Event date<input type="date" name="event_date" value="{{ isset($selected) ? $selected['market']->starts_at->timezone($selected['market']->timezone)->toDateString() : '' }}"></label>
-                    <label>Apply by<input type="date" name="deadline" value="{{ ($selected['dates']['closes']['at'] ?? null)?->toDateString() }}"></label>
+                    <label>Event date<input type="date" name="event_date" value="{{ $guide['day'] ?? (isset($selected) ? $selected['market']->starts_at->timezone($selected['market']->timezone)->toDateString() : '') }}"></label>
+                    <label>Apply by<input type="date" name="deadline" value="{{ ($selected['dates']['closes']['at'] ?? null)?->toDateString() ?? $guide['deadline'] ?? '' }}"></label>
                 </div>
                 @include('marketplace.assistant.dates',['chosen'=>isset($selected) ? [$selected['market']->id] : []])
                 @include('marketplace.assistant.permission')
+                @if($guide ?? null)<small>Creates a private draft. You review it and submit it to the organizer.</small>@endif
                 <button class="ap-primary">Prepare application</button>
             </form>
         </details>

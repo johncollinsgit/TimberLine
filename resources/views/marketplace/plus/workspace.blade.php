@@ -137,6 +137,13 @@
                 <section id="booth">@include('marketplace.plus.earnings')</section>
             @elseif($tool !== 'kit')
                 @if($tool === 'markets')
+                    @if(\App\Services\Marketplace\MakerEventDirectory::inBeta($maker))
+                    <a class="mn-explore mn-directory" href="{{ route('marketplace.public.plus.directory', $maker->id) }}">
+                        @include('marketplace.plus.tool-icon', ['icon'=>'markets'])
+                        <strong>Event directory</strong>
+                        @include('marketplace.partials.maker-glyph', ['glyph'=>'next'])
+                    </a>
+                    @endif
                     <a class="mn-explore" href="{{ route('marketplace.public.plus.notes', $maker->id) }}">
                         @include('marketplace.plus.tool-icon', ['icon'=>'notes'])
                         <strong>What makers say</strong>

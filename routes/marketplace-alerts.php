@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Marketplace\MakerEventDirectoryController;
 use App\Http\Controllers\Marketplace\MakerMarketNotesController;
 use App\Http\Controllers\Marketplace\MakerPlusBillingController;
 use App\Http\Controllers\Marketplace\MakerPlusController;
@@ -20,6 +21,11 @@ Route::post('/organizer/maker-plus-invite', MakerPlusOrganizerInviteController::
     ->middleware('throttle:15,1,mm-organizer-plus')->name('plus.organizer-invite');
 
 Route::controller(MakerPlusController::class)->middleware('throttle:50,1,mm-event-alerts')->name('plus.')->group(function () {
+    Route::get('/maker/{id}/event-directory', [MakerEventDirectoryController::class, 'index'])->whereNumber('id')->name('directory');
+    Route::put('/maker/{id}/event-directory/{show}', [MakerEventDirectoryController::class, 'favorite'])
+        ->whereNumber('id')->where('show', '[a-z0-9-]+')->name('directory.favorite');
+    Route::put('/maker/{id}/event-directory/{show}/rating', [MakerEventDirectoryController::class, 'rate'])
+        ->whereNumber('id')->where('show', '[a-z0-9-]+')->name('directory.rate');
     Route::post('/maker/{id}/plus/checkout', [MakerPlusBillingController::class, 'checkout'])->whereNumber('id')->name('checkout');
     Route::post('/maker/{id}/plus/portal', [MakerPlusBillingController::class, 'portal'])->whereNumber('id')->name('portal');
     Route::get('/maker/{id}/market-notes', [MakerMarketNotesController::class, 'index'])->whereNumber('id')->name('notes');

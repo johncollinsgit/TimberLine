@@ -8,6 +8,7 @@ use App\Services\Marketplace\ApplicationForm;
 use App\Services\Marketplace\ApplicationQuestionMapper;
 use App\Services\Marketplace\ApplicationSources;
 use App\Services\Marketplace\ApplicationTracker;
+use App\Services\Marketplace\MakerEventDirectory;
 use App\Services\Marketplace\MakerPlusAccess;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\ShopImportWebsite;
@@ -47,18 +48,24 @@ final class ApplicationAssistantController
         return [$maker, $owner, $active];
     }
 
-    public function index(Request $request, int $id, ApplicationQuestionMapper $mapper)
+    public function index(Request $request, int $id, ApplicationQuestionMapper $mapper, MakerEventDirectory $directory)
     {
         [$maker,$owner,$active] = $this->owner($request, $id);
         $drafts = MarketDraft::forOwner($id, $owner)->latest('updated_at')->paginate(15);
         $dates = $active ? $this->tracker->dates($maker, $owner) : [];
         $selected = $dates[$request->integer('market')] ?? null;
+        $guide = null;
+        if ($active && $request->has('guide')) {
+            abort_unless(is_string($request->query('guide')) && is_string($request->query('day')), 404);
+            $guide = $directory->application($maker, $this->access->identity($request), $dates, $request->query('guide'), $request->query('day'));
+            $selected = $guide['linked'];
+        }
         if ($selected && (! $selected['external'] || $selected['closed'] || $selected['official'])) {
             $selected = null;
         }
         $ai = $mapper->enabled();
 
-        return response()->view('marketplace.assistant.index', compact('maker', 'drafts', 'active', 'selected', 'dates', 'ai'), 200, self::HEADERS);
+        return response()->view('marketplace.assistant.index', compact('maker', 'drafts', 'active', 'selected', 'dates', 'ai', 'guide'), 200, self::HEADERS);
     }
 
     public function show(Request $request, int $id, string $draft, ApplicationQuestionMapper $mapper)
