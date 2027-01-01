@@ -255,6 +255,10 @@ Follow the [invited pickup checklist](../markets-and-makers/launch-checklist.md#
 3. Before new live card starts and maker transfers, the app retains any shortfall in available USD Payments funds. Protect that shortfall from bank sweeps if using Payments to cover the reserve. The Payments balance must also cover every unresolved outgoing claim and the proposed transfer. Excess refund funding cannot pay makers.
 4. Reconcile the transfer audit's `balance_check` against the [Stripe balance](https://docs.stripe.com/api/balance/balance_object). It records the target, refund prefunding, remaining Payments hold, available Payments funds and in-flight claims in cents. For a $49.35 transfer in progress plus a new $32 transfer, Payments needs $81.35 with $500 prefunded, $101.35 with $480 prefunded, or $581.35 without prefunding.
 
+#### Incoming payments during a Stripe Tax debit
+
+The pilot and Maker Plus can accept payments in the `sales_only` state. This requires a reconciled ledger with zero outstanding obligations, no pending orders or transfers in flight, full settled refund prefunding and a Payments deficit of at most $1. The latest consecutive settled USD Stripe Tax calculation fees must match that deficit exactly. Unknown debits, stale checks and larger gaps require review. The app checks coverage again before starting a payment. The operator still sees the shortfall. Keep maker payouts paused until the full funds check returns `protected`. The reserve and all transfer checks remain independent.
+
 #### Pilot capture and limits
 
 Use manual capture for the pilot. Only options with a fixed gross quote before authorization can start. The pilot counts authorized amounts including tax and shipping, then counts captured gross once. Unknown responses retain capacity. Confirmed cancellation or expiry releases it. A partial refund, fulfillment, payout or elapsed time alone does not release captured gross. A full refund needs matched provider records and applicable tax reversals. Review the cap before expanding the pilot. Keep the original account and credentials available to reconcile existing attempts and refunds when admissions pause.

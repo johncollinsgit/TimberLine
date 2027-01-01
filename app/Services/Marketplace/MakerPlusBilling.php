@@ -57,7 +57,7 @@ final class MakerPlusBilling
             && preg_match('/^bpc_[A-Za-z0-9]+$/D', (string) config('maker_plus_billing.portal'))
             && (! $this->platform->live() || (config('marketplace.stripe_live_verified') && config('maker_plus_billing.'.$verified)))
             && $this->platform->webhookSecret() && $this->platform->enabled() && $this->platform->paymentVerified()
-            && (! $this->platform->live() || app(MarketplaceCashControl::class)->status()['state'] === 'protected');
+            && (! $this->platform->live() || app(MarketplaceCashControl::class)->acceptsPayments());
     }
 
     private function attempts(int $makerId): Builder
@@ -209,6 +209,9 @@ final class MakerPlusBilling
     {
         // Check the offer before it becomes a durable attempt. No locks span a Stripe call.
         $verified = DB::transaction(fn () => $this->existingCheckout($makerId, $identityId, $version), 3) ?? (object) $this->context();
+        if ($this->platform->live()) {
+            app(MarketplaceCashControl::class)->assertSale('stripe');
+        }
         $client = $this->stripe->verifyOffer($verified, MakerPlusOffer::from($version));
         // Recheck ownership and commit consent and the idempotent request before any mutation.
         $row = DB::transaction(fn () => $this->reserve($makerId, $identityId, $version, $verified), 3);

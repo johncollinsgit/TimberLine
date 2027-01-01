@@ -183,7 +183,7 @@
                     <div class="mm-launch-funds" id="launch-refund-reserve">
                         @if($funds)
                             <p><strong>Refund reserve</strong> · {{ ($funds['waiting_for_reserve'] ?? false) ? 'Deposit pending' : match ($funds['state']) {
-                                'protected' => 'Verified', 'stale' => 'Check needed', 'review' => 'Needs review', default => 'Setup needed',
+                                'protected', 'sales_only' => 'Verified', 'stale' => 'Check needed', 'review' => 'Needs review', default => 'Setup needed',
                             } }}</p>
                             <p>{{ $funds['message'] }}</p>
                             @if(isset($funds['refund_target_cents'], $funds['reserve_cents']))

@@ -9,11 +9,14 @@ use App\Models\Marketplace\OrderLine;
 use App\Models\Marketplace\Store;
 use App\Models\Tenant;
 use App\Models\TenantPaymentAccount;
+use App\Services\Marketplace\MakerPlusBilling;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketplaceAccounting;
 use App\Services\Marketplace\MarketplaceCashControl;
+use App\Services\Marketplace\MarketplaceMakerSettlements;
 use App\Services\Marketplace\MarketplaceNativeCheckout;
 use App\Services\Marketplace\MarketplaceStripePlatform;
+use App\Services\Marketplace\MarketplaceTransferFunds;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -50,9 +53,111 @@ beforeEach(function () {
             '/v1/account' => $this->provider->account,
             '/v1/balance_settings' => $this->provider->settings,
             '/v1/balance' => $this->provider->balance,
+            '/v1/balance_transactions' => ['object' => 'list', 'data' => $this->provider->transactions ?? []],
             '/v1/payment_intents/'.$this->provider->payment['id'] => $this->provider->payment,
         });
     });
+});
+
+function mmTaxDebit(object $context): void
+{
+    $context->provider->balance['available'][0]['amount'] = -5;
+    $context->provider->transactions = [[
+        'id' => 'txn_tax', 'object' => 'balance_transaction', 'balance_type' => 'payments',
+        'description' => 'Tax Api Calculation (2026-12-31)', 'type' => 'stripe_fee', 'currency' => 'usd',
+        'status' => 'available', 'net' => -5, 'amount' => -5, 'fee' => 0,
+    ]];
+}
+
+it('opens incoming sales for matched tax fees without authorizing a single cent of payout', function () {
+    mmTaxDebit($this);
+    expect($this->control->refresh())->toMatchArray([
+        'state' => 'sales_only', 'shortfall_cents' => 5, 'available_cents' => -5, 'reserve_cents' => 50000,
+    ])->and($this->control->acceptsPayments())->toBeTrue()
+        ->and(app(MarketplaceNativeCheckout::class)->blockers(beforeLaunch: true))->not->toContain(MarketplaceNativeCheckout::RESERVE_UNVERIFIED);
+    $this->control->assertSale('stripe');
+
+    $client = app(MarketplaceStripePlatform::class)->client();
+    expect(fn () => app(MarketplaceTransferFunds::class)->check($client, 1))->toThrow(HttpException::class)
+        ->and(fn () => $this->control->beforeTransfer('acct_maker', 1, ['available_cents' => 1], [1]))->toThrow(HttpException::class)
+        ->and(fn () => $this->control->assertSale('paypal'))->toThrow(HttpException::class);
+    $this->provider->balance['refund_and_dispute_prefunding']['available'][0]['amount']--;
+    expect(fn () => $this->control->assertSale('stripe'))->toThrow(HttpException::class);
+    $this->provider->balance['refund_and_dispute_prefunding']['available'][0]['amount']++;
+    $this->provider->balance['available'][0]['amount'] = 0;
+    expect($this->control->refresh()['state'])->toBe('protected');
+});
+
+it('requires proof for every cent and refuses unrelated debits or impaired reserves', function (string $key, mixed $value) {
+    mmTaxDebit($this);
+    data_set($this->provider, $key, $value);
+    expect($this->control->refresh()['state'])->toBe('review')
+        ->and($this->control->acceptsPayments())->toBeFalse()
+        ->and(fn () => $this->control->assertSale('stripe'))->toThrow(HttpException::class);
+})->with([
+    ['transactions', []], ['transactions.0.description', 'Dispute'], ['transactions.0.type', 'refund'],
+    ['transactions.0.balance_type', 'refund_and_dispute_prefunding'], ['transactions.0.currency', 'eur'],
+    ['transactions.0.status', 'pending'], ['transactions.0.net', '-5'], ['transactions.0.net', 5],
+    ['balance.available.0.amount', -4], ['balance.available.0.amount', -6],
+    ['balance.refund_and_dispute_prefunding.available.0.amount', 49999],
+]);
+
+it('limits the tax fee exception and keeps ambiguous claims and new obligations closed', function () {
+    mmTaxDebit($this);
+    $this->provider->balance['available'][0]['amount'] = -10;
+    $this->provider->transactions[] = $this->provider->transactions[0];
+    expect($this->control->refresh()['state'])->toBe('review');
+    $this->provider->transactions[1]['id'] = 'txn_another';
+    expect($this->control->refresh()['state'])->toBe('sales_only');
+    $this->provider->transactions[1]['amount'] = $this->provider->transactions[1]['net'] = -96;
+    $this->provider->balance['available'][0]['amount'] = -101;
+    expect($this->control->refresh()['state'])->toBe('review');
+    mmTaxDebit($this);
+    $claim = Operation::create(['kind' => MarketplaceMakerSettlements::KIND, 'uuid' => (string) Str::uuid(),
+        'subject_id' => 1, 'status' => 'sending', 'payload' => []]);
+    expect($this->control->refresh()['state'])->toBe('review');
+    $claim->update(['status' => 'failed']);
+    expect($this->control->refresh()['state'])->toBe('sales_only');
+    mmProtectedSale($this, mmTestPayment($this));
+    expect($this->control->acceptsPayments())->toBeFalse()
+        ->and(fn () => $this->control->assertSale('stripe'))->toThrow(HttpException::class);
+});
+
+it('rechecks tax fee coverage at the live card window and retains the payout guard', function () {
+    mmTaxDebit($this);
+    $this->control->refresh();
+    $client = app(MarketplaceStripePlatform::class)->client();
+    $platform = Mockery::mock(MarketplaceStripePlatform::class)->makePartial();
+    $platform->shouldReceive('live')->andReturnTrue();
+    $platform->shouldReceive('forOrder')->andReturn($client);
+    $funds = new MarketplaceTransferFunds($platform);
+    $merchant = ['stripe_platform' => true, 'livemode' => true];
+    $this->provider->balance['livemode'] = true;
+    $control = Mockery::mock(MarketplaceCashControl::class);
+    $control->shouldReceive('required')->andReturnTrue();
+    $control->shouldReceive('assertSale')->once()->with('stripe');
+    app()->instance(MarketplaceCashControl::class, $control);
+    $funds->assertPilotFunded($merchant);
+    expect(fn () => $funds->check($client, 1))->toThrow(HttpException::class);
+    $this->provider->balance['refund_and_dispute_prefunding']['available'][0]['amount']--;
+    expect(fn () => $funds->assertPilotFunded($merchant))->toThrow(HttpException::class);
+});
+
+it('allows Maker Plus enrollment only while sales evidence is current', function () {
+    mmTaxDebit($this);
+    $this->control->refresh();
+    config(['marketplace.applications' => true, 'marketplace_applications.ai_key' => 'fixture',
+        'marketplace.stripe_live_verified' => true, 'maker_plus_billing' => [
+            'enabled' => true, 'price' => 'price_old', 'price_v2' => 'price_plus',
+            'product' => 'prod_plus', 'portal' => 'bpc_plus', 'live_verified_v2' => true,
+        ]]);
+    $platform = Mockery::mock(MarketplaceStripePlatform::class);
+    $platform->shouldReceive('live', 'enabled', 'paymentVerified')->andReturnTrue();
+    $platform->shouldReceive('webhookSecret')->andReturn('whsec_test');
+    $billing = app()->makeWith(MakerPlusBilling::class, ['platform' => $platform]);
+    expect($billing->acceptingNewShops())->toBeTrue();
+    $this->travel(31)->minutes();
+    expect($billing->acceptingNewShops())->toBeFalse();
 });
 
 function mmProtectedSale($context, array $payment): Order

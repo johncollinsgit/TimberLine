@@ -2,10 +2,11 @@
     $money = \App\Services\Marketplace\MarketCloseout::money(...);
     $totals = $accounting['totals'];
     $cashState = $cashControl['state'];
-    $cashCurrent = $accounting['ok'] && $cashControl['separate'] && in_array($cashState, ['review', 'protected'], true);
+    $cashCurrent = $accounting['ok'] && $cashControl['separate'] && in_array($cashState, ['review', 'protected', 'sales_only'], true);
     $setupOnly = $cashState === 'setup' && ! $accounting['ok'] && ! $accounting['orders'];
     $cashLabel = match ($cashState) {
         'protected' => 'Funds verified',
+        'sales_only' => 'Payouts paused',
         'stale' => 'Check overdue',
         'review' => ($cashControl['waiting_for_reserve'] ?? false) ? 'Refund deposit pending' : 'Review required',
         default => 'Setup needed',
