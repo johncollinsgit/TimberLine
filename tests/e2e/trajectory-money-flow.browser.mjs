@@ -16,7 +16,10 @@ await mkdir(evidence,{recursive:true});await writeFile(join(dir,'db.sqlite'),'')
 const env={...process.env,APP_ENV:'testing',APP_DEBUG:'false',APP_URL:origin,APP_KEY:'base64:MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI=',APP_CONFIG_CACHE:join(dir,'config.php'),DB_CONNECTION:'sqlite',DB_DATABASE:join(dir,'db.sqlite'),DB_URL:'',DATABASE_URL:'',CACHE_STORE:'array',SESSION_DRIVER:'database',SESSION_SECURE_COOKIE:'false',SESSION_DOMAIN:'',MAIL_MAILER:'array',QUEUE_CONNECTION:'sync',LOG_CHANNEL:'null',BCRYPT_ROUNDS:'4',TRAJECTORY_ENABLED:'true',TRAJECTORY_AI_ENABLED:'false',NIGHTWATCH_ENABLED:'false',TELESCOPE_ENABLED:'false',PULSE_ENABLED:'false'};
 // Keep the fixture, report server, and browser on the same reporting day even
 // when the suite runs across midnight in the reporting workspace's timezone.
-const reportingTime = new Date();
+// Choose a day with two earlier dates in this calendar year for the lender cutoffs.
+// A session cookie must survive even when the fixture predates the browser.
+const reportingTime = new Date('2026-12-16T17:00:00Z');
+env.SESSION_EXPIRE_ON_CLOSE = 'true';
 const testClock = join(dir, 'clock.php');
 await writeFile(testClock, `<?php
 require_once getenv('TRAJECTORY_FIXTURE_AUTOLOAD');
@@ -307,6 +310,10 @@ try{
    await cardDetail.locator('.tr-card-detail > summary').click();
    await expect(cardDetail.locator('.tr-card-change')).toContainText('$319.02 higher since January 1');await expect(cardDetail.locator('.tr-card-equation')).toContainText('$1,319.02');
    await expect(cardDetail).toContainText('Fictional reconstructed opening');await expect(cardDetail).not.toContainText('Fictional pending card purchase');
+   // The balance check renders above the card and can move its buttons after
+   // the dashboard finishes. Wait for the checked state before each click.
+   const checkedCard=page.locator('.tr-live-cards [data-action="card-check"]');
+   await expect(checkedCard).toHaveText('Check again');
    const cardRequest=page.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/evidence'));
    await cardDetail.getByRole('button',{name:'View other card purchases, net',exact:true}).click();
    const cardSent=(await cardRequest).postDataJSON();assert.equal(cardSent.credit_movement,true);assert.equal(cardSent.account_id,fixture.detail_card_id);
@@ -324,6 +331,7 @@ try{
    await expect(page.locator('#tr-content')).toHaveAttribute('aria-busy','false');
    const allPurchases=cardDetail.getByRole('button',{name:'View other card purchases, net',exact:true});
    await expect(allPurchases).toHaveAttribute('data-ids',new RegExp('\\b'+fixture.detail_card_ids['older-unallocated']+'\\b'));
+   await expect(checkedCard).toHaveText('Check again');
    await allPurchases.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
    await expect(allPurchases).toBeInViewport({ratio:1});
    await allPurchases.click({trial:true});

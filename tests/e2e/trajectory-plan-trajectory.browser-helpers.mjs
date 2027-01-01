@@ -256,6 +256,7 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
   await plan.locator('.mp-result [data-personal-jump]').click();
   await wizard.locator('[name="pt-runway-method"]').selectOption('monthly');
   await wizard.locator('[name="pt-runway-opening"]').fill('3141.59');
+  assert.ok(Number.isSafeInteger(report.monthly.expected_income_cents), 'The monthly preview needs a completed day of income history');
   await expect(estimates).toHaveCount(12);
   await wizard.locator('[data-action="pt-runway-clear"]').click();
   await expect(wizard.locator('[name="pt-runway-opening"]')).toHaveValue('');
