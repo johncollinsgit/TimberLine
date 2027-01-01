@@ -310,6 +310,10 @@ try{
    await cardDetail.locator('.tr-card-detail > summary').click();
    await expect(cardDetail.locator('.tr-card-change')).toContainText('$319.02 higher since January 1');await expect(cardDetail.locator('.tr-card-equation')).toContainText('$1,319.02');
    await expect(cardDetail).toContainText('Fictional reconstructed opening');await expect(cardDetail).not.toContainText('Fictional pending card purchase');
+   // The balance check renders above the card and can move its buttons after
+   // the dashboard finishes. Wait for the checked state before each click.
+   const checkedCard=page.locator('.tr-live-cards [data-action="card-check"]');
+   await expect(checkedCard).toHaveText('Check again');
    const cardRequest=page.waitForRequest(request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/evidence'));
    await cardDetail.getByRole('button',{name:'View other card purchases, net',exact:true}).click();
    const cardSent=(await cardRequest).postDataJSON();assert.equal(cardSent.credit_movement,true);assert.equal(cardSent.account_id,fixture.detail_card_id);
@@ -327,6 +331,7 @@ try{
    await expect(page.locator('#tr-content')).toHaveAttribute('aria-busy','false');
    const allPurchases=cardDetail.getByRole('button',{name:'View other card purchases, net',exact:true});
    await expect(allPurchases).toHaveAttribute('data-ids',new RegExp('\\b'+fixture.detail_card_ids['older-unallocated']+'\\b'));
+   await expect(checkedCard).toHaveText('Check again');
    await allPurchases.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
    await expect(allPurchases).toBeInViewport({ratio:1});
    await allPurchases.click({trial:true});

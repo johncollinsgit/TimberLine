@@ -50,7 +50,9 @@ and planning scenarios. January 1 had collapsed both statement cutoffs,
 put a reconstructed opening and current card balance on the same day,
 and left no completed day of income. The Plan walkthrough in
 `trajectory-plan-trajectory.browser-helpers.mjs` now verifies that the
-income basis exists before checking all 12 months. Chromium and WebKit
+income basis exists before checking all 12 months. The money flow walkthrough
+also waits for the balance panel above the purchase buttons to finish its
+check before opening annual and all-time evidence. Chromium and WebKit
 passed the money flow and focused planning suites locally. Protected
 checks and release verification are pending. Customer calculations and
 the separate seasonal Home scenario retain their existing behavior.
