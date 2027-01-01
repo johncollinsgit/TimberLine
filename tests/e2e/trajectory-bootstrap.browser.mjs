@@ -32,11 +32,14 @@ const env={...process.env,APP_ENV:'testing',APP_DEBUG:'false',APP_URL:origin,APP
 let server,browser;
 const checks=[];await mkdir('/tmp/trajectory-clarity-qa',{recursive:true});
 try{
- if(homeFixture){
+ // The ledger requires a completed income day and a distinct January opening
+ // balance, current observation and lender cutoffs. Keep seasonal Home data separate.
+ const fixtureTime=homeFixture?'2026-11-30T17:00:00Z':includesPlan?'2026-12-16T17:00:00Z':null;
+ if(fixtureTime){
   // A browser running after the frozen fixture date would discard a dated session cookie.
   env.SESSION_EXPIRE_ON_CLOSE='true';
   // The same application clock applies to the disposable seed and its HTTP requests.
-  await writeFile(join(dir,'season-clock.php'),`<?php require_once ${JSON.stringify(join(base,'vendor/autoload.php'))}; Illuminate\\Support\\Carbon::setTestNow('2026-11-30 17:00:00 UTC');`);
+  await writeFile(join(dir,'season-clock.php'),`<?php require_once ${JSON.stringify(join(base,'vendor/autoload.php'))}; Illuminate\\Support\\Carbon::setTestNow('${fixtureTime}');`);
   await writeFile(join(dir,'season-clock.ini'),'auto_prepend_file='+JSON.stringify(join(dir,'season-clock.php'))+'\n');
   env.PHP_INI_SCAN_DIR=[process.env.PHP_INI_SCAN_DIR||'',dir].join(delimiter);
  }
@@ -147,6 +150,7 @@ try{
  await expect.poll(async()=>{try{return(await fetch(origin+'/up')).ok;}catch{return false;}}).toBe(true);
  for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   browser=await engine.launch();const context=await browser.newContext({reducedMotion:'reduce',hasTouch:name==='webkit' && includesPlan});
+  if(includesPlan)await context.clock.setFixedTime(new Date(fixtureTime));
   await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   const csrf=(await(await context.request.get(origin+'/login')).text()).match(/<meta name="csrf-token" content="([^"]+)"/)?.[1];assert.ok(csrf);
   assert.ok((await context.request.post(origin+'/login',{form:{email:'flow@fixture.invalid',password:'Fictional-flow-only-2028!',_token:csrf},headers:{Accept:'application/json'}})).ok());
