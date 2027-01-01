@@ -180,7 +180,7 @@ test('storefront birthday payload reflects activated reward state correctly', fu
         ->assertOk()
         ->assertJsonPath('ok', true)
         ->assertJsonPath('data.reward.issuance.reward_code', (string) $issuance->reward_code)
-        ->assertJsonPath('data.reward.issuance.discount_title', 'Birthday Candle Cash 2026 #1')
+        ->assertJsonPath('data.reward.issuance.discount_title', 'Birthday Candle Cash '.$issuance->cycle_year.' #1')
         ->assertJsonPath('data.reward.issuance.apply_path', '/discount/'.rawurlencode((string) $issuance->reward_code).'?redirect='.rawurlencode('/cart?forestry_reward_code='.rawurlencode((string) $issuance->reward_code).'&forestry_reward_kind=birthday'))
         ->assertJsonPath('data.reward.issuance.discount_sync_status', 'synced')
         ->assertJsonPath('data.reward.issuance.is_activated', true)
