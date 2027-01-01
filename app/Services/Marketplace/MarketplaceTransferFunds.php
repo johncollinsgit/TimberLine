@@ -59,20 +59,27 @@ class MarketplaceTransferFunds
         }
         $balance = $client->get(MarketplaceSupplierTransfers::API.'balance');
         abort_unless($balance->successful() && $balance->json('livemode') === $this->platform->live(), 409, self::BALANCE_ERROR);
-        $available = $this->availableUsd($balance->json('available'));
+        $available = $this->availableUsd($balance->json('available'), allowDebit: $amount === 0);
         $prefunding = $balance->json('refund_and_dispute_prefunding');
         abort_unless($prefunding === null || is_array($prefunding), 409, self::BALANCE_ERROR);
         $refunds = $this->availableUsd($prefunding['available'] ?? []) ?? 0;
 
         // Stripe restricts prefunding to refunds and disputes. Even a surplus cannot pay a maker.
         $paymentsReserve = max(0, $reserve - $refunds);
-        abort_unless($available !== null && $available - $amount - $sending >= $paymentsReserve, 409, self::BALANCE_ERROR);
+        if ($amount === 0 && $available !== null && $available < 0 && $sending === 0 && $paymentsReserve === 0) {
+            // Only card entry can use sales-only coverage. Recheck the ledger and fee evidence after the quote.
+            $control = app(MarketplaceCashControl::class);
+            abort_unless($control->required(), 409, self::BALANCE_ERROR);
+            $control->assertSale('stripe');
+        } else {
+            abort_unless($available !== null && $available - $amount - $sending >= $paymentsReserve, 409, self::BALANCE_ERROR);
+        }
 
         return ['last_claim' => $lastClaim, 'reserve_cents' => $reserve, 'sending_cents' => $sending,
             'available_cents' => $available, 'refund_prefunding_cents' => $refunds, 'payments_reserve_cents' => $paymentsReserve];
     }
 
-    private function availableUsd(mixed $balances): ?int
+    private function availableUsd(mixed $balances, bool $allowDebit = false): ?int
     {
         abort_unless(is_array($balances) && array_is_list($balances), 409, self::BALANCE_ERROR);
         $usd = null;
@@ -81,7 +88,7 @@ class MarketplaceTransferFunds
                 continue;
             }
             $amount = $balance['amount'] ?? null;
-            abort_unless($usd === null && is_int($amount) && $amount >= 0, 409, self::BALANCE_ERROR);
+            abort_unless($usd === null && is_int($amount) && ($allowDebit || $amount >= 0), 409, self::BALANCE_ERROR);
             $usd = $amount;
         }
 

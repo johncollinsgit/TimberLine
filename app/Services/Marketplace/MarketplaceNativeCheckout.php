@@ -43,7 +43,7 @@ class MarketplaceNativeCheckout
         if ($cash->required()) {
             if (! $cash->configured()) {
                 $reasons[] = 'Verify the dedicated marketplace funds account and card checkout.';
-            } elseif ($beforeLaunch && ! $settings->checkout_enabled && $cash->status()['state'] !== 'protected') {
+            } elseif ($beforeLaunch && ! $settings->checkout_enabled && ! $cash->acceptsPayments()) {
                 $reasons[] = self::RESERVE_UNVERIFIED;
             }
         }

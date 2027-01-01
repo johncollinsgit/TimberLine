@@ -15,6 +15,9 @@ class MarketplaceCashControl
 {
     private const KIND = 'mm_funds_check';
 
+    // Limit the pilot exception to a small, independently verified Stripe Tax debit.
+    private const MAX_TAX_DEBIT_CENTS = 100;
+
     private const SETUP = 'Connect a dedicated Markets & Makers Stripe account.';
 
     private const REVIEW = 'Check Stripe and reconcile marketplace funds before resuming sales and payouts.';
@@ -166,8 +169,51 @@ class MarketplaceCashControl
             return $this->result('review', 'Check again after Stripe settles the deposit.', $amounts);
         }
 
+        if ($reserveGap === 0 && $protected === 0 && $pending === 0 && ! $charges['waiting']
+            && $available < 0 && $available >= -self::MAX_TAX_DEBIT_CENTS
+            && ! Operation::where('kind', MarketplaceMakerSettlements::KIND)->where('status', 'sending')->exists()
+            && $this->matchesTaxFees($client, -$available)) {
+            return $this->result('sales_only', 'Payments allowed. Cover the Stripe Tax fees before paying makers.', $amounts);
+        }
+
         return $gap ? $this->result('review', 'Cover the shortfall before resuming sales and payouts.', $amounts)
             : $this->result('protected', 'Order balances and the refund reserve are covered.', $amounts);
+    }
+
+    /** Only consecutive settled tax calculation fees on the verified Payments account qualify. */
+    private function matchesTaxFees(PendingRequest $client, int $debit): bool
+    {
+        $response = $client->get(MarketplaceSupplierTransfers::API.'balance_transactions', ['currency' => 'usd', 'limit' => 20]);
+        $rows = $response->json('data');
+        if (! $response->successful() || $response->json('object') !== 'list' || ! is_array($rows) || ! array_is_list($rows)) {
+            return false;
+        }
+
+        $seen = [];
+        foreach ($rows as $row) {
+            $id = $row['id'] ?? null;
+            $net = $row['net'] ?? null;
+            if (! is_string($id) || ! str_starts_with($id, 'txn_') || isset($seen[$id])
+                || ($row['object'] ?? null) !== 'balance_transaction' || ($row['balance_type'] ?? null) !== 'payments'
+                || ($row['type'] ?? null) !== 'stripe_fee' || ($row['currency'] ?? null) !== 'usd'
+                || ($row['status'] ?? null) !== 'available' || ! is_int($net) || $net >= 0
+                || ($row['amount'] ?? null) !== $net || ($row['fee'] ?? null) !== 0
+                || ! preg_match('/^Tax Api Calculation \(\d{4}-\d{2}-\d{2}\)$/D', (string) ($row['description'] ?? ''))) {
+                return false;
+            }
+            $seen[$id] = true;
+            $debit += $net;
+            if ($debit <= 0) {
+                return $debit === 0;
+            }
+        }
+
+        return false;
+    }
+
+    public function acceptsPayments(?array $status = null): bool
+    {
+        return in_array(($status ?? $this->status())['state'], ['protected', 'sales_only'], true);
     }
 
     private function usd(mixed $rows, ?int $empty = null): int
@@ -196,13 +242,14 @@ class MarketplaceCashControl
         $report = $this->accounting->report();
         $status = $this->status($report);
         if ($status['state'] === 'stale' || ! empty($status['waiting'])) {
-            abort_unless($this->refresh()['state'] === 'protected', 423);
+            abort_unless($this->acceptsPayments($this->refresh()), 423);
 
             return;
         }
-        abort_unless($report['ok'] && $status['state'] === 'protected', 423);
+        abort_unless($report['ok'] && $this->acceptsPayments($status), 423);
         $charges = ['pending' => $status['pending_cents'], 'fees' => $status['stripe_fees_cents'], 'waiting' => $status['waiting']];
-        abort_unless($this->coverage($this->platform->client(), $report['totals']['protected_cents'], $charges)['state'] === 'protected', 423);
+        $current = $this->coverage($this->platform->client(), $report['totals']['protected_cents'], $charges);
+        abort_unless($this->acceptsPayments($current), 423);
     }
 
     public function beforeTransfer(string $destination, int $amount, array $balance, array $orders): ?string
