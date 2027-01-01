@@ -88,6 +88,16 @@ it('shows private unread counts and inbox actions on the market without consumin
     $this->get($this->host.'/Tr')->assertDontSee('Inbox, 1 unread')->assertDontSee('Notifications, 1 unread');
 });
 
+it('keeps the activity email limit separate from profile edits on a shared network', function () {
+    ($this->asViewer)($this->owner);
+    $choice = $this->host.'/account/notifications/activity-email';
+    $this->post($this->host.'/account/profile', ['name' => 'Studio Owner'])->assertValid()->assertRedirect();
+    foreach (range(1, 12) as $attempt) {
+        $this->post($choice, ['enabled' => 0])->assertRedirect($this->host.'/account/notifications/preferences');
+    }
+    $this->post($choice, ['enabled' => 0])->assertTooManyRequests();
+});
+
 it('sends one branded activity email only for opted-in unread notices without disclosing private content', function () {
     Http::preventStrayRequests();
     Http::fake(['api.sendgrid.com/*' => Http::response([], 202)]);

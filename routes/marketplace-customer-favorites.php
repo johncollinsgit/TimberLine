@@ -17,7 +17,7 @@ Route::get('/account/notifications/counts', [NotificationController::class, 'cou
 Route::post('/account/notifications/return-study', [NotificationController::class, 'study'])
     ->middleware('throttle:12,1,mm-return-study')->name('account.notifications.study');
 Route::post('/account/notifications/activity-email', [NotificationController::class, 'activityEmail'])
-    ->middleware('throttle:12,1')->name('account.notifications.activity-email');
+    ->middleware('throttle:12,1,mm-activity-email')->name('account.notifications.activity-email');
 Route::post('/account/notifications/video-alerts', [NotificationController::class, 'videoAlerts'])
     ->middleware('throttle:30,1')->name('account.notifications.video-alerts');
 Route::post('/account/notifications/read', [NotificationController::class, 'read'])->name('account.notifications.read-all');
