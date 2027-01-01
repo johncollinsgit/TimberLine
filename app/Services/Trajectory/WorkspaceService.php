@@ -45,6 +45,13 @@ class WorkspaceService
                 unset($data['debt_payoff_method'], $data['debt_extra_cents'], $data['debt_payoff_version']);
                 $data = [...$data, ...$changes];
             }
+            $planVersion = $data['monthly_plan_version'] ?? null;
+            unset($data['monthly_plan_version']);
+            if ($space->kind === 'household' && array_intersect(['income_expectations', 'income_categories', 'flexible_monthly_cents'], array_keys($data))) {
+                $current = (int) ($space->settings['monthly_plan_version'] ?? 0);
+                abort_if($planVersion !== null && (int) $planVersion !== $current, 409, 'Your monthly plan changed. Close the editor and refresh before saving again.');
+                $data['monthly_plan_version'] = $current + 1;
+            }
             if (isset($data['income_categories'])) {
                 // Never remove a category that is still used by historical records.
                 $data['income_categories'] = [...($space->settings['income_categories'] ?? []), ...$data['income_categories']];
@@ -55,7 +62,12 @@ class WorkspaceService
             if ($payoff && ! $data && $space->name === $name) {
                 return $payoff->current($space);
             }
-            $space->update(['name' => $name, 'settings' => [...($space->settings ?? []), ...$data]]);
+            $settings = [...($space->settings ?? []), ...$data];
+            // A cleared override must also disappear for consumers checking array_key_exists.
+            if ($space->kind === 'household' && array_key_exists('flexible_monthly_cents', $data) && $data['flexible_monthly_cents'] === null) {
+                unset($settings['flexible_monthly_cents']);
+            }
+            $space->update(['name' => $name, 'settings' => $settings]);
             Event::create(['space_id' => $space->id, 'actor_id' => $user->id, 'action' => 'workspace_settings', 'before' => $before, 'after' => $space->only(['name', 'settings'])]);
 
             return $payoff?->current($space);

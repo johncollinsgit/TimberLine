@@ -404,6 +404,7 @@ class DashboardService
                 ...($household ? [
                     'debt_payoff' => app(DebtPayoffPlanService::class)->current($space),
                     'household_trajectory' => $household,
+                    'monthly_plan_version' => $space->settings['monthly_plan_version'] ?? 0,
                     'household_runway' => app(HouseholdRunwayService::class)->build($space, $viewer, $accounts, $records, $entries, $household,
                         [...$runwayBaseline, 'complete_debt_balances' => $forecastDebts !== [] && ! $planning['debt_strategy']['missing'] && count($forecastDebts) === count($debts)], $today),
                 ] : []),

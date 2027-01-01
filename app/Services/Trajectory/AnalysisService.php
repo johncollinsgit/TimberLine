@@ -157,6 +157,7 @@ class AnalysisService
             'summary' => ['inflow_cents' => $selectedAvailable ? (int) $selected['receipts']->sum('amount_cents') : null,
                 'recorded_spending_cents' => $selectedAvailable ? -(int) $selected['expenses']->sum('amount_cents') : null,
                 'spending_cents' => $selectedAvailable && $selected['complete'] ? -(int) $selected['expenses']->sum('amount_cents') : null],
+            ...($space->kind === 'household' ? ['reviewed_income_cents' => $this->reviewedIncome($selected['economic'], $selectedCovered, $selectedAccounts)] : []),
             'inflows' => $inflows, 'categories' => $categories, 'periods' => $periods, 'entries' => $selectedRows,
             'category_options' => app(WorkspaceService::class)->categories($space), 'category_definitions' => $definitions,
             'program_options' => $programs->map(fn ($r) => ['id' => $r->id, 'name' => $r->name])->all(),
@@ -172,6 +173,17 @@ class AnalysisService
                     ...($programId ? ['Program figures are attributed portions, not a separate bank balance.'] : []),
                     ...($space->settings['coverage_notes'] ?? []),
                 ]))]];
+    }
+
+    /** Use the same signed, attributed income as Plan. A deposit is not necessarily earnings. */
+    private function reviewedIncome(Collection $entries, bool $covered, Collection $accounts): ?int
+    {
+        if ($accounts->contains(fn ($account) => $account->currency !== 'USD')) {
+            return null;
+        }
+        $income = app(IncomeSourceService::class)->incomeEntries($entries->where('reviewed', true));
+
+        return $covered || $income->isNotEmpty() ? (int) $income->sum('amount_cents') : null;
     }
 
     /** Historical rows support numeric comparisons; private identity is needed only for this period's DTOs. */
