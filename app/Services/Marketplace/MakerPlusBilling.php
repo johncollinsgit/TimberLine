@@ -35,6 +35,11 @@ final class MakerPlusBilling
         return $query;
     }
 
+    public function acceptingNewShops(): bool
+    {
+        return $this->available();
+    }
+
     private function available(?object $resume = null): bool
     {
         $offer = $resume ? MakerPlusOffer::accepted($resume) : MakerPlusOffer::CURRENT;

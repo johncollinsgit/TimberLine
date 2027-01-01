@@ -108,12 +108,15 @@ class ShopImportWebsite
                         }
                     }
                 }
-                if ($platform === 'Shopify' && ($path === '' || preg_match('#^/collections/[\w-]{1,180}$#D', $path))) {
+                // An unpriced line sheet can point to the same shop's public USD catalog.
+                // Never expand a product or collection link into the entire store.
+                $lineSheet = $platform === 'Shopify' && ! $items && preg_match('#^/pages/(?:wholesale-)?line-?sheet$#iD', $path);
+                if ($platform === 'Shopify' && ($lineSheet || $path === '' || preg_match('#^/collections/[\w-]{1,180}$#D', $path))) {
                     // A featured product is not the whole shop. Keep full shop and collection requests distinct.
-                    [$catalog, $partial] = $this->catalog($label, $path, $this->currency($xpath, $html), $deadline);
+                    [$catalog, $partial] = $this->catalog($label, $lineSheet ? '' : $path, $this->currency($xpath, $html), $deadline);
                     if ($catalog || ! $partial) {
                         $items = $catalog;
-                        $scope = $path === '' ? 'shop' : 'collection';
+                        $scope = $lineSheet || $path === '' ? 'shop' : 'collection';
                     }
                 }
                 $logo = $profile['logo'] ?? $meta('og:image');

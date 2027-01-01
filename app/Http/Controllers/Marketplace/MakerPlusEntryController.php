@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Marketplace;
 
 use App\Services\Marketplace\MakerPlus;
+use App\Services\Marketplace\MakerPlusBilling;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MemberSession;
 use App\Services\Marketplace\PilotPolicy;
@@ -22,6 +23,7 @@ final class MakerPlusEntryController
         }
 
         return response()->view('marketplace.plus.entry', [
+            'accepting' => $shops->isEmpty() && app(MakerPlusBilling::class)->acceptingNewShops(),
             'shops' => $shops, 'signedIn' => (bool) $member, 'policy' => PilotPolicy::current(),
             'pending' => $member && $shops->isEmpty() && $member->memberships()->where('active', true)->where('role', 'owner')
                 ->whereHas('maker', fn ($query) => $query->where('status', 'pending'))->exists(),

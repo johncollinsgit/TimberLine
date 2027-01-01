@@ -365,6 +365,8 @@ Schedule::command('ai-branch:prune --apply')->dailyAt('03:40')->withoutOverlappi
 // Read-only provider reconciliation continues for accepted events while checkout is off.
 Schedule::call(fn () => app(\App\Services\Marketplace\TextEnrollment::class)->run())
     ->name('marketplace:text-confirmations')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.sms_enabled') || \App\Services\Marketplace\ReminderChannels::enabled('day_before_sms')));
+Schedule::call(fn () => app(\App\Services\Marketplace\ActivityEmails::class)->run(app(\App\Services\Marketplace\MarketplaceEventAlerts::class)))
+    ->name('marketplace:activity-emails')->everyFiveMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && config('marketplace_alerts.email_enabled'));
 Schedule::call(fn () => app(\App\Services\Marketplace\MarketplaceEventAlerts::class)->run())
     ->name('marketplace:event-alerts')->everyFifteenMinutes()->withoutOverlapping()->when(fn () => config('marketplace.enabled') && (config('marketplace_alerts.email_enabled') || config('marketplace_alerts.sms_enabled') || \App\Services\Marketplace\ReminderChannels::scheduled()));
 

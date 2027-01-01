@@ -67,6 +67,22 @@
                 <button class="button secondary" name="enabled" value="{{ $identity->video_notices_muted_at ? 1 : 0 }}">{{ $identity->video_notices_muted_at ? 'Turn on video alerts' : 'Turn off video alerts' }}</button>
             </form>
         </section>
+        @php($activityOn = app(\App\Services\Marketplace\ActivityEmails::class)->enabled($identity))
+        @if(session('activity_result'))
+            <p class="alert-result" role="status">{{ session('activity_result') }}</p>
+        @endif
+        @if($activityOn || app(\App\Services\Marketplace\MakerPlus::class)->eventEmailReady())
+            <section class="alert-card" aria-labelledby="activity-title">
+                <div class="alert-row">
+                    <h2 id="activity-title">Activity emails</h2>
+                    <form method="post" action="{{ route('marketplace.public.account.notifications.activity-email') }}">
+                        @csrf
+                        <button class="button secondary" aria-label="{{ $activityOn ? 'Turn off activity emails' : 'Turn on activity emails' }}" name="enabled" value="{{ $activityOn ? 0 : 1 }}">{{ $activityOn ? 'Turn off' : 'Turn on' }}</button>
+                    </form>
+                </div>
+                <p>Shop approval, community reviews and unread messages. Private conversations stay in your inbox.</p>
+            </section>
+        @endif
         <section class="alert-row alert-card" aria-labelledby="market-alert-title">
             <div>
                 <h2 id="market-alert-title">Market alerts</h2>

@@ -212,11 +212,18 @@
                         <input type="hidden" name="shop_preview" value="{{ $previewKey }}">
                         @if($preview['profile']['logo'])<img alt="" src="{{ $preview['profile']['logo'] }}" width="42" height="42" referrerpolicy="no-referrer">@endif
                         <small>{{ $preview['profile']['name'] ?: $preview['label'] }} · {{ $preview['platform'] }}
-                            @if(count($preview['items'])) · {{ count($preview['items']) }} product options.@endif
+                            @if(count($preview['items'])) · {{ count($preview['items']) }} {{ count($preview['items']) === 1 ? 'product option' : 'product options' }}.@endif
+                            @if(($preview['scope'] ?? '') === 'shop' && str_starts_with(parse_url($preview['url'], PHP_URL_PATH) ?? '', '/pages/'))
+                                Showing the shop’s public catalog.
+                            @endif
                             Private preview for 20 minutes.
                         </small>
                         @if(empty($preview['items']))
-                            <p>We found your shop details, but no products with USD prices. Try a product link{{ $canConnectShopify ? ' or connect Shopify' : '' }}.</p>
+                            @if(!empty($preview['partial']))
+                                <p>The full catalog was unavailable. Try a product link or upload a CSV.</p>
+                            @else
+                                <p>We found your shop details, but no products with USD prices. Try a product link{{ $canConnectShopify ? ' or connect Shopify' : '' }}.</p>
+                            @endif
                             <button type="button" class="guide-link" data-guide-go="website">Try another import</button>
                         @elseif(!empty($preview['partial']))
                             <p>{{ $preview['scope'] === 'page' ? 'Only the products on this page were available.' : 'This is a partial catalog.' }} Try a smaller collection{{ $canConnectShopify ? ' or connect Shopify' : '' }} for more.</p>
