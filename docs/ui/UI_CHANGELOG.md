@@ -1,3 +1,7 @@
+## Markets & Makers / Switching Shopify stores
+
+Opening a second Shopify store shows its current products. Makers can keep their saved draft or confirm a switch. Opening a store leaves the draft and all public listings unchanged.
+
 ## Trajectory · Personal monthly planning and daily review
 
 Personal Home compares reviewed income with net spending and opens deposits needing review. Transactions, review, bills, budgets and accounts have contextual filters. Related household pages link to the next task. Plan opens with the monthly result, the assumptions behind it and recorded activity. The owner can preview changes, save or restore history. Cash previews separate dated forecasts from twelve repeated months. The debt page brings comparisons and payment terms forward. Wider touch targets and narrow layouts support use on a phone.
