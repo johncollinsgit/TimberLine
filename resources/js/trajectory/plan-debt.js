@@ -76,7 +76,7 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
     const rows = report.inventory ?? [], other = report.balance_review ?? [];
     return `<section class="pt-panel pt-debt-inventory"><header><h2>Cards and loans</h2></header>
       ${rows.map(account).join('') || '<p>No outstanding balances have been recorded.</p>'}
-      ${other.length ? `<details class="pt-detail"><summary>Balances to review (${other.length})</summary>${other.map(account).join('')}</details>` : ''}
+      ${other.length ? `<details class="pt-detail" open><summary>Balances to review (${other.length})</summary>${other.map(account).join('')}</details>` : ''}
       <div class="pt-actions"><button type="button" data-action="add" data-kind="debt">Add a debt</button></div></section>`;
   }
   function comparison() {
@@ -87,14 +87,19 @@ export function createPlanDebt({getData, esc, precise, api, endpoint, load, getM
     const target = isAmount(core) ? core + amount : null;
     const impact = isAmount(target) ? `<div class="pt-debt-facts pt-impact">${pair('Monthly take-home with this extra',cash(target))}${isAmount(income) ? pair(target >= income ? 'Additional income needed' : 'Above the monthly target',cash(Math.abs(target-income))) : ''}</div>` : '';
     if (previewExtra !== amount) return impact + '<p class="pt-note">Compare again to see the estimate for this amount.</p>';
-    const best = report.recommendation, options = report.method_comparisons ?? [];
+    const best = report.recommendation, options = (report.method_comparisons ?? []).filter(option=>option.status==='projected');
     const name = best?.priority_name;
-    return `${impact}${best ? `<div class="pt-scenario-output"><strong>${esc(best.status === 'estimated' ? 'Suggested approach' : 'Payoff priority')} · ${esc(best.status === 'estimated' ? methods[best.method] ?? 'Review terms' : name ?? 'Review terms')}</strong>${best.status === 'estimated' && name ? `<p>First balance · ${esc(name)}${isAmount(best.rate_millis) ? ' · ' + esc(rate(best.rate_millis)) : ''}</p>` : ''}<p>${esc(best.reason ?? '')}</p></div>` : ''}
+    const unresolved = (report.missing ?? []).length;
+    const review = unresolved ? '<p class="pa-debt-note">Payoff depends on missing details. <button type="button" data-personal-jump="[data-pt-inventory]">Review balances &amp; terms →</button></p>' : '';
+    return `${review}${impact}${best ? `<div class="pt-scenario-output"><strong>${esc(best.status === 'estimated' ? 'Suggested approach' : 'Payoff priority')} · ${esc(best.status === 'estimated' ? methods[best.method] ?? 'Review terms' : name ?? 'Review terms')}</strong>${best.status === 'estimated' && name ? `<p>First balance · ${esc(name)}${isAmount(best.rate_millis) ? ' · ' + esc(rate(best.rate_millis)) : ''}</p>` : ''}<p>${esc(best.reason ?? '')}</p></div>` : ''}
       ${options.length ? `<table class="pt-table"><thead><tr><th>Approach</th><th>Projected payoff</th><th>Future interest</th></tr></thead><tbody>${options.map(o => `<tr><th scope="row">${esc(methods[o.method] ?? o.method)}</th><td>${esc(o.payoff_on ? date(o.payoff_on) : 'Beyond model horizon')}</td><td>${esc(cash(o.interest_cents))}</td></tr>`).join('')}</tbody></table><p class="pt-note">Both estimates keep rates fixed and redirect each freed payment to the next balance. They assume no new borrowing.</p>` : '<p class="pt-note">Payoff dates and total future interest need current balances, rates and payment terms.</p>'}`;
   }
   function render() {
     const current = saved();
-    return `<div class="pt-debt-charts pt-charts-grid" data-pt-debt-charts ${report?.inventory?.length ? '' : 'hidden'}>${renderDebtCharts(report,{esc,cash,rate})}</div><div data-pt-debt-trends>${renderDebtTrends(report,getData()?.household_runway?.debt_forecast,{esc,cash})}</div><section class="pt-panel pt-debt-controls"><header><h2>Payoff scenario</h2></header>
+    return `<div class="pa-debt-links"><button type="button" data-personal-jump="[data-pt-inventory]">Cards &amp; loans</button>
+      <button type="button" data-personal-jump=".pt-debt-controls">Compare payoff</button>
+      <button type="button" data-action="plan-nav" data-view="planning">Monthly plan →</button></div>
+      <div class="pt-debt-charts pt-charts-grid" data-pt-debt-charts ${report?.inventory?.length ? '' : 'hidden'}>${renderDebtCharts(report,{esc,cash,rate})}</div><div data-pt-debt-trends>${renderDebtTrends(report,getData()?.household_runway?.debt_forecast,{esc,cash})}</div><section class="pt-panel pt-debt-controls"><header><h2>Payoff scenario</h2></header>
       <div class="pt-fields"><label class="pt-field">Payoff order<select name="pt-debt-method">${Object.entries(methods).filter(([key]) => key !== 'custom' || method === 'custom').map(([key,label]) => `<option value="${key}" ${method === key ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select></label>
       <label class="pt-field">Extra per month ($)<input name="pt-debt-extra" inputmode="decimal" type="text" value="${esc(method === 'minimum' ? '0' : extra)}" ${method === 'minimum' ? 'disabled' : ''}></label></div>
       <div class="pt-actions"><button type="button" data-action="pt-debt-preview">Compare approaches</button><button class="pt-primary" type="button" data-action="pt-debt-apply">Apply to budget</button></div>

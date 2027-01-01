@@ -133,6 +133,7 @@ class HouseholdRunwayService
         })->values()->all();
 
         return ['year' => $year, 'as_of' => $today->toDateString(), 'currency' => $space->currency, 'available_cents' => $opening,
+            'pledged_cents' => $pledged,
             'monthly_cost_cents' => $monthlyCost, 'accounts' => $household['cash']['accounts'], 'months' => $months, 'bridge' => $bridge,
             'config' => $config, 'businesses' => $businesses->map->only(['id', 'name'])->values()->all(),
             'excluded_loan_candidates' => $loanCandidates->map(fn ($loan) => ['id' => $loan->id, 'date' => $loan->posted_on->toDateString(), 'amount_cents' => $loan->amount_cents, 'label' => $loan->merchant])->all(),

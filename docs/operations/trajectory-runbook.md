@@ -829,11 +829,20 @@ the evidence and offers undo while both original versions can be verified.
 
 In business cash forecast setup, open **Import a QuickBooks profit and loss report** on the Receipts step. Preview the cash or accrual report and select recurring expense lines. Compare the forecast month with its source month. Missing months and unreconciled expense detail have no spending proposal. Existing nonzero inputs take priority. Use bank history for deposits where available, and review cash purchases and scheduled debt payments separately. Choose **Use reviewed amounts in draft**, review and save the forecast, then apply the budget when ready. Each preview requests one report from the linked company.
 
+## Personal household workspace
+
+**Home** compares reviewed earnings with purchases after refunds for the selected period. The inflow total can also include deposits needing review. Open **Review deposits** to see the contributing entries. The transaction type, search and review status filters work together before pagination. The review queue can isolate suggested actions, deposits and transfers. Bill list counts cover the dates shown, including future entries. The totals retain their selected calendar month and carryover rules. Budget filters separate overages, missing targets, spending and review items. A partial budget cannot establish the household's total amount left.
+
+**Plan** always uses the whole household and the household's own calendar date. The first result compares expected take-home with scheduled commitments, medical installments and everyday spending. Savings goals and optional additional debt payments appear separately. The neighboring recorded figures cover the current month. Loan and card payments remain visible separately from spending.
+
+With all accounts selected, the owner can use **Edit monthly plan**. An empty field uses history. Zero overrides the estimate for that source. **Use history** clears the overrides in the draft. The suggested amount changes only the everyday spending field so take-home covers scheduled costs and optional goals. **Save plan** submits only the income overrides, spending override and plan version to the existing workspace endpoint. A conflicting version returns 409. Reload and compare the new amounts before reapplying edits. A successful save uses the owner audit trail and leaves category targets, cash, transactions and dated forecast settings unchanged. Debt comparisons use the same saved spending estimate even while inspecting an alternate historical basis.
+
+**Accounts** and **Cash for your forecast** separate connected USD balances from manual and imported balances. Historical duplicates stay out of these subtotals. Check the observation date independently of the sync time. Undated, stale, unsupported and missing balances prevent reliable opening cash. Confirm source evidence before changing any balances. For reconciliation, compare income to reviewed attributed income flows for the same period, net spending to expenses and allocated refunds, and the monthly target to the saved assumptions. Keep all figures and source details private.
+
 ## Household savings runway
 
-The Plan photo shows the estimated cash horizon and the extra monthly
-take-home needed to keep a month of living costs available. The two adjacent
-goals show the next confirmed bill and minimum debt payment when available.
+The three shortcuts show the cash horizon, the next confirmed bill and the minimum debt payment when available. Upcoming bills opens the month containing that bill. **Preview cash** opens the forecast directly. Choose **Dated cash forecast** for scheduled events or **Repeat my monthly plan** for the next twelve complete months before optional goals. The repeating preview requires an opening amount for the first month. Enter usable cash after reserves and savings commitments. Changing the method or selecting **Reset preview** clears the local scenario. The forecast setup has its own explicit save.
+
 Tap **Savings runway** and drag across the chart or use the arrow keys for
 each closing balance. **Try it** previews the suggested monthly amount from
 the displayed start month, including any months before the chart year.

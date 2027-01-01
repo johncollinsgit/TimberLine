@@ -82,6 +82,7 @@ class CashBalanceSourceService
         return $accounts->map(fn (Account $a): array => [
             ...$a->only(['id', 'name', 'kind', 'connection_id', 'balance_cents', 'history_start', 'observed_at', 'currency']),
             'source_type' => $this->sourceType($a),
+            ...($space->kind === 'household' ? ['observed_on' => $a->observed_at?->setTimezone($space->timezone ?: config('app.timezone'))->toDateString()] : []),
             'available_balance_cents' => $a->connection_id && $connections->get($a->connection_id)?->provider === 'simplefin'
                 ? ($connections->get($a->connection_id)->coverage['simplefin_balances'][substr($a->source_key, strlen('simplefin:'.$a->connection_id.':'))]['available_cents'] ?? null) : null,
             'current_balance_excluded' => isset($excluded[$a->id]),

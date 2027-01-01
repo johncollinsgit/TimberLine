@@ -70,8 +70,9 @@ class HouseholdTrajectoryService
         $extra = (int) ($space->settings['debt_extra_cents'] ?? 0);
         $required = $flexible === null || $foreignObligation ? null : $fixedOther + $medicalMonthly + $flexible;
         $incomeFrom = $today->subDays(90)->toDateString();
-        $hasIncomeBasis = ! empty($space->settings['income_expectations']) || $basis->contains('status', 'covered')
-            || $entries->contains(fn ($row) => $row['reviewed'] && in_array($row['flow'], HistoryService::INCOME, true) && $row['date'] >= $incomeFrom);
+        $hasIncomeHistory = $basis->contains('status', 'covered')
+            || $entries->contains(fn ($row) => $row['reviewed'] && in_array($row['flow'], HistoryService::INCOME, true) && $row['date'] >= $incomeFrom && $row['date'] < $today->toDateString());
+        $hasIncomeBasis = ! empty($space->settings['income_expectations']) || $hasIncomeHistory;
         $foreignIncome = app(IncomeSourceService::class)->incomeEntries($foreignEntries->where('reviewed', true)->where('date', '>=', $incomeFrom))->isNotEmpty();
         $partial = ($override === null && collect($history)->contains(fn ($row) => $row['status'] !== 'covered'))
             || $medical['issues'] || $planning['debt_strategy']['missing'] || $planning['tax_cash_plan_needed'];
@@ -91,6 +92,8 @@ class HouseholdTrajectoryService
                 'override_sustainable_cents' => $override === null || $foreignObligation ? null : $required,
                 'fixed_cents' => $foreignObligation ? null : $fixedOther, 'medical_installments_cents' => $medicalMonthly,
                 'flexible_cents' => $flexible, 'historical_flexible_cents' => $average,
+                'can_estimate_income' => ! $foreignIncome,
+                'has_income_history' => $hasIncomeHistory,
                 'flexible_source' => $override !== null ? 'owner_override' : 'calendar_history', 'goals_cents' => $goals, 'debt_extra_cents' => $extra,
                 'expected_income_cents' => $hasIncomeBasis && ! $foreignIncome ? $planning['expected_monthly_cents'] : null,
                 'estimate_months' => $basis->pluck('month')->values()->all(), 'history' => $history,
@@ -213,8 +216,8 @@ class HouseholdTrajectoryService
             $status = $amount === null || ! $observed || $observed->gt($today->endOfDay()) || $account->currency !== 'USD' ? 'unavailable'
                 : ($observed->lt($today->subDays(2)) ? 'stale' : 'current');
 
-            return ['id' => $account->id, 'name' => $account->name, 'balance_cents' => $amount, 'currency' => $account->currency,
-                'observed_on' => $observed?->toDateString(), 'status' => $status];
+            return ['id' => $account->id, 'name' => $account->name, 'connected' => $account->connection_id !== null, 'balance_cents' => $amount, 'currency' => $account->currency,
+                'observed_on' => $observed?->setTimezone($today->timezone)->toDateString(), 'status' => $status];
         })->values();
         $observed = $balances->where('status', '!=', 'unavailable');
         $total = $observed->isEmpty() ? null : (int) $observed->sum('balance_cents');

@@ -1,3 +1,4 @@
+import {monthlyPlan, openingCash} from './monthly-plan.js';
 import {minor} from './money.js';
 import {installmentAmounts, bridgeTarget, temporaryMedicalDraw} from './plan-scenario.js';
 import {createPlanDebt} from './plan-debt.js';
@@ -16,13 +17,13 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
   const wizard = createPlanWizard({getData, esc, precise, btn, api, endpoint, load});
   const charts = createPlanCharts({esc, format:precise, monthName, dateName});
   const debt = createPlanDebt({getData, esc, precise, api, endpoint, load,
-    getMonthlyTarget:() => spendingBasis(getData().household_trajectory.monthly).target});
+    getMonthlyTarget:() => getData().household_trajectory.monthly.sustainable_cents});
   let workspace = null, scenario, receipts, basis, saving = false;
 
   function reset() {
     if (workspace !== getData().space.id) {
       workspace = getData().space.id;
-      basis = 'history'; debt.reset();
+      basis = 'saved'; debt.reset();
       scenario = {months:6, cash:'0', medicalCash:'0', assets:new Set()};
       receipts = {key:null, count:'', edited:false};
       saving = false;
@@ -74,8 +75,8 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
     const cash = report.cash;
     const notes = {stale:'Some balances are older observations.', partial:'Some accounts have no usable balance.', unavailable:'No usable bank balance is available.', medical_review:'Some medical deposits still need to be matched to a case.'};
     const usable = cash.available_cents;
-    return `<section class="pt-panel pt-cash"><header><h2>Cash in the bank</h2></header>
-      <div class="pt-target">${esc(money(cash.observed_balance_cents))}</div><p class="pt-note">Observed household cash balances. ${esc(notes[cash.status] || '')}</p>
+    return `<section class="pt-panel pt-cash"><header><h2>Dated cash balances</h2></header>
+      <div class="pt-target">${esc(money(cash.observed_balance_cents))}</div><p class="pt-note">Dated subtotal. Accounts without a date are excluded. ${esc(notes[cash.status] || '')}</p>
       ${cash.accounts.some(a => a.status === 'stale') && cash.accounts.some(a => a.status === 'current') ? line('From current bank observations', money(cash.accounts.filter(a => a.status === 'current').reduce((sum,a) => sum + a.balance_cents,0))) : ''}
       ${line('Recorded medical reserve', money(cash.medical_reserved_cents))}
       ${line('After recorded medical reserve', money(cash.after_known_reserves_cents))}
@@ -156,14 +157,17 @@ export function createPlanTrajectory({getData, esc, precise, btn, api, endpoint,
   }
   function render(report) {
     reset();
+    if (!moneyValue(report.monthly.override_sustainable_cents)) basis = 'saved';
     const monthly = report.monthly, choice = spendingBasis(monthly), {target} = choice, income = monthly.expected_income_cents;
     const difference = moneyValue(target) && moneyValue(income) ? target - income : null;
     const extras = monthly.goals_cents + monthly.debt_extra_cents;
     return `<div class="pt-trajectory">
+      ${monthlyPlan(getData(), {esc,precise})}
       ${wizard.render()}
-      <details class="pt-plan-details" data-pt-plan-details><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 18h18M7 2l-4 4 4 4m10 4 4 4-4 4"/></svg>Income &amp; spending</summary>
+      ${openingCash(getData(), {esc,precise})}
+      <details class="pt-plan-details" data-pt-plan-details><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 18h18M7 2l-4 4 4 4m10 4 4 4-4 4"/></svg>Spending history, medical funds &amp; cash scenarios</summary>
       <div class="pt-monthly" data-pt-monthly data-space-id="${Number(getData().space.id)}">
-      <section class="pt-hero"><div><span class="pt-kicker">Monthly take-home needed</span><strong class="pt-target" data-pt-target>${esc(money(target))}</strong><p class="pt-note">Projected spending and recorded required payments, before optional savings and extra debt payoff.${getData().planning?.debt_strategy?.missing?.length ? ' Some debt payments still need current lender terms.' : monthly.status !== 'estimated' ? ' Based on incomplete records.' : ''}</p></div>
+      <section class="pt-hero"><div><span class="pt-kicker">Comparison · Monthly take-home needed</span><strong class="pt-target" data-pt-target>${esc(money(target))}</strong><p class="pt-note">Projected spending and recorded required payments, before optional savings and extra debt payoff.${getData().planning?.debt_strategy?.missing?.length ? ' Some debt payments still need current lender terms.' : monthly.status !== 'estimated' ? ' Based on incomplete records.' : ''}</p></div>
         <div class="pt-earnings">${line('Expected take-home', money(income))}<div data-pt-gap>${line(difference !== null && difference < 0 ? 'Above monthly target' : 'Additional income needed', money(difference === null ? null : Math.abs(difference)))}</div>${btn('Review income','plan-income')}</div>
       </section>
       <div class="pt-grid pt-charts-grid"><section class="pt-panel pt-history">

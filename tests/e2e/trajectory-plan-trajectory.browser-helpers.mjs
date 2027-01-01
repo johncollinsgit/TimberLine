@@ -113,7 +113,7 @@ async function checkDebtPlanning(page, origin, books, database) {
   assert.ok(previewReply.ok(), await previewReply.text());
   const preview = await previewReply.json();
   const impact = panel.locator('.pt-impact');
-  const targetWithExtra = (monthly.historical_sustainable_cents ?? monthly.sustainable_cents) + 15000;
+  const targetWithExtra = monthly.sustainable_cents + 15000;
   assert.ok(Number.isSafeInteger(monthly.expected_income_cents));
   await expect(impact).toContainText('Monthly take-home with this extra');
   await expect(impact).toContainText(money(targetWithExtra));
@@ -242,11 +242,33 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
     await expect(extra).toHaveValue('');
   }
   await wizard.getByRole('button',{name:'Change goal'}).click();
+  await plan.getByRole('button',{name:'Edit monthly plan'}).click();
+  const editor = page.locator('#tr-dialog .mp-editor');
+  await editor.locator('input[name="pay-0"]').fill('4,000.25');
+  await editor.locator('input[name="flexible"]').fill('1412.34');
+  const fixedCents = report.monthly.fixed_cents + report.monthly.medical_installments_cents;
+  await expect(editor.locator('output')).toContainText(money(fixedCents+141234));
+  await editor.locator('[data-mp-limit]').click();
+  await expect(editor.locator('output b').last()).toHaveText('$0.00');
+  await editor.locator('[data-mp-reset]').click();
+  await expect(editor.locator('input[name="flexible"]')).toHaveValue('');
+  await page.locator('#tr-dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  await plan.locator('.mp-result [data-personal-jump]').click();
+  await wizard.locator('[name="pt-runway-method"]').selectOption('monthly');
+  await wizard.locator('[name="pt-runway-opening"]').fill('3141.59');
+  await expect(estimates).toHaveCount(12);
+  await wizard.locator('[data-action="pt-runway-clear"]').click();
+  await expect(wizard.locator('[name="pt-runway-opening"]')).toHaveValue('');
+  await wizard.getByRole('button',{name:'Change goal'}).click();
   assert.ok(!requests.some(request => ['PATCH','PUT','DELETE'].includes(request.method)), 'A preview leaves the saved plan unchanged');
   const planDetails = () => plan.locator('[data-pt-plan-details]').evaluate(node => { node.open = true; });
   await planDetails();
   assert.equal(requests.filter(request => request.path.endsWith('/plan-context')).length, 1);
   assert.ok(report);
+  await expect(plan.locator('[name="pt-basis"]')).toHaveValue('saved');
+  await expect(plan.locator('[data-pt-target]')).toHaveText(money(report.monthly.sustainable_cents));
+  await expect(plan.locator('.mp-breakdown')).toContainText(money(report.monthly.flexible_cents));
+  await plan.locator('[name="pt-basis"]').selectOption('history');
   const targetCents = report.monthly.historical_sustainable_cents ?? report.monthly.sustainable_cents;
   const target = money(targetCents);
   await expect(plan.locator('[data-pt-target]')).toHaveText(target);
@@ -376,7 +398,7 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
   await planDetails();
   await expect(receipts.locator('input[name="installments"]')).toHaveValue('100');
   await expect(receipts.locator('[data-pt-allocation]')).toHaveText('34 payments of $2.92 and 66 payments of $2.91.');
-  await expect(plan.locator('[data-pt-target]')).toHaveText(target);
+  await expect(plan.locator('[data-pt-target]')).toHaveText(money(report.monthly.sustainable_cents));
   assert.equal(await financialFingerprint(database), books, 'A planning allocation leaves bank balances, postings, medical records and assets intact');
 
   for (const [action, inputName] of [['Add an asset','plan_sale_proceeds_cents'], ['Add metals','plan_net_per_item_cents']]) {
@@ -439,7 +461,7 @@ export async function checkPlanTrajectory({context, origin, width, engine, datab
   const phonePlan = legacy.locator('.vf-mobile-nav [data-tab="planning"]');
   await (await phonePlan.isVisible() ? phonePlan : legacy.locator('.tr-primary-navigation [data-tab="planning"]')).click();
   await legacy.locator('[data-pt-plan-details]').evaluate(node => { node.open = true; });
-  await expect(legacy.locator('.pt-trajectory [data-pt-target]')).toHaveText(target);
+  await expect(legacy.locator('.pt-trajectory [data-pt-target]')).toHaveText(money(report.monthly.sustainable_cents));
   await expect(legacy.locator('.pt-receipts input[name="installments"]')).toHaveValue('100');
   await checkDebtPlanning(legacy, origin, books, database);
   await legacy.close();
