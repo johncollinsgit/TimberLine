@@ -155,7 +155,7 @@ test('a confirmed recurring debt retains the cash movement and scheduled payment
     Record::create(['space_id' => $this->space->id, 'kind' => 'debt', 'name' => 'Auto loan', 'data' => ['recurring_record_id' => $schedule->id, 'confirmed' => true]]);
     $tx = ($this->postRow)('loan', 'Example Auto', -1234);
     expect($tx->flow)->toBe('debt_payment')->and($tx->reviewed)->toBeTrue();
-    $bank = ($this->postRow)('bank','Example Card',-700,['bank_card_payment' => true]);
-    $r = app(RecordService::class)->save($this->owner,$this->space,'receipt','Example notice',['merchant' => 'Example Card', 'source' => 'Autopay reminder', 'source_reference' => 'Notice', 'summary' => 'Scheduled only', 'purchased_on' => $bank->posted_on->toDateString(), 'amount_cents' => 700, 'transaction_id' => $bank->id]);
+    $bank = ($this->postRow)('bank', 'Example Card', -700, ['bank_card_payment' => true]);
+    $r = app(RecordService::class)->save($this->owner, $this->space, 'receipt', 'Example notice', ['merchant' => 'Example Card', 'source' => 'Autopay reminder', 'source_reference' => 'Notice', 'summary' => 'Scheduled only', 'purchased_on' => $bank->posted_on->toDateString(), 'amount_cents' => 700, 'transaction_id' => $bank->id]);
     expect($bank->fresh()->reviewed)->toBeFalse();
 });

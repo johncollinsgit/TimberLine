@@ -198,7 +198,7 @@ class HouseholdReviewService
         }
         $tx = Transaction::whereSpaceId($space->id)->find($record->data['transaction_id']);
         if ($tx && ! $tx->reviewed && $tx->flow === 'card_payment') {
-            $this->run($user,$space,[$tx->id => $tx->version]);
+            $this->run($user, $space, [$tx->id => $tx->version]);
         }
     }
 }
