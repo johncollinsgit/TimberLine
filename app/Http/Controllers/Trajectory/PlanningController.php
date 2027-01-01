@@ -114,6 +114,7 @@ class PlanningController extends Controller
         $data = $request->validate([
             'name' => 'sometimes|required|string|max:160',
             'income_categories' => 'sometimes|array|max:60', 'income_categories.*' => 'required|string|max:80',
+            'monthly_plan_version' => 'sometimes|required|integer|min:0',
             'income_expectations' => 'sometimes|array|max:60', 'income_expectations.*' => 'required|integer|min:0|max:100000000000',
             'flexible_monthly_cents' => 'sometimes|nullable|integer|min:0|max:100000000000',
             'debt_payoff_method' => ['required_with:debt_payoff_version', Rule::in(['minimum', 'avalanche', 'snowball', 'custom'])],

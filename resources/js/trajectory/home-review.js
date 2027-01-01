@@ -7,11 +7,17 @@ import {createTransactionReview, normalizedReviewRow, reviewRowKey, saveTransact
 import {billPromotionButton, canPromote} from './bill-promotion.js';
 
 const pageSize = 20;
+const queues = {
+  all:['All',()=>true],
+  suggested:['Suggestions',item=>item.actions.length>0],
+  deposits:['Deposits',({row})=>row.amount_cents>0 && ['unclassified_deposit','income','owner_wages','owner_distribution'].includes(row.flow)],
+  transfers:['Transfers',({row})=>transferRow(row)],
+};
 
 export function createHomeReview({getSort = () => 'newest',ledgerActions,root, api, endpoint, getContext, getReports, onRender, onChange, onEdit, dialog, field, esc, precise, notice}) {
   const sessions = new Map(), dismissed = new Set();
   let visibleItems = new Map(), detail = null;
-  let contextKey = '', page = 0, saved = null;
+  let contextKey = '', page = 0, saved = null, queue = 'all';
   const key = () => JSON.stringify(getContext());
   const reportFor = spaceId => getReports().find(report => Number(report.space.id) === spaceId);
   const definitionList = report => (report.records ?? []).filter(r => r.kind === 'category_definition').map(r => ({
@@ -31,7 +37,7 @@ export function createHomeReview({getSort = () => 'newest',ledgerActions,root, a
   function synchronizeContext() {
     if (contextKey !== key()) {
       for (const session of sessions.values()) session.reset();
-      sessions.clear(); visibleItems.clear(); dismissed.clear(); contextKey = key(); page = 0; saved = null;
+      sessions.clear(); visibleItems.clear(); dismissed.clear(); contextKey = key(); page = 0; saved = null; queue = 'all';
     }
   }
   function categorySession(spaceId) {
@@ -170,7 +176,7 @@ export function createHomeReview({getSort = () => 'newest',ledgerActions,root, a
     synchronizeContext();
     const reports = getReports(), ctx = getContext();
     const catalogs = new Map(reports.map(report => [report.space.id, definitionList(report)]));
-    const items = reports.flatMap(report => (report.transactions ?? []).flatMap(raw => {
+    const all = reports.flatMap(report => (report.transactions ?? []).flatMap(raw => {
       if ((ctx.from && raw.date < ctx.from) || (ctx.through && raw.date > ctx.through) || (ctx.account_id && raw.account_id !== Number(ctx.account_id))) return [];
       const row = normalizedReviewRow(raw, catalogs.get(report.space.id));
       const actions = transferRow(row) ? [] : (report.home_review?.[row.id] ?? []).filter(a => !dismissed.has(actionKey({row,report},a)));
@@ -178,9 +184,16 @@ export function createHomeReview({getSort = () => 'newest',ledgerActions,root, a
       if ((!raw.editable && !raw.attribution_editable && !raw.source_identity?.authorized_source) || (raw.reviewed && !actions.length && !['unmatched','changed'].includes(raw.transfer_review))) return [];
       return [{report,row,actions}];
     })).sort((a,b) => compareTransactions(a.row,b.row,getSort()) || a.report.space.id - b.report.space.id);
+    const personal = ctx.scope==='personal';
+    const items = personal ? all.filter(queues[queue][1]) : all;
+    const filters = personal && (all.length || queue!=='all') ? '<div class="pa-review-filters" role="group" aria-label="Review queue">'+
+      Object.entries(queues).map(([id,[label,match]])=>{
+        const count = all.filter(match).length;
+        return button('queue',label+' '+count,`data-queue="${id}" aria-pressed="${id===queue}" ${!count && id!=='all' && id!==queue?'disabled':''}`);
+      }).join('')+'</div>' : '';
     page = Math.min(page, Math.max(0, Math.ceil(items.length / pageSize) - 1));
     const visible = items.slice(page * pageSize, (page + 1) * pageSize);
-    ledgerActions?.setRows(visible.map(({row,report})=>({row,space:report.space.id})),JSON.stringify(['home-review',key(),page]));
+    ledgerActions?.setRows(visible.map(({row,report})=>({row,space:report.space.id})),JSON.stringify(['home-review',key(),queue,page]));
     visibleItems = new Map(visible.map(item=>[itemKey(item.report.space.id,item.row),item]));
     for (const report of reports) {
       categorySession(report.space.id).synchronize(visible.filter(item => item.report === report && !item.row.split_categories && !item.actions.some(a => a.kind === 'refund')).map(item => item.row));
@@ -188,13 +201,21 @@ export function createHomeReview({getSort = () => 'newest',ledgerActions,root, a
     const undo = reports.map(r => `<div data-home-review-space="${esc(r.space.id)}">${namespaced(categorySession(r.space.id).renderUndo())}</div>`).join('');
     const list = visible.map(renderQueueRow).join('');
     const paging = items.length > pageSize ? `<div class="tr-actions">${page ? button('previous','Previous') : ''}<span>Page ${page + 1} of ${Math.ceil(items.length / pageSize)}</span>${(page+1)*pageSize < items.length ? button('next','Next') : ''}</div>` : '';
-    return `<section class="tr-panel tr-home-review"><header class="tr-panel-head"><h2>Transaction review</h2>${transactionSortControl(getSort())}</header>${ledgerActions?.bar()??''}${undoBar()}${undo}${list || '<p class="tr-empty">No purchases need review in this period.</p>'}${paging}</section>`;
+    return `<section class="tr-panel tr-home-review"><header class="tr-panel-head"><h2>Transaction review</h2>${transactionSortControl(getSort())}</header>${filters}${ledgerActions?.bar()??''}${undoBar()}${undo}${list || (personal ? '<p class="tr-empty">No more entries to review in this group.</p>':'<p class="tr-empty">No purchases need review in this period.</p>')}${paging}</section>`;
   }
 
   async function handleClick(action, target) {
     if (!action?.startsWith('home-review-')) return false;
     synchronizeContext();
     const snapshot = key();
+    if (action === 'home-review-queue') {
+      const id = target.dataset.queue;
+      if (getContext().scope==='personal' && Object.hasOwn(queues,id)) {
+        queue=id; page=0; onRender();
+        root.querySelector('[data-queue="'+id+'"]')?.focus({preventScroll:true});
+      }
+      return true;
+    }
     if (action === 'home-review-close-details') {closeDetail(); return true;}
     if (action === 'home-review-details' || action === 'home-review-category-details') {
       const article = target.closest('[data-review-row]'), item = visibleItems.get(article?.dataset.reviewRow);

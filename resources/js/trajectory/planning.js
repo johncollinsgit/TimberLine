@@ -1,3 +1,4 @@
+import {editMonthlyPlan} from './monthly-plan.js';
 import {planOverview} from './plan-overview.js';
 import {profitLossHtml,profitLossSeries,profitMoney,profitAccountLedgerHtml} from './profit-loss.js';
 export function planningUI({getData, householdPlan, spaces, esc, money, precise, panel, btn, plot, chart, line, dialog, field, api, endpoint, minor, load, navigate, evidence, reviewBudget, render, changeAccountingBasis, exportProfitLoss, refreshProfitLoss}) {
@@ -8,7 +9,7 @@ export function planningUI({getData, householdPlan, spaces, esc, money, precise,
   const refreshContextKey=()=>[getData().space.id,getData().range.start,getData().range.end,getData().scope_filter?.account_id||'all',getData().business?.profit_loss?.requested_basis||'',profitComparison].join(':');
   const label = key => getData().workspace_settings?.income_categories?.[key] || key.replaceAll('_',' ');
   const reviewButton = (text,ids) => ids?.length ? btn(text,'plan-evidence',`data-ids="${esc(JSON.stringify(ids))}"`) : '<span class="tr-subtle">No supporting records</span>';
-  const jump = (text,tab) => btn(text,'plan-nav',`data-view="${tab}"`);
+  const jump = (text,tab) => btn(text,'plan-nav',`type="button" data-view="${tab}"`);
   const tile = (name,value,note,action) => `<div class="tr-metric"><div class="tr-kicker">${esc(name)}</div><div class="tr-number">${money(value)}</div><p class="tr-subtle">${esc(note)}</p>${action||''}</div>`;
   function summary(){
     const p=getData().planning;if(!p)return '';
@@ -17,7 +18,7 @@ export function planningUI({getData, householdPlan, spaces, esc, money, precise,
   function planning(){
     const report = getData().household_trajectory;
     if (!report) return savedPlan();
-    return householdPlan.render(report) + '<details class="pt-legacy"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Goals &amp; plan settings</summary>' + savedPlan() + '</details>';
+    return householdPlan.render(report) + (Number.isSafeInteger(report.monthly.sustainable_cents) && Number.isSafeInteger(report.monthly.expected_income_cents) ?  '<details class="pt-legacy"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h10m5 0h3"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></svg>Income sources, goals &amp; assumptions</summary>' + savedPlan() + '</details>' : '');
   }
   function savedPlan(){
     const data=getData(),p=data.planning,view=planOverview(data),d=p.debt_strategy;
@@ -69,13 +70,14 @@ export function planningUI({getData, householdPlan, spaces, esc, money, precise,
   function draw(){
     const data=getData(),p=data.planning;if(!p)return;
     const view=planOverview(data),sources=p.sources.filter(source=>source.expected_monthly_cents>0),colors=['#408c7b','#5b83c1','#9274ba','#d49450','#bd6e90','#6c974e'];
+    if(data.household_trajectory&&!document.getElementById('tr-plan-sources')&&!document.getElementById('tr-plan-outlook'))return;
     chart('tr-plan-sources','doughnut',sources.map(source=>source.label),[{data:sources.map(source=>source.expected_monthly_cents),backgroundColor:sources.map((_,index)=>colors[index%colors.length]),borderColor:'#fff',borderWidth:3}],index=>{
       const source=sources[index];dialog(source.label,`<div class="tr-row"><span>Expected / month</span><strong>${precise(source.expected_monthly_cents)}</strong></div><p class="tr-subtle">${source.user_entered?'Your entered estimate':'Estimate from reviewed income history'}</p>${reviewButton('View receipts',source.ids)}${btn('Edit expected income','plan-income')}`,null);
     },{cutout:'70%',explanation:{title:'Expected monthly income',period:data.range.start+' – '+data.range.end,basis:'Planning estimates',source:data.space.name,description:'Reviewed income history and your entered estimates. Loans, asset-sale principal and medical reimbursements are separate cash sources.'}});
     chart('tr-plan-outlook','bar',view.months.map(month=>month.label),[
       {label:'Expected income',data:view.months.map(month=>month.expected_income_cents),backgroundColor:'#408c7b',stack:'income',borderRadius:4},
       {label:'Bills & minimum debt',data:view.months.map(()=>p.fixed_monthly_cents),backgroundColor:'#5b83c1',stack:'expenses'},
-      {label:'Spending plan',data:view.months.map(()=>p.flexible_monthly_cents),backgroundColor:'#9274ba',stack:'expenses'},
+      {label:'Spending plan',data:view.months.map(()=>data.household_trajectory?.monthly.flexible_cents ?? p.flexible_monthly_cents),backgroundColor:'#9274ba',stack:'expenses'},
       {label:'Extra debt from surplus',data:view.months.map(()=>view.extra),backgroundColor:'#d49450',stack:'expenses'},
       {label:'Goals from surplus',data:view.months.map(()=>view.goals),backgroundColor:'#8aad7b',stack:'expenses',borderRadius:4},
     ],index=>void handle('plan-overview-detail',{dataset:{kind:'month',index:String(index)}}),{beginAtZero:true,stacked:true});
@@ -83,10 +85,17 @@ export function planningUI({getData, householdPlan, spaces, esc, money, precise,
   async function handle(a,target){
     if(!a.startsWith('plan-'))return false;
     const data=getData(),p=data.planning;
+    if (data.household_trajectory && ['plan-monthly-edit','plan-income','plan-costs'].includes(a)) {
+      editMonthlyPlan(data,{dialog,esc,precise,save:async body=>{
+        if (getData() !== data) throw Error('The plan has changed. Close the editor and try again.');
+        await api(endpoint('/workspace',data.space.id),'PATCH',body);
+      }});
+      return true;
+    }
     if(a==='plan-overview-detail'){
       const view=planOverview(data),kind=target.dataset.kind;
       if(kind==='income')dialog('Income sources',p.sources.map(source=>`<div class="tr-row"><span>${esc(source.label)}<small>${source.user_entered?'Your estimate':'Reviewed history'}</small></span><strong>${precise(source.expected_monthly_cents)} / month</strong>${reviewButton('Receipts',source.ids)}</div>`).join('')+btn('Edit expected income','plan-income'),null);
-      else if(kind==='costs')dialog('Planned expenses',p.fixed_records.map(row=>`<div class="tr-row"><span>${esc(row.name)}</span><strong>${precise(row.monthly_cents)}</strong>${btn('Details','edit',`data-id="${row.record_id}"`)}</div>`).join('')+`<div class="tr-row"><span>Spending plan</span><strong>${precise(p.flexible_monthly_cents)}</strong>${reviewButton('Purchases',p.flexible_ids)}</div>`,null);
+      else if(kind==='costs')dialog('Planned expenses',p.fixed_records.map(row=>`<div class="tr-row"><span>${esc(row.name)}</span><strong>${precise(row.monthly_cents)}</strong>${btn('Details','edit',`data-id="${row.record_id}"`)}</div>`).join('')+`<div class="tr-row"><span>Spending plan</span><strong>${precise(data.household_trajectory?.monthly.flexible_cents ?? p.flexible_monthly_cents)}</strong>${data.household_trajectory ? 'See spending history' : reviewButton('Purchases',p.flexible_ids)}</div>`,null);
       else if(kind==='goals')dialog('Goals from the surplus',`<div class="tr-row"><span>After expenses</span><strong>${precise(Math.max(0,view.income-view.core))}</strong></div><div class="tr-row"><span>Extra debt payment</span><strong>${precise(view.extra)} of ${precise(view.extraRequested)}</strong></div><div class="tr-row"><span>Savings goals</span><strong>${precise(view.goals)} of ${precise(view.goalsRequested)}</strong></div><div class="tr-row"><span>Unallocated surplus</span><strong>${precise(view.surplus)}</strong></div><p class="tr-subtle">Monthly planning amounts. Money is set aside only when you transfer it.</p>${jump('Manage savings goals','bills')}`,null);
       else {const month=view.months[Number(target.dataset.index)]??view.months[0];dialog(kind==='month'?month.label+' · monthly estimate':'Monthly funding',`<div class="tr-row"><span>Expected income</span><strong>${precise(view.income)}</strong></div><div class="tr-row"><span>Planned expenses</span><strong>${precise(view.core)}</strong></div><div class="tr-row"><span>${view.gap?'Savings or additional income needed':'After expenses'}</span><strong>${precise(view.gap||Math.max(0,view.income-view.core))}</strong></div><p class="tr-subtle">The current forecast holds monthly income and costs constant. These are full-month estimates; bill timing and seasonal changes can change the result.</p>${btn('Edit income','plan-income')}${btn('Edit spending','plan-costs')}`,null);}
     }
@@ -129,7 +138,9 @@ export function planningUI({getData, householdPlan, spaces, esc, money, precise,
     else if(a==='plan-profit-evidence'){await evidence({ids:JSON.parse(target.dataset.ids),economic_costs:true,economic_category:target.dataset.category});}
     else if(a==='plan-nav'){
       if(target.dataset.goal)householdPlan.rememberGoal(target.dataset.goal);
-      document.querySelector('#tr-dialog').close();navigate(target.dataset.view);
+      document.querySelector('#tr-dialog').close();
+      const month=target.dataset.month || (data?.household_trajectory && ['home-transactions','budget'].includes(target.dataset.view) ? data.household_trajectory.as_of.slice(0,7) : null);
+      navigate(target.dataset.view,{month});
     }
     else if(a==='plan-evidence'){document.querySelector('#tr-dialog').close();await evidence({ids:JSON.parse(target.dataset.ids)});}
     else if(a==='plan-income')dialog('Expected monthly income',`<p class="tr-subtle">Blank uses reviewed history. An amount replaces that source’s historical estimate. These are planning inputs, not bank transactions.</p>${p.sources.map(s=>field('income-'+s.category,s.label+' ($/month)','number',s.user_entered?s.expected_monthly_cents/100:'')).join('')}`,async v=>{const income_expectations={};p.sources.forEach(s=>{if(v.get('income-'+s.category)!=='')income_expectations[s.category]=minor(v.get('income-'+s.category));});await api(endpoint('/workspace'),'PATCH',{income_expectations});});

@@ -50,6 +50,8 @@ import './visual-finance.css';
 import './report-header.css';
 import {initTrajectoryAssistant} from './assistant-ui.js';
 import './phone-finance.css';
+import {accountsOverview,accountTags,filterTools,installPersonalTools,personalRoutes,transactionTypes} from './personal-tools.js';
+import './personal.css';
 import {canRefreshFinance, createForegroundRefresh, sameFinancialSnapshot} from './foreground-refresh.js';
 import {isVisualFinanceView,isMetadataContext,isPlanContext,isAccountsContext,isBillsContext,validateAccountsContext,validatePlanContext,visualContextPath,validateVisualContext,visualBootstrapMetadata,visualBootstrapRequest,createRangeSnapshotCache} from './bootstrap.js';
 import {createDonutExplanation} from './donut-explanation.js';
@@ -57,6 +59,7 @@ import {createDonutExplanation} from './donut-explanation.js';
 const root = document.querySelector('#trajectory');
 if (root) boot();
 function boot() {
+  installPersonalTools(root);
   const phoneNavigation = root.nextElementSibling?.matches('.vf-mobile-nav')
     ? root.nextElementSibling : root.querySelector('.vf-mobile-nav');
   if (phoneNavigation?.parentNode === root) root.after(phoneNavigation);
@@ -109,6 +112,10 @@ function boot() {
     onCurrentMonth: () => chooseMonth(calendarToday?.slice(0,7)),
   });
   function chooseMonth(month) {
+    if (!setReportMonth(month)) return;
+    void load({periodChange:true});
+  }
+  function setReportMonth(month) {
     const range = monthRange(month);
     if (!range || !calendarToday) return;
     calendarMonth = month;
@@ -118,7 +125,7 @@ function boot() {
     $('#tr-end').value = reportingRange === 'custom' ? range.end : '';
     $('#tr-date-fields').hidden = true;
     filter = {}; evidenceRows = null;
-    void load({periodChange:true});
+    return true;
   }
   function updateHomeHeader() {
     calendarToday = data?.today ?? data?.decision_support?.as_of ?? currentReports()[0]?.monthly_bills?.as_of ?? visualMetadata?.today ?? calendarToday;
@@ -135,6 +142,8 @@ function boot() {
   const householdDebtAvailable = () => scope === 'personal' && !!personalSpace && accountFilter === null;
   const isPlanView = view => view === 'planning' || view === 'debt';
   function syncSectionTabs() {
+    root.dataset.financeScope=scope;
+    root.dataset.financePage=tab;
     const homeSection = isHomeView(tab) ? 'overview' : tab;
     for (const button of sectionTabs()) {
       const section = tab === 'category-transactions' ? 'home-transactions' : tab === 'home-transactions' ? tab : homeSection;
@@ -467,7 +476,11 @@ function boot() {
       target?.focus({preventScroll:true});restoringNavigation=false;historyNavigation.sync();
     }});
   const remember=()=>{historyNavigation.push();navigation.push({});$('#tr-back').hidden=false;};
-  const navigate=(view,{primary=false}={})=>{remember();tab=view;if(primary&&view==='analysis'&&(data||visualMetadata))visualFinance.clearExploration();filter={};evidenceRows=null;if(!data||isMetadataContext(data)||view==='house'||loadedDashboardContext!==reportContext()||scope!=='both'&&(isVisualFinanceView(view)||isPlanView(view))){render();void load({reuse:true});}else render();window.scrollTo(0,0);};
+  const navigate=(view,{primary=false,month=null}={})=>{
+    remember();
+    if (month && month !== calendarMonth) setReportMonth(month);
+    else if (scope==='personal' && isFutureMonth() && isPlanView(view)) setReportMonth(calendarToday.slice(0,7));
+    tab=view;if(primary&&view==='analysis'&&(data||visualMetadata))visualFinance.clearExploration();filter={};evidenceRows=null;if(!data||isMetadataContext(data)||view==='house'||loadedDashboardContext!==reportContext()||scope!=='both'&&(isVisualFinanceView(view)||isPlanView(view))){render();void load({reuse:true});}else render();window.scrollTo(0,0);};
   const ensureFullDashboard=async()=>!isFutureMonth() && (!isMetadataContext(data)&&!!data&&loadedDashboardContext===reportContext()||await load({reuse:true,full:true}));
   const fetchEvidence=async (next,sourceId=active)=>{const batches=next.ids?.length>5000?Array.from({length:Math.ceil(next.ids.length/5000)},(_,index)=>({...next,ids:next.ids.slice(index*5000,(index+1)*5000)})):[next];return (await Promise.all(batches.map(batch=>api(endpoint('/evidence',sourceId),'POST',batch)))).flat();};
   const showTransactions = async (next) => {
@@ -572,7 +585,7 @@ function boot() {
   const ledgerActions=createLedgerActions({root,api,endpoint,dialog,field,esc,title,getReports:currentReports,getSpace:()=>active,getAccount:()=>accountFilter,getView:()=>JSON.stringify([reportContext(),tab,filter,transactionPage,transactionQuery]),refresh:load,notice});
   initCompactTransactionList({root,getContext:()=>[reportContext(),tab,visualFinance.capture()]});
   const homeReview=createHomeReview({getSort:()=>transactionSort,ledgerActions,root,api,endpoint,getReports:currentReports,getContext:()=>({
-    from:data?.range.start,through:data?.range.end,account_id:accountFilter,spaces:currentReports().map(report=>report.space),
+    scope,from:data?.range.start,through:data?.range.end,account_id:accountFilter,spaces:currentReports().map(report=>report.space),
   }),onRender:render,onChange:load,onEdit:(row,spaceId)=>transactionForm({...row,space_id:spaceId}),dialog,field,esc,precise,notice});
   const billsHome=createBillsHome({getReport:()=>data?.monthly_bills??null,esc,precise,onEdit:row=>{const record=data?.records.find(record=>record.id===row.record_id&&record.kind===row.record_kind);if(!record||record.version!==row.version){notice('These bill details changed. Refresh to review them.');return;}remember();recordForm(record.kind,record);},onEvidence:row=>showTransactions({ids:row.evidence_ids}),onManage:()=>navigate('bills'),isCurrent:report=>report?.space_id===active&&scope!=='both'&&report.month===data?.range.end.slice(0,7)});
   const combinedBillViews = new Map();
@@ -594,7 +607,7 @@ function boot() {
     } catch(error){notice(error.message);}
   }
   const budgetDetail=createBudgetDetail({root,api,endpoint,photoFor:budgetPhoto,getContext:()=>({space_id:active,scope,account_id:accountFilter,month:visualFinance.capture().budgetMonth,program_id:visualFinance.capture().program}),esc,precise,onChanged:load,notice,onEntries:(row,envelopes)=>visualFinance.openBudgetEntries(row,envelopes)});
-  const visualFinance=createVisualFinance({root,getContext:()=>({space_id:active,scope,view:tab,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,today:data?.today??data?.decision_support?.as_of??visualMetadata?.today,revision:dashboardRevision}),getSpaces:()=>spaces,api,endpoint,esc,precise,chart,transactionReview,billPromotionButton,renderBudgetComparisons,homeBills:()=>billsHome.render({calendarFirst:false}),onOpenBudget:(row,envelopes)=>budgetDetail.open(row,envelopes),
+  const visualFinance=createVisualFinance({root,filterTools,getContext:()=>({space_id:active,scope,view:tab,account_id:accountFilter,from:data?.range.start??visualMetadata?.range.start,through:data?.range.end??visualMetadata?.range.end,today:data?.today??data?.decision_support?.as_of??visualMetadata?.today,revision:dashboardRevision}),getSpaces:()=>spaces,api,endpoint,esc,precise,chart,transactionReview,billPromotionButton,renderBudgetComparisons,homeBills:()=>billsHome.render({calendarFirst:false}),onOpenBudget:(row,envelopes)=>budgetDetail.open(row,envelopes),
     onBeforeChange:remember,onChange:()=>render(),onChanged:load,onCategorySaved:refreshSavedCategory,onNavigate:(view,rememberStep=true)=>{if(rememberStep)navigate(view);else{tab=view;filter={};evidenceRows=null;render();window.scrollTo(0,0);}},
     onReviewTransaction:row=>{if(!data){notice('Editing details are still loading. Try again in a moment.');return;}if(row.editable)transactionForm(row);else void showTransactions({ids:[row.id],economic_costs:true});},
     onEditBudget:()=>navigate('budget-targets'),onAddDefinition:()=>void definitionForm().catch(error=>notice(error.message)),onAsk:()=>assistant.openChat(),onClearAccount:()=>{accountFilter=null;filter={};evidenceRows=null;navigation.length=0;$('#tr-back').hidden=true;void load();},notice});
@@ -651,11 +664,14 @@ function boot() {
     if(isHomeView(tab)) $('#tr-context').textContent=date(data.range.start)+' – '+date(data.range.end)+' · Recorded activity';
     if(tab==='house' && data.house) $('#tr-context').textContent='Latest observations · As of '+data.house.as_of;
     labels.house='House';
-    if (data.household_trajectory) labels.planning='Your plan';
+    if (data.household_trajectory) {
+      labels.planning='Your plan';
+      if (isPlanView(tab)) $('#tr-context').textContent='Household · As of '+date(data.household_trajectory.as_of);
+    }
     $('#tr-page-title').textContent=tab==='home-transactions'||tab==='category-transactions'?'Transactions':isHomeView(tab)?'Home':tab==='welcome'?'Get started':labels[tab];
     const visualFailure=scope!=='both'&&isVisualFinanceView(tab)&&bootstrapError;
     const viewContent=visualFailure&&!visualFinance.getReport()?`<section class="vf-error" role="alert"><h2>This financial view could not update</h2><p>${esc(bootstrapError)}</p>${btn('Try again','bootstrap-retry')}</section>`:(views[tab]||combinedOnly)();
-    $('#tr-content').innerHTML=(visualFailure&&visualFinance.getReport()?`<p class="tr-data-note" role="status">The figures could not update: ${esc(bootstrapError)}. Showing the previously loaded, dated projection. ${btn('Try again','bootstrap-retry')}</p>`:'')+viewContent;
+    $('#tr-content').innerHTML=(visualFailure&&visualFinance.getReport()?`<p class="tr-data-note" role="status">The figures could not update: ${esc(bootstrapError)}. Showing the previously loaded, dated projection. ${btn('Try again','bootstrap-retry')}</p>`:'')+(scope==='personal' && !accountFilter ? personalRoutes(tab) : '')+viewContent;
     if(isTransactionList()||tab==='home-review')ledgerActions.sync();
     else ledgerActions.setRows([],tab);
     mobile?.syncControls();
@@ -753,7 +769,7 @@ function boot() {
   function debtView() {
     if (scope !== 'personal') return panel('Household debt', '<p class="tr-subtle">Open a Personal workspace to review household cards, loans and payoff options.</p>');
     if (accountFilter !== null) return liveCards.html(true)+panel('Household debt uses all accounts', '<p class="tr-subtle">Choose all accounts to review balances and compare payoff options.</p>', btn('Show all accounts','account-filter-clear'));
-    return isPlanContext(data) && data.household_trajectory ? liveCards.html(true)+householdPlan.renderDebt() : empty('Loading your household debt…');
+    return isPlanContext(data) && data.household_trajectory ? householdPlan.renderDebt()+liveCards.html(true) : empty('Loading your household debt…');
   }
   function wholeSpacePlanNotice(){return panel('Your monthly plan uses all accounts',`<p class="tr-subtle">You are viewing ${esc(data.scope_filter?.label||'one account')}. A single account does not establish the household’s income need, budget or business funding capacity. Choose all accounts to review those plans.</p>`,btn('Show all accounts','account-filter-clear'));}
   const householdLabels={take_home_income:'Take home income',owner_draws:'Owner draws from business',employee_pay:'Employee take home pay',metals_sold:'Metals sold to date',personal_credit_cards:'Owed on personal credit cards',interest_paid:'Interest paid',interest_charged:'Interest charged'};
@@ -839,9 +855,10 @@ function boot() {
     if(filter.date)rows=rows.filter(t=>t.date===filter.date);
     if(filter.review){rows=rows.filter(t=>!t.reviewed||['unmatched','changed'].includes(t.transfer_review));if(!filter.ids&&!filter.date)rows=rows.filter(t=>t.date>=data.range.start&&t.date<=data.range.end);}
     if(filter.ids)rows=rows.filter(t=>filter.ids.includes(t.id));
+    if(tab==='home-transactions' && filter.type && Object.hasOwn(transactionTypes,filter.type))rows=rows.filter(transactionTypes[filter.type][1]);
     if(tab==='home-transactions'&&transactionQuery){
       const term=transactionQuery.trim().toLocaleLowerCase();
-      rows=rows.filter(row=>[row.date,row.merchant,row.category,row.source_identity?.account_name,row.space_label].some(value=>String(value??'').toLocaleLowerCase().includes(term)));
+      rows=rows.filter(row=>[row.date,row.merchant,row.category,title(row.category||''),row.source_identity?.account_name,row.space_label,Number.isSafeInteger(row.amount_cents)?(Math.abs(row.amount_cents)/100).toFixed(2):''].some(value=>String(value??'').toLocaleLowerCase().includes(term)));
     }
     rows.sort((left,right)=>compareTransactions(left,right,transactionSort));
     return rows;
@@ -851,6 +868,7 @@ function boot() {
     const listContext=JSON.stringify([reportContext(),tab]);
     if(transactionListContext!==listContext){transactionListContext=listContext;transactionPage=0;transactionQuery='';}
     let rows=filteredTransactions();
+    const pending = homeList ? rows.filter(row=>row.date>=data.range.start && row.date<=data.range.end && (!row.reviewed || ['unmatched','changed'].includes(row.transfer_review))).length : 0;
     const count=rows.length, pages=Math.ceil(count/transactionPageSize);
     if(homeList){
       transactionPage=Math.min(Math.max(0,pages-1),transactionPage);
@@ -858,17 +876,20 @@ function boot() {
     }
     legacyReviewRows=rows;
     const review=scope==='both'?{render:()=>'',renderUndo:()=>''}:transactionReview;
-    ledgerActions.setRows(rows.map(row=>({row,space:row.space_id||active})),JSON.stringify([listContext,transactionQuery,transactionPage]));
+    ledgerActions.setRows(rows.map(row=>({row,space:row.space_id||active})),JSON.stringify([listContext,filter,transactionQuery,transactionPage]));
     const body=ledgerActions.bar({toggleSelection:true})+renderLegacyTransactionLedger({ledgerActions,rows,scope,active,filter,quickActions:homeList,transactionReview:review,esc,title,date,evidenceMoney,btn,empty,billPromotionButton});
     const receiptVisible=row=>row.data.purchased_on>=data.range.start&&row.data.purchased_on<=data.range.end&&
       (accountFilter===null||data.transactions.some(transaction=>transaction.id===row.data.transaction_id));
     const receipts=scope==='both'?[]:data.records.filter(r=>r.kind==='receipt' && receiptVisible(r));
-    const search=homeList?`<form class="tr-transaction-search" role="search" id="tr-transaction-search"><label><span class="sr-only">Merchant, account or category</span><input type="search" name="query" enterkeyhint="search" value="${esc(transactionQuery)}" placeholder="Search"></label><button type="submit" aria-label="Search"><svg class="tr-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search</span></button></form>`:'';
+    const search=homeList?`<form class="tr-transaction-search" role="search" id="tr-transaction-search"><label><span class="sr-only">Merchant, account, date, amount or category</span><input type="search" name="query" enterkeyhint="search" value="${esc(transactionQuery)}" placeholder="Search"></label><button type="submit" aria-label="Search"><svg class="tr-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><span>Search</span></button></form>`:'';
     const paging=homeList&&pages>1?`<div class="tr-transaction-pagination" role="group" aria-label="Transaction pages">${btn('Previous','home-list-prev',transactionPage===0?'disabled':'')}<span>${transactionPage*transactionPageSize+1}–${Math.min(count,(transactionPage+1)*transactionPageSize)} of ${count}</span>${btn('Next','home-list-next',transactionPage+1>=pages?'disabled':'')}</div>`:'';
-    const pending = homeList && count <= transactionPageSize
-      ? rows.filter(row=>!row.reviewed || ['unmatched','changed'].includes(row.transfer_review)).length : 0;
+    const typePicker = homeList && scope==='personal' ? `<div class="pa-ledger-type">
+      <select aria-label="Transaction type" data-transaction-type><option value="">All types</option>
+      ${Object.entries(transactionTypes).map(([value,[label]])=>`<option value="${value}" ${filter.type===value?'selected':''}>${label}</option>`).join('')}</select>
+      <span aria-live="polite">${count} ${count===1?'entry':'entries'}</span>
+      ${transactionQuery||filter.type?'<button type="button" data-action="ledger-reset-filter">Reset</button>':''}</div>` : '';
     const tools=`<div class="tr-transaction-tools">${search}<div class="tr-transaction-filters" role="group" aria-label="Transaction filter">${btn('All','clear',`aria-label="All transactions" aria-pressed="${!filter.review}"`)}${btn('Needs review','review',`aria-label="Needs review" aria-pressed="${!!filter.review}" ${pending ? `data-count="${pending}"` : ''}`)}</div>${transactionSortControl(transactionSort)}${scope!=='both'?'<details class="tr-account-menu tr-transaction-more"><summary><span>More</span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></summary><div class="tr-account-menu-list">'+btn('Match transfers','reconciliation')+btn('Import statement','import')+'</div></details>':''}</div>`;
-    return `<section class="tr-panel tr-transaction-panel" aria-label="${homeList?'Transactions':'Review transactions'}">${tools}${homeList?'':reviewSuggestions()}${body}${paging}</section>`+liveCards.html()+(scope!=='both'?panel('Receipt research',receipts.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><p class="tr-subtle">${esc(r.data.summary)}</p><div class="tr-source">${esc(r.data.source)} · ${esc(r.data.purchased_on)} · ${r.data.transaction_id?'Matched statement #'+r.data.transaction_id:'Not matched to a posted purchase'}</div></div><div>${money(r.data.amount_cents)} ${btn('Review receipt','edit',`data-id="${r.id}"`)}</div></div>`).join('')||empty('Receipts explain existing purchases; they never create a second expense.'),btn('Add receipt evidence','add','data-kind="receipt"')):'');
+    return `<section class="tr-panel tr-transaction-panel" aria-label="${homeList?'Transactions':'Review transactions'}">${typePicker}${tools}${homeList?'':reviewSuggestions()}${body}${paging}</section>`+liveCards.html()+(scope!=='both'?panel('Receipt research',receipts.map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><p class="tr-subtle">${esc(r.data.summary)}</p><div class="tr-source">${esc(r.data.source)} · ${esc(r.data.purchased_on)} · ${r.data.transaction_id?'Matched statement #'+r.data.transaction_id:'Not matched to a posted purchase'}</div></div><div>${money(r.data.amount_cents)} ${btn('Review receipt','edit',`data-id="${r.id}"`)}</div></div>`).join('')||empty('Receipts explain existing purchases; they never create a second expense.'),btn('Add receipt evidence','add','data-kind="receipt"')):'');
   }
   function bills() {
     const scheduleRecords=data.records.filter(r=>r.kind==='recurring');
@@ -965,10 +986,14 @@ function boot() {
       return `<article class="tr-bank-card"><div class="tr-bank-card-head"><div><span class="tr-bank-card-provider">${esc(bankProviderName(c.provider))}</span><h3>${esc(c.institution_name||'Connected bank feed')}</h3></div><span class="tr-pill">${c.status==='mapping_required'?'Needs owners':esc(title(c.status))}</span></div><div class="tr-bank-card-balance"><span>${linked.length} ${linked.length===1?'account':'accounts'} connected</span><strong>${linked.length===1?precise(linked[0].balance_cents):linked.length+' accounts'}</strong></div><p class="tr-subtle">Last update ${esc(synced)}${esc(bankHistoryStatus(c))}</p>${c.provider==='simplefin'&&c.status==='needs_attention'?'<p class="tr-subtle">Review bank access or refresh limits in SimpleFIN.</p>':''}${(c.errors||[]).length?'<ul class="tr-subtle">'+c.errors.map(message=>'<li>'+esc(message)+'</li>').join('')+'</ul>':''}<div class="tr-bank-card-actions">${c.managed_here?btn('Sync','sync',`data-id="${c.id}"`)+`<details class="tr-account-menu"><summary>Manage connection</summary><div class="tr-account-menu-list">${btn('Account owners','bank-map',`data-id="${c.id}"`)}${btn('Reconnect','reconnect',`data-id="${c.id}"`)}${btn('Disconnect','disconnect',`data-id="${c.id}"`)}</div></details>`:'<span class="tr-pill">Managed by connection owner</span>'}</div></article>`;
     }).join('');
     const inactiveRows=inactiveFeeds.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution_name||'Former bank feed')}</strong><div class="tr-subtle">Not connected · Reconnect through ${esc(bankProviderName(c.provider))} to resume syncing.</div></div>${btn('Reconnect','reconnect',`data-id="${c.id}"`)}</div>`).join('');
-    const accountRows=groups.map(([kind,label,color])=>{const rows=data.accounts.filter(a=>a.kind===kind);return rows.length?`<h3>${label} <span class="tr-subtle">${rows.some(a=>!a.current_balance_excluded&&a.balance_cents==null)?'Balance incomplete':precise(rows.reduce((v,a)=>v+(a.current_balance_excluded?0:a.balance_cents),0))}</span></h3>${rows.map(a=>`<div class="tr-row"><div class="tr-account-name"><span class="tr-account-icon" style="color:${color}">${kind==='cash'?'$':kind==='credit'?'▤':'◈'}</span><div><strong>${esc(a.name)}</strong><div class="tr-source">${a.current_balance_excluded?'Historical snapshot · Excluded from current totals · ':a.connection_id?'Connected feed · ':'Manual / imported · '}${esc(data.space.kind==='household'?'Personal':data.space.name+' · Business')}${a.connection_id?' · '+esc(data.connections.find(c=>c.id===a.connection_id)?.institution_name||'Bank feed'):''} · ${esc(a.currency||'USD')}${a.available_balance_cents!==null&&a.available_balance_cents!==undefined?' · '+(a.kind==='cash'?'Available cash ':'Available at bank ')+precise(a.available_balance_cents):''} · ${a.observed_at?'Balance recorded '+date(a.observed_at):'Balance date unavailable'} · History ${a.history_start?a.history_start.slice(0,10):'not imported'}</div></div></div><div><strong>${precise(a.balance_cents)}</strong> ${btn('Activity','account-activity',`data-id="${a.id}"`)} ${btn('Rename','account-rename',`data-id="${a.id}"`)} ${!a.connection_id?btn('Update balance','account-balance',`data-id="${a.id}"`):''} ${data.space.kind==='household'&&a.kind==='cash'&&['manual','historical_import'].includes(a.source_type)?btn(a.current_balance_excluded?'Change balance source':'Choose current source','account-source',`data-id="${a.id}"`):''} ${a.current_balance_excluded?'<span class="tr-pill">History retained</span>':btn('Assign owner','plan-assign',`data-id="${a.id}"`)}</div></div>`).join('')}`:'';}).join('')||empty('Add your first account to start tracking your finances.')+btn('Guided setup','welcome-open');
+    const personal=data.space.kind==='household';
+    const accountSearch=personal?filterTools('Search accounts','Search by name or bank',[
+      ['','All accounts'],['check','Cash to check'],['connected','Connected cash'],['manual','Manual cash'],['cash','All cash'],['credit','Credit'],['loan','Loans'],['investment','Investments'],['history','Historical only']
+    ]):'';
+    const accountRows=groups.map(([kind,label,color])=>{const rows=data.accounts.filter(a=>a.kind===kind);return rows.length?`<div data-list-section><h3>${label} <span class="tr-subtle" data-account-group-total>${personal&&rows.some(a=>!a.current_balance_excluded&&a.currency!=='USD')?'Multiple currencies':rows.some(a=>!a.current_balance_excluded&&a.balance_cents==null)?'Balance incomplete':precise(rows.reduce((v,a)=>v+(a.current_balance_excluded?0:a.balance_cents),0))}</span></h3>${rows.map(a=>`<div class="tr-row" data-list-item="${accountTags(a,data.today ?? data.decision_support?.as_of)}" data-list-name="${esc([a.name,data.connections.find(c=>c.id===a.connection_id)?.institution_name].join(' '))}"><div class="tr-account-name"><span class="tr-account-icon" style="color:${color}">${kind==='cash'?'$':kind==='credit'?'▤':'◈'}</span><div><strong>${esc(a.name)}</strong><div class="tr-source">${a.current_balance_excluded?'Historical snapshot · Excluded from current totals · ':a.connection_id?'Connected feed · ':'Manual / imported · '}${esc(data.space.kind==='household'?'Personal':data.space.name+' · Business')}${a.connection_id?' · '+esc(data.connections.find(c=>c.id===a.connection_id)?.institution_name||'Bank feed'):''} · ${esc(a.currency||'USD')}${a.available_balance_cents!==null&&a.available_balance_cents!==undefined?' · '+(a.kind==='cash'?'Available cash ':'Available at bank ')+precise(a.available_balance_cents):''} · ${a.observed_at?'Balance recorded '+date(a.observed_on ?? a.observed_at):'Balance date unavailable'} · History ${a.history_start?a.history_start.slice(0,10):'not imported'}</div></div></div><div><strong>${precise(a.balance_cents)}</strong> ${btn('Activity','account-activity',`data-id="${a.id}"`)} ${btn('Rename','account-rename',`data-id="${a.id}"`)} ${!a.connection_id?btn('Update balance','account-balance',`data-id="${a.id}"`):''} ${data.space.kind==='household'&&a.kind==='cash'&&['manual','historical_import'].includes(a.source_type)?btn(a.current_balance_excluded?'Change balance source':'Choose current source','account-source',`data-id="${a.id}"`):''} ${a.current_balance_excluded?'<span class="tr-pill">History retained</span>':btn('Assign owner','plan-assign',`data-id="${a.id}"`)}</div></div>`).join('')}</div>`:'';}).join('')||empty('Add your first account to start tracking your finances.')+btn('Guided setup','welcome-open');
     const settings=`<div class="tr-grid equal">${panel('Your spending rules',`<p class="tr-subtle">You decide what counts as Bullshit Spending. Face Punched stays a separate one-time classification.</p><div class="tr-actions tr-block">${btn('Edit category defaults','profile')}</div>${data.records.filter(r=>r.kind==='rule').map(r=>`<div class="tr-row"><div><strong>${esc(r.name)}</strong><div class="tr-subtle">${esc(title(r.data.classification.category))} · Exact merchant rule</div></div>${btn('Remove','archive',`data-id="${r.id}"`)}</div>`).join('')}`)}${panel('Sharing and reminders',`<p class="tr-subtle">Personal and business permissions stay separate. Partner invitations share household finances only.</p><div class="tr-actions tr-block">${btn('Invite partner','invite')}${btn('Link business','link-spaces')}${btn('Company → household','combined')}${btn('Set up texting','sms',data.providers.sms?'':'disabled')}${btn('Email reminders','review-email')}</div><p class="tr-subtle">Review emails: ${esc(title(data.review_email?.frequency||'off'))} · ${esc(data.review_email?.email||'')}. ${data.review_email?.frequency!=='off'?'At 9 AM '+esc(data.review_email?.timezone||data.space.timezone)+(data.review_email?.frequency==='weekly'?' on Mondays':'')+', when transactions need review.':''}</p>${data.review_email?.delivery_ready===false?'<p class="tr-subtle">Email delivery needs provider setup.</p>':''}${!data.providers.sms?'<p class="tr-subtle">Text delivery is not enabled for this pilot yet.</p>':''}`)}</div>`;
-    const accountTools=`<div class="tr-bank-toolbar">${btn('Connect a bank','connect',data.providers.plaid||data.providers.simplefin?'':'disabled')}<details class="tr-account-menu"><summary>More account options</summary><div class="tr-account-menu-list">${btn('Add manual account','account')}${btn('Import statement','import')}${btn('Import Monarch history','monarch-import')}</div></details><details class="tr-account-menu tr-account-list-menu"><summary>Show accounts (${data.accounts.length})</summary><div class="tr-account-list-popover"><div class="tr-account-list-head"><strong>All accounts</strong>${btn('Add account','account')}</div>${accountRows}</div></details></div>`;
-    return `${panel('Connections',`${reminder?`<p class="tr-notice" role="status">${esc(reminder)}</p>`:''}${!data.providers.plaid&&!data.providers.simplefin?`<div class="tr-notice">${data.providers.plaid_sync?'New bank sign-ins are not enabled for this space. Existing feeds can still sync; statement imports remain available.':'Live bank connections need provider setup. Manual accounts and statement imports remain available.'}</div>`:''}<div class="tr-bank-card-grid">${connectionRows||'<div class="tr-data-note">No bank feed is connected yet. Use Connect a bank or More account options to get started.</div>'}</div>${inactiveRows?`<details class="tr-former-connections"><summary>Former connections (${inactiveFeeds.length})</summary>${inactiveRows}</details>`:''}${pending.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution||'Requested bank')}</strong><div class="tr-subtle">${esc(title(c.status||'setup required'))}<br>${esc(c.note||'')}</div></div><span class="tr-pill">Manual evidence</span></div>`).join('')}`,accountTools)}${s ? panel('Your net worth',`<div class="tr-history-intro"><div><div class="tr-number">${money(s.net_worth_cents)}</div><p class="tr-subtle">${s.net_worth_complete?'Based on recorded assets and liabilities':'Partial picture · missing or unverified coverage'}</p></div>${btn('Manage assets & debt','assets')}</div>${data.cash_history.length?'<h3>Cash balance history</h3>'+plot('tr-cash-history','Imported cash balance history','large')+'<p class="tr-subtle">Cash accounts in the balance export only. Select a date to inspect contributing balances.</p>':data.net_worth_history.length?plot('tr-account-history','Observed net worth history','large'):empty('Balance history begins with observations. Importing transactions does not invent historical account balances.')}`) + panel('Balance sheet',`<div class="tr-grid equal"><div><h3>Assets <span class="tr-positive">${money(s.assets_cents)}</span></h3><div class="tr-allocation"><i style="width:${s.assets_cents?Math.max(0,s.cash_cents/s.assets_cents*100):0}%;background:#5b9caa"></i><i style="flex:1;background:#799774"></i></div><div class="tr-row">Liquid cash<strong>${money(s.cash_cents)}</strong></div><div class="tr-row">Other recorded assets<strong>${money(s.other_assets_cents)}</strong></div></div><div><h3>Liabilities ${money(s.liabilities_cents)}</h3><p class="tr-subtle">Revolving credit, loans, and unpaid medical bills. Missing property, investments, or debts make this a partial picture.</p></div></div>`) : panel('Reporting', '<p class="tr-subtle">Cash and net worth over time</p>',btn('Load history','account-history'))}${settings}`;
+    const accountTools=`<div class="tr-bank-toolbar">${btn('Connect a bank','connect',data.providers.plaid||data.providers.simplefin?'':'disabled')}<details class="tr-account-menu"><summary>More account options</summary><div class="tr-account-menu-list">${btn('Add manual account','account')}${btn('Import statement','import')}${btn('Import Monarch history','monarch-import')}</div></details><details class="tr-account-menu tr-account-list-menu" data-filter-list><summary>Show accounts (${data.accounts.length})</summary><div class="tr-account-list-popover"><div class="tr-account-list-head"><strong>All accounts</strong>${btn('Add account','account')}</div>${accountSearch}${accountRows}</div></details></div>`;
+    return `${personal ? accountsOverview(data,esc,precise) : ''}${panel('Connections',`${reminder?`<p class="tr-notice" role="status">${esc(reminder)}</p>`:''}${!data.providers.plaid&&!data.providers.simplefin?`<div class="tr-notice">${data.providers.plaid_sync?'New bank sign-ins are not enabled for this space. Existing feeds can still sync; statement imports remain available.':'Live bank connections need provider setup. Manual accounts and statement imports remain available.'}</div>`:''}<div class="tr-bank-card-grid">${connectionRows||'<div class="tr-data-note">No bank feed is connected yet. Use Connect a bank or More account options to get started.</div>'}</div>${inactiveRows?`<details class="tr-former-connections"><summary>Former connections (${inactiveFeeds.length})</summary>${inactiveRows}</details>`:''}${pending.map(c=>`<div class="tr-row"><div><strong>${esc(c.institution||'Requested bank')}</strong><div class="tr-subtle">${esc(title(c.status||'setup required'))}<br>${esc(c.note||'')}</div></div><span class="tr-pill">Manual evidence</span></div>`).join('')}`,accountTools)}${s ? panel('Your net worth',`<div class="tr-history-intro"><div><div class="tr-number">${money(s.net_worth_cents)}</div><p class="tr-subtle">${s.net_worth_complete?'Based on recorded assets and liabilities':'Partial picture · missing or unverified coverage'}</p></div>${btn('Manage assets & debt','assets')}</div>${data.cash_history.length?'<h3>Cash balance history</h3>'+plot('tr-cash-history','Imported cash balance history','large')+'<p class="tr-subtle">Cash accounts in the balance export only. Select a date to inspect contributing balances.</p>':data.net_worth_history.length?plot('tr-account-history','Observed net worth history','large'):empty('Balance history begins with observations. Importing transactions does not invent historical account balances.')}`) + panel('Balance sheet',`<div class="tr-grid equal"><div><h3>Assets <span class="tr-positive">${money(s.assets_cents)}</span></h3><div class="tr-allocation"><i style="width:${s.assets_cents?Math.max(0,s.cash_cents/s.assets_cents*100):0}%;background:#5b9caa"></i><i style="flex:1;background:#799774"></i></div><div class="tr-row">Liquid cash<strong>${money(s.cash_cents)}</strong></div><div class="tr-row">Other recorded assets<strong>${money(s.other_assets_cents)}</strong></div></div><div><h3>Liabilities ${money(s.liabilities_cents)}</h3><p class="tr-subtle">Revolving credit, loans, and unpaid medical bills. Missing property, investments, or debts make this a partial picture.</p></div></div>`) : panel('Reporting', '<p class="tr-subtle">Cash and net worth over time</p>',btn('Load history','account-history'))}${settings}`;
   }
   function drawAccounts(){const cash=data.cash_history;chart('tr-cash-history','line',cash.map(r=>r.date),[line('Imported cash balances',cash.map(r=>r.cash_cents),'#4398ab',true)],i=>dialog('Cash balances · '+cash[i].date,`<p class="tr-subtle">${esc(cash[i].source)}</p>${Object.entries(cash[i].accounts).map(([name,value])=>`<div class="tr-row">${esc(name)}<strong>${precise(value)}</strong></div>`).join('')}`,null));const rows=data.net_worth_history;chart('tr-account-history','line',rows.map(r=>date(r.date)),[line('Recorded net worth',rows.map(r=>r.net_worth_cents??null),'#4398ab',true)]);}
   function history() {
@@ -1223,6 +1248,16 @@ function boot() {
       handler.open();
     } catch(e) {finish();throw e;}
   }
+  root.addEventListener('change',event=>{
+    if (!event.target.matches('[data-transaction-type]') || tab!=='home-transactions') return;
+    remember();filter={...filter,type:event.target.value};transactionPage=0;
+    render();root.querySelector('[data-transaction-type]')?.focus({preventScroll:true});
+  });
+  root.addEventListener('search',event=>{
+    if(event.target.matches('#tr-transaction-search input') && !event.target.value && transactionQuery){
+      transactionQuery='';transactionPage=0;render();root.querySelector('#tr-transaction-search input')?.focus({preventScroll:true});
+    }
+  },true);
   root.addEventListener('submit', async event => {
     if (event.target.matches('#tr-transaction-search')) {
       event.preventDefault();transactionQuery=new FormData(event.target).get('query')??'';transactionPage=0;
@@ -1242,6 +1277,8 @@ function boot() {
     const a=target.dataset.action,id=Number(target.dataset.id),spaceId=Number(target.dataset.spaceId)||active,r=data?.records?.find(r=>r.id===id),tx=[...(evidenceRows||[]),...(data?.review_transactions||[]),...(data?.transactions||[])].find(t=>t.id===id&&(!target.dataset.spaceId||(t.space_id||active)===spaceId));
     try {
       if(a==='card-check'){target.disabled=true;try{await liveCards.check(true);}finally{if(target.isConnected)target.disabled=false;}return;}
+      if(a==='show-recorded-month'){chooseMonth(target.dataset.month);return;}
+      if(a==='ledger-reset-filter'){transactionQuery='';transactionPage=0;filter={};render();return;}
       if(a.startsWith('ledger-')){await ledgerActions.handle(a,target);return;}
       if(a==='setup-business'){
         target.disabled=true;
@@ -1360,7 +1397,7 @@ function boot() {
       }
       else if(a==='account-balance'){
         const account=data.accounts.find(a=>a.id===id);
-        dialog('Update observed balance',`<p class="tr-subtle">${esc(account.name)} · Record the lender’s actual balance and date. This does not create a payment or change transaction history.</p>${field('balance','Observed balance','number',account.balance_cents===null?'':account.balance_cents/100)}${field('observed_on','Balance date','date',data.household_cards?.as_of||data.range.end)}`,async v=>{await api(endpoint(`/accounts/${id}`),'PATCH',{balance_cents:minor(v.get('balance')),observed_on:v.get('observed_on')});});
+        dialog('Update observed balance',`<p class="tr-subtle">${esc(account.name)} · Enter the balance and date shown on the statement. This does not create a payment or change transaction history.</p>${field('balance','Observed balance','number',account.balance_cents===null?'':account.balance_cents/100)}${field('observed_on','Balance date','date',data.household_cards?.as_of||data.range.end)}`,async v=>{await api(endpoint(`/accounts/${id}`),'PATCH',{balance_cents:minor(v.get('balance')),observed_on:v.get('observed_on')});});
       }
       else if(a==='account-activity'){await showTransactions({account_id:id});}
       else if(a==='membership')recordForm('recurring',null,{name:'Monthly medical sharing',cadence:'monthly',category:'health',expense_type:'fixed',amount_cents:0});
@@ -1395,8 +1432,8 @@ function boot() {
         dialog(`Review ${suggestion.count} ${suggestion.merchant} purchases`, `<p class="tr-subtle">${esc(suggestion.evidence)}</p><div class="tr-row"><span>Category</span><strong>${esc(title(suggestion.category))}</strong></div><div class="tr-row"><span>Purchases</span><strong>${suggestion.count} · ${precise(suggestion.amount_cents)}</strong></div><div class="tr-table-wrap tr-suggestion-transactions"><table class="tr-table"><caption>Every transaction that will be changed</caption><thead><tr><th scope="col">Date</th><th scope="col">Merchant</th><th scope="col">Amount</th></tr></thead><tbody>${rows}</tbody></table></div><p class="tr-subtle">This applies the shown category to these exact purchases only. It does not create a rule for future purchases.</p>`, async()=>{await api(endpoint('/transactions/bulk-classify',sourceId),'POST',{transactions:suggestion.transactions.map(t=>({id:t.id,version:t.version})),category:suggestion.category,flow:suggestion.flow,face_punched:suggestion.face_punched,bullshit_spending:suggestion.bullshit_spending});notice(`${suggestion.count} transactions reviewed.`);},'Apply to these purchases');
       }
       else if(a==='date')showTransactions({date:target.dataset.date});
-      else if(a==='review'){remember();transactionPage=0;tab=tab==='home-transactions'?'home-transactions':'transactions';filter={review:true};evidenceRows=null;render();}
-      else if(a==='clear'&&tab==='home-transactions'){remember();transactionPage=0;filter={};evidenceRows=null;render();}
+      else if(a==='review'){remember();transactionPage=0;tab=tab==='home-transactions'?'home-transactions':'transactions';filter={review:true,...(filter.type?{type:filter.type}:{})};evidenceRows=null;render();}
+      else if(a==='clear'&&tab==='home-transactions'){remember();transactionPage=0;filter={type:filter.type};evidenceRows=null;render();}
       else if(a==='clear')showTransactions({});
       else if(a==='reconciliation') await showTransferMatches();
       else if(a==='combined'){
@@ -1456,10 +1493,14 @@ function boot() {
       if(done===false)return;
       // The Accounts toolbar is replaced by the fresh snapshot. Keep it behind
       // the sheet until then so a newly opened menu cannot disappear on the user.
-      if(tab==='accounts'&&modal.open&&formAction===action){
+      if((tab==='accounts'||modal.querySelector('.mp-editor'))&&modal.open&&formAction===action){
         save.textContent='Updating…';
-        await load();
-        if(formAction===action)modal.close();
+        const monthly=!!modal.querySelector('.mp-editor');
+        const refreshed=await load();
+        if(formAction===action){
+          modal.close();
+          if(monthly)notice(refreshed===false?'Saved. Refresh to read your monthly plan.':'Monthly plan saved.');
+        }
       }else{
         if(formAction===action)modal.close();
         await load();
@@ -1542,7 +1583,7 @@ function boot() {
   document.addEventListener('scroll',()=>{foregroundInteraction++;},{capture:true,passive:true});
   const foregroundEligible=()=>canRefreshFinance({visible:!document.hidden,online:navigator.onLine!==false,hasData:!!data&&!isFutureMonth(),tab,scope,
     loading:$('#tr-content').getAttribute('aria-busy')==='true'||visualFinance.isBusy(),
-    editing:!!document.querySelector('dialog[open],#tr-mobile-drawer[role="dialog"],#tr-report-controls[data-open],#tr-options-toggle[aria-expanded="true"],#tr-content details[open]')||document.activeElement?.matches('input,select,textarea,[contenteditable="true"]'),
+    editing:!!document.querySelector('[data-list-item][hidden],dialog[open],#tr-mobile-drawer[role="dialog"],#tr-report-controls[data-open],#tr-options-toggle[aria-expanded="true"],#tr-content details[open]')||document.activeElement?.matches('input,select,textarea,[contenteditable="true"]'),
     linking:linkInProgress,restoring:restoringNavigation,oauth:new URLSearchParams(location.search).has('oauth_state_id'),hasMetals:!!data?.metals?.length,
     hasActiveRunway:!!(data?.household_runway?.metals?.length || data?.household_runway?.config?.use_report_income)});
   const refreshForeground=createForegroundRefresh({eligible:foregroundEligible,
@@ -1554,7 +1595,7 @@ function boot() {
           const query=dashboardPath(active).split('?')[1];
           const result=validatePlanContext(await api(endpoint('/plan-context')+'?'+query),spaces.find(row=>row.id===active),accountFilter,{range:reportingRange,from:$('#tr-start').value,through:$('#tr-end').value});
           if(!isCurrent())return false;
-          if(JSON.stringify(result.household_runway)!==JSON.stringify(data.household_runway)){
+          if(JSON.stringify([result.household_runway,result.household_trajectory,result.monthly_plan_version])!==JSON.stringify([data.household_runway,data.household_trajectory,data.monthly_plan_version])){
             data=result;
             render();
             window.scrollTo(0,position);

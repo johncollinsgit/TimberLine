@@ -1,3 +1,7 @@
+## Trajectory · Personal monthly planning and daily review
+
+Personal Home compares reviewed income with net spending and opens deposits needing review. Transactions, review, bills, budgets and accounts have contextual filters. Related household pages link to the next task. Plan opens with the monthly result, the assumptions behind it and recorded activity. The owner can preview changes, save or restore history. Cash previews separate dated forecasts from twelve repeated months. The debt page brings comparisons and payment terms forward. Wider touch targets and narrow layouts support use on a phone.
+
 ## Markets & Makers / Shop launch
 
 Shop headers frame an existing photo beside the maker’s name, with a stacked phone layout and a product link. Owners can compare the two crops, resume a website or CSV selection, review listing visibility and stock, preview a post and Clips, or request a reminder. Night Watch lists unresolved import failures and stalled shops under Growth → Makers.

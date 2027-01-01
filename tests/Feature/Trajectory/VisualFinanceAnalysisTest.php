@@ -177,3 +177,15 @@ test('an empty current day explains recorded history without inventing a complet
         ->and($data['calendar_ranges']['day']['has_evidence'])->toBeFalse()
         ->and($data['calendar_ranges']['day']['covered'])->toBeFalse();
 });
+
+test('personal income matches the signed reviewed ledger and stays within the selected scope', function (): void {
+    ($this->add)($this->cash, 'work', 119000, 'income', 'income');
+    ($this->add)($this->cash, 'reversal', -101, 'income', 'income');
+    ($this->add)($this->cash, 'unverified', 600, 'income', 'income')->update(['reviewed' => false]);
+    ($this->add)($this->cash, 'unknown', 1134, 'unclassified_deposit');
+    ($this->add)($this->cash, 'loan', 57000, 'loan_draw');
+    ($this->add)($this->cash, 'later', 75000, 'income', 'income', pending: true);
+    ($this->add)($this->cash, 'prior', 125000, 'income', 'income', '2027-01-01');
+    $this->actingAs($this->owner)->getJson($this->base.'/analysis')->assertOk()->assertJsonPath('reviewed_income_cents', 118899);
+    $this->getJson($this->base.'/analysis?account_id='.$this->card->id)->assertOk()->assertJsonPath('reviewed_income_cents', 0);
+});
