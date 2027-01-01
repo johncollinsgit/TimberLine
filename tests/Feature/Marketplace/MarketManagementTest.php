@@ -464,7 +464,7 @@ test('export maker dashboard and private application browser fixtures', function
     file_put_contents($directory.'/maker-private-draft.html', $this->get($drafts.'/'.$draft->id)->assertOk()->assertSee('data-answers', false)->getContent());
     $this->travelTo(now()->setDate(2027, 1, 1)->setTime(16, 0));
     DB::table('maker_plus_trials')->where('maker_id', $id)->update(['started_at' => now()->subDay(), 'ends_at' => now()->addDays(5)]);
-    file_put_contents($directory.'/maker-directory.html', $this->get($home.'/event-directory')->assertOk()->getContent());
+    file_put_contents($directory.'/maker-event-directory.html', $this->get($home.'/event-directory')->assertOk()->getContent());
     DB::table('maker_plus_trials')->where('maker_id', $id)->update(['ends_at' => now()->subMinute()]);
     file_put_contents($directory.'/maker-locked.html', $this->get($home)->assertOk()->getContent());
 });

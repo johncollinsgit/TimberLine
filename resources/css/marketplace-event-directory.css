@@ -477,8 +477,8 @@ html:has(.ed-popup[open]){overflow:hidden}
 .ed .ed-week .ed-setup.is-going{color:#1c4635;--bg:#bfdccc}
 @media(hover:hover){.ed .ed-week .ed-track:hover{filter:saturate(1.3) brightness(.96);box-shadow:0 2px 5px #24432222}.ed .ed-sidebar button[aria-pressed=false]:hover,.ed .ed-sidebar summary:hover,.ed .ed-month button:hover{background:#e7ede1}.ed .ed-week button[data-day]:hover{outline:1px solid #abb8aa;outline-offset:-1px}}
 @media(min-width:800px){
-    .ed[data-viewing]{display:grid;grid-template-columns:clamp(201px,17.5vw,265px) minmax(0,1fr);width:100%;max-width:none;height:100dvh;min-height:540px;margin:0;background:white}
-    .preview+.ed[data-viewing]{height:calc(100dvh - 34px)}
+    .ed[data-directory]{display:grid;grid-template-columns:clamp(201px,17.5vw,265px) minmax(0,1fr);width:100%;max-width:none;height:100dvh;min-height:540px;margin:0;background:white}
+    .preview+.ed[data-directory]{height:calc(100dvh - 34px)}
     .ed .ed-sidebar{display:flex;flex-direction:column;padding:18px 15px;gap:11px;background:#faf7ee;border-right:1px solid #e1e3d9;overflow:auto;scrollbar-width:thin}
     .ed .ed-sidebar .ed-hero{flex:none;padding:0 4px 112px;min-height:0;margin:0 -1px 8px;background:none;border-radius:12px}
     .ed .ed-sidebar .ed-scenery{height:107px;width:100%;object-position:72% 50%;mask-image:linear-gradient(transparent,#000 26%,#000 90%,transparent)}
@@ -641,4 +641,32 @@ html:has(.ed-popup[open]){overflow:hidden}
     .ed .ed-week .ed-track[data-initials]::after{content:attr(data-initials)}
     .ed [data-estimated-legend]{font-size:.77rem}
     .ed .ed-scope [data-pending-toggle]{font-size:.76rem;min-height:34px;padding-inline:7px}
+}
+
+/* Reserve the calendar before the module moves the fallback cards into the dialog.
+   With scripting off, or a failed bundle after eight seconds, the list stays usable. */
+@media (scripting:enabled) {
+    .ed:not([data-layout]) .ed-space{position:relative}
+    .ed:not([data-layout]) .ed-space>*{
+        animation:ed-hold-list 8s step-end
+    }
+    .ed:not([data-layout]) .ed-sidebar::before{
+        content:"";order:1;flex:none;height:144px;border-radius:12px;opacity:0;
+        background:linear-gradient(#e9eee6 0 0) 0 0/100% 46px no-repeat;animation:ed-first-grid 8s step-end
+    }
+    .ed:not([data-layout]) :is(.ed-personal,.ed-planning){order:2}
+    .ed:not([data-layout]) .ed-space::before{
+        content:"";position:absolute;pointer-events:none;inset:120px clamp(16px,2vw,38px) 18px;
+        border:1px solid var(--edge);border-radius:15px;opacity:0;animation:ed-first-grid 8s step-end;
+        background:linear-gradient(#f6f7f1 36px,transparent 36px),
+            linear-gradient(to right,transparent calc(100% - 1px),#e4e7e0 0) 0 0/calc(100% / 7) 100%,
+            linear-gradient(#e4e7e0 1px,transparent 1px) 0 36px/100% 20%,
+            linear-gradient(to right,#fff 57.143%,#fcfaf3 57.143%)
+    }
+    @media (max-width:799px) {
+        .ed:not([data-layout]) .ed-sidebar::before{height:52px;margin:9px 0 5px;background:#eef0e8}
+        .ed:not([data-layout]) .ed-space::before{inset:146px 0 auto;height:60dvh}
+    }
+    @keyframes ed-hold-list{from,to{visibility:hidden;content-visibility:hidden}}
+    @keyframes ed-first-grid{from,to{opacity:1}}
 }

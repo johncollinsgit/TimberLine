@@ -12,7 +12,7 @@ test.beforeEach(async ({ page, baseURL }) => {
         const url = new URL(request.url());
         if (url.origin !== origin || request.method() !== 'GET') return route.abort();
         const name = url.pathname === '/qa/overview' ? 'maker-home-dashboard'
-            : url.pathname === '/qa/events' ? 'maker-directory'
+            : url.pathname === '/qa/events' ? 'maker-event-directory'
             : url.pathname === '/qa/draft' ? 'maker-private-draft' : null;
         if (name) {
             const body = read(name + '.html').replaceAll('https://marketsandmakers.test', origin)
@@ -71,6 +71,31 @@ test('draft retries a lost save without sending the application or leaving the s
     await expect(page.locator('#ap-submission [name=version]')).toHaveValue('2');
     await expect(page.getByRole('button', {name:'Mark as submitted'})).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBeTruthy();
+});
+
+test('the calendar keeps the sidebar in place and the fallback cards hidden while scripts load', async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 800});
+    let resume!: () => void;
+    const hold = new Promise<void>(resolve => { resume = resolve; });
+    await page.route('**/marketplace-event-directory-*.js', async route => {
+        await hold;
+        await route.continue();
+    });
+    const sidebar = page.locator('.ed-sidebar');
+    const card = page.locator('.ed-list .ed-card').first();
+    let width = 0;
+    try {
+        await page.goto('/qa/events', {waitUntil: 'commit'});
+        await expect(card).toBeAttached();
+        await expect(sidebar).toHaveCSS('display', 'flex');
+        await expect(card).toBeHidden();
+        width = await sidebar.evaluate(node => node.clientWidth);
+        expect(width).toBeLessThan(300);
+    } finally {
+        resume();
+    }
+    await expect(page.locator('.ed-calendar')).toBeVisible();
+    expect(await sidebar.evaluate(node => node.clientWidth)).toBe(width);
 });
 
 test('directory keeps a full weekend together, shares detail views and totals saved dates', async ({page}) => {

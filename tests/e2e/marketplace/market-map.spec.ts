@@ -172,7 +172,7 @@ const providerDouble = [
 ].join('\n');
 
 test('Maker Plus map starts across all dates and looks up a town with Google on demand', async ({page}) => {
-    const source = readFileSync('storage/framework/testing/marketplace-console/maker-directory.html', 'utf8');
+    const source = readFileSync('storage/framework/testing/marketplace-console/maker-event-directory.html', 'utf8');
     let loads = 0;
     await page.route('**/*', async route => {
         const url = new URL(route.request().url());
