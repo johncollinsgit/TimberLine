@@ -274,7 +274,8 @@ class PlaidService
                             'kind' => $kind, 'currency' => 'USD',
                         ]);
                     }
-                    app(FinanceAccess::class)->authorize($owner, Space::findOrFail($account->space_id));
+                    $space = Space::findOrFail($account->space_id);
+                    app(FinanceAccess::class)->authorize($owner, $space);
                     unset($unassigned[$remoteId]);
                     $account->fill([
                         'balance_cents' => isset($data['balances']['current']) ? Money::cents($data['balances']['current']) : null,
@@ -299,7 +300,9 @@ class PlaidService
                             $cents = -Money::cents($tx['amount']);
                             $cardPayment = ($tx['personal_finance_category']['detailed'] ?? null) === 'LOAN_PAYMENTS_CREDIT_CARD_PAYMENT'
                                 && (($account->kind === 'credit' && $cents > 0) || ($account->kind === 'cash' && $cents < 0));
-                            $rows[] = ['id' => $tx['transaction_id'], 'pending_id' => $tx['pending_transaction_id'] ?? null, 'date' => $tx['date'], 'merchant' => $tx['merchant_name'] ?? $tx['name'], 'amount_cents' => $cents, 'pending' => $tx['pending'], 'category' => $category, ...($cardPayment ? ['bank_card_payment' => true] : [])];
+                            $rows[] = ['id' => $tx['transaction_id'], 'pending_id' => $tx['pending_transaction_id'] ?? null, 'date' => $tx['date'], 'merchant' => $tx['merchant_name'] ?? $tx['name'], 'amount_cents' => $cents, 'pending' => $tx['pending'], 'category' => $category,
+                                ...(CategoryMemory::enabled($space) ? ['bank_detail' => $tx['personal_finance_category']['detailed'] ?? null, 'bank_confidence' => $tx['personal_finance_category']['confidence_level'] ?? null] : []),
+                                ...($cardPayment ? ['bank_card_payment' => true] : [])];
                         }
                         app(LedgerService::class)->ingest($account, $rows);
                     }

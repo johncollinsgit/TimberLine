@@ -47,6 +47,9 @@ class ReconciliationService
             if ($eligible->has($entry['id'])) {
                 $receipt = $matched->get($entry['id']);
                 $entry['transfer_review'] = ! $receipt ? 'unmatched' : ($this->currentVersion($receipt, $entry['version']) ? 'matched' : 'changed');
+                if (! $receipt && $entry['reviewed'] && $entry['flow'] === 'card_payment' && str_starts_with($entry['explanation'] ?? '', 'Automatic · Verified by issuer')) {
+                    $entry['transfer_review'] = 'verified';
+                }
             }
         }
 

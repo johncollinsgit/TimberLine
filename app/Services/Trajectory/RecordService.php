@@ -209,6 +209,7 @@ class RecordService
             abort_unless(! empty($data['cash_payment_cents']) && ! empty($data['cash_next_due_on']), 422, 'A separate cash schedule needs its amount and next withdrawal date.');
         }
         if ($kind === 'receipt') {
+            abort_if(! empty($data['issuer_confirmed']) && empty($data['transaction_id']), 422, 'Choose the matching bank debit for the issuer confirmation.');
             abort_unless($data['amount_cents'] > 0 && $data['purchased_on'] <= now($space->timezone)->toDateString(), 422, 'Use an actual receipt date and positive total.');
             if (! empty($data['transaction_id'])) {
                 $tx = $this->purchaseForRecord($space, $kind, $data['transaction_id'], $record)->firstOrFail();
@@ -476,6 +477,10 @@ class RecordService
             }
             app(MedicalSharingService::class)->syncMatch($user, $space, $record, $before);
             Event::create(['space_id' => $space->id, 'actor_id' => $user->id, 'action' => 'save_'.$kind, 'record_id' => $record->id, 'before' => $before, 'after' => $data]);
+
+            if ($kind === 'receipt' && CategoryMemory::enabled($space)) {
+                app(HouseholdReviewService::class)->receiptChanged($user, $space, $record, $before);
+            }
 
             return $record;
         });

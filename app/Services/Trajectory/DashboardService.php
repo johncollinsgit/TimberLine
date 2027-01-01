@@ -538,6 +538,8 @@ class DashboardService
             'unexpected_expenses' => ['from' => $unexpectedFrom->toDateString(), 'through' => $unexpectedThrough->toDateString(), 'total_cents' => -(int) $unexpected->sum('amount_cents'), 'count' => $unexpected->count(), 'ids' => $unexpected->pluck('id')->all(), 'items' => $unexpected->take(5)->values()->all()],
             'transactions' => $selected->reverse()->values()->all(),
             'review_transactions' => $entries->where('reviewed', false)->reverse()->take(250)->values()->all(),
+            'decision_inbox' => $viewer && ! $accountId && CategoryMemory::enabled($space)
+                ? app(ReviewInbox::class)->build($space, $entries, $viewer) : null,
             'review_suggestions' => app(ReviewSuggestionService::class)->forEntries($selected),
             'anomalies' => app(AnomalyService::class)->detect($space, $entries),
             'planning' => $planning,

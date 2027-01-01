@@ -1,5 +1,21 @@
 # Trajectory customer readiness
 
+## Personal transaction decisions
+
+For enrolled households, `HouseholdReviewService` checks posted rows and
+`PurchaseClassifier` applies saved direction rules, confirmed bills, bank
+details and clear merchants. `CategoryMemory` learns from two independent
+answers. `ReviewInbox` and `decision-inbox.js` bring unresolved questions
+across all dates to the existing review link. Prior reviewed suggestions
+stay separate. Review email delivery, account permissions and the schema
+are unchanged.
+
+Coverage includes `SmartReviewTest.php`, `trajectory-decision-inbox.test.mjs`
+and non-admin Chromium/WebKit walkthroughs of search, grouped decisions,
+undo and the email destination. The release PR tracks the protected checks,
+deployment and live verification. Missing issuer proof and mixed purchases
+still require evidence. Keep private cleanup counts and receipts outside Git.
+
 Baseline audit opened December 1, 2026 against `bdddb8569`. The production readiness endpoint and active Forge checkout both reported this SHA. Existing financial data and bank connections are read-only during acceptance. Use dedicated fictional customers and disposable databases for changes. Store customer-specific evidence outside Git.
 
 ## Household installment evidence and connected cash

@@ -1,3 +1,11 @@
+## Trajectory · Household transaction decisions
+
+The personal Transactions screen now offers an all-date review for enrolled
+households. The existing email link opens the same questions. Search across
+months, expand similar purchases, select entries to answer together or mark
+a one-time choice. Optional changes to reviewed items and history with undo
+have separate lists. The original reminder schedule and format stay intact.
+
 ## Trajectory · Scheduled installments and bank update times
 
 Household Plan lists included monthly withdrawals with their next dates and
