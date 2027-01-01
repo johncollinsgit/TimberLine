@@ -80,6 +80,7 @@ class TrajectoryController extends Controller
             return response()->json([
                 ...$context,
                 'projection' => 'transaction_context',
+                'has_decisions' => ! $accountId && \App\Services\Trajectory\CategoryMemory::enabled($space),
                 'range' => ['key' => $range, 'start' => $range === 'all' ? ($entries[0]['date'] ?? $start->toDateString()) : $start->toDateString(), 'end' => $end],
                 'transactions' => array_reverse($entries),
             ])->header('Cache-Control', 'private, no-store');
@@ -188,15 +189,16 @@ class TrajectoryController extends Controller
 
     public function classify(Request $request, Space $space, Transaction $transaction, LedgerService $ledger)
     {
-        $data = $request->validate(['version' => 'required|integer', 'category' => ['required', Rule::in(app(\App\Services\Trajectory\WorkspaceService::class)->categories($space))], 'flow' => ['required', Rule::in(['expense', 'income', 'refund', 'transfer', 'card_payment', 'asset_transfer', 'asset_sale', 'loan_draw', 'unclassified_deposit', 'owner_wages', 'owner_distribution', 'reimbursement', 'debt_payment', 'duplicate', 'sales_tax_remittance'])], 'face_punched' => 'required|boolean', 'bullshit_spending' => 'required|boolean', 'learn' => 'sometimes|boolean']);
+        $data = $request->validate(['version' => 'required|integer', 'category' => ['required', Rule::in(app(\App\Services\Trajectory\WorkspaceService::class)->categories($space))], 'flow' => ['required', Rule::in(['expense', 'income', 'refund', 'transfer', 'card_payment', 'asset_transfer', 'asset_sale', 'loan_draw', 'unclassified_deposit', 'owner_wages', 'owner_distribution', 'reimbursement', 'debt_payment', 'duplicate', 'sales_tax_remittance'])], 'face_punched' => 'required|boolean', 'bullshit_spending' => 'required|boolean', 'learn' => 'sometimes|boolean', 'once' => 'sometimes|boolean|declined_if:learn,true']);
 
-        return response()->json($ledger->classify($request->user(), $space, $transaction, $data, $data['learn'] ?? false));
+        return response()->json($ledger->classify($request->user(), $space, $transaction, $data, $data['learn'] ?? false, \App\Services\Trajectory\CategoryMemory::group()));
     }
 
     public function bulkClassify(Request $request, Space $space, LedgerService $ledger)
     {
         $data = $request->validate([
             'transactions' => 'required|array|min:2|max:100',
+            'once' => 'sometimes|boolean',
             'transactions.*.id' => 'required|integer|distinct',
             'transactions.*.version' => 'required|integer|min:1',
             'category' => ['required', Rule::in(app(\App\Services\Trajectory\WorkspaceService::class)->categories($space))],
@@ -245,6 +247,9 @@ class TrajectoryController extends Controller
             app(\App\Services\Trajectory\MedicalSharingService::class)->archive($request->user(), $space, $record);
             app(\App\Services\Trajectory\SalesTaxService::class)->invalidateChangedBinding($record, null, $request->user()->id);
             $record->update(['active' => false, 'version' => $record->version + 1]);
+            if ($record->kind === 'receipt' && \App\Services\Trajectory\CategoryMemory::enabled($space)) {
+                app(\App\Services\Trajectory\HouseholdReviewService::class)->receiptChanged($request->user(), $space, $record, $record->data);
+            }
             Event::create(['space_id' => $space->id, 'actor_id' => $request->user()->id, 'action' => 'archive_'.$record->kind, 'record_id' => $record->id]);
         });
 

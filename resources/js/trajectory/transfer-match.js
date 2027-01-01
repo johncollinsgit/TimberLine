@@ -3,7 +3,7 @@ const names = {transfer:'Transfer',card_payment:'Card payment',owner_wages:'Owne
 export const movementLabel = row => names[row.flow] ?? 'Possible transfer';
 export function transferButton(row, spaceId, esc) {
   if (!row.editable || row.pending) return '';
-  return `<button type="button" class="tr-btn tr-transfer-match" data-action="transfer-match" data-id="${esc(row.source_transaction_id ?? row.id)}" data-space-id="${esc(spaceId)}" data-version="${esc(row.version)}">${row.transfer_review === 'matched' ? 'Matched' : row.transfer_review === 'changed' ? 'Review match' : 'Match'}</button>`;
+  return `<button type="button" class="tr-btn tr-transfer-match" data-action="transfer-match" data-id="${esc(row.source_transaction_id ?? row.id)}" data-space-id="${esc(spaceId)}" data-version="${esc(row.version)}">${row.transfer_review === 'verified' ? 'Verified by issuer' : row.transfer_review === 'matched' ? 'Matched' : row.transfer_review === 'changed' ? 'Review match' : 'Match'}</button>`;
 }
 
 export function createTransferMatching({root, api, endpoint, dialog, field, esc, getContext, onPurpose}) {

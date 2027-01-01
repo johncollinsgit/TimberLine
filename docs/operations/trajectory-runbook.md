@@ -1,5 +1,33 @@
 # Trajectory pilot and release runbook
 
+## Personal review and automation
+
+The household owner can opt into reviewed automation through an authorized
+service operation. In one database transaction, use
+`HouseholdReviewService::activate` with the owner, space and any audited
+version-specific review notes. Use `run` with the inspected open ID/version
+map. Never populate its optional evidence parameter from a web request.
+Compare preflight results against source records, roll back the rehearsal,
+recheck versions and totals before applying, then read back independently.
+Replaying the same map must change nothing. The setting is scoped to the
+enrolling owner. Other households and businesses keep the standard flow.
+
+New posted entries use the same checks in `LedgerService`. A group answer
+counts once per payee, account and direction. One-time choices and imports
+do not teach the app. A correction pauses the learned category until the
+two latest independent answers agree. Editing a bank source or removing
+its issuer receipt can reopen a decision. For an issuer receipt, use the
+bank payee, exact debit ID and amount, processing date and issuer reference.
+Check the issuer box only for an actual confirmation of processing. An
+autopay reminder is insufficient. A verified debit remains unpaired.
+
+Open Transactions → Needs Your Decision. The existing reminder links here
+and still shows the total and four newest unresolved entries. Check the open
+count against the all-date list, including older pages. Use History & undo
+to inspect a decision or open a transfer pair. Each undo checks the current
+version. The optional list contains prior reviewed rows with suggestions.
+Do not include those rows in reminder counts. Test reminders with fake mail.
+
 Trajectory is an independent, default-disabled Everbranch Branch at `/trajectory`.
 It has private household spaces, business spaces governed by existing owner/admin
 financial access, and explicitly linked views. Public checkout is hard-disabled;

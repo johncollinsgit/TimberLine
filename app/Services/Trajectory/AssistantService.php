@@ -299,6 +299,7 @@ class AssistantService
             }
             abort_unless($turn->state === 'proposed' && ! empty($turn->response['proposal']['actions']), 409, 'This proposal is no longer available.');
             $applied = [];
+            $decision = CategoryMemory::group();
             foreach ($turn->response['proposal']['actions'] as $action) {
                 $tx = Transaction::where('space_id', $space->id)->lockForUpdate()->findOrFail($action['transaction_id']);
                 abort_unless(! $tx->removed && $tx->version === $action['version'], 409, 'A transaction changed after the preview. No batch changes were saved.');
@@ -314,7 +315,7 @@ class AssistantService
                 $currentTargets = $this->destinations($space);
                 abort_unless(collect($currentTargets)->contains(fn ($candidate) => $candidate === $target), 409, 'The category or program changed. Choose it again.');
                 if ($target['type'] === 'category' && $attribution['attribution_status'] === 'none') {
-                    $tx = app(LedgerService::class)->classify($user, $space, $tx, ['version' => $tx->version, 'category' => $target['key'], 'flow' => $tx->flow, 'face_punched' => $tx->face_punched, 'bullshit_spending' => $tx->bullshit_spending], false);
+                    $tx = app(LedgerService::class)->classify($user, $space, $tx, ['version' => $tx->version, 'category' => $target['key'], 'flow' => $tx->flow, 'face_punched' => $tx->face_punched, 'bullshit_spending' => $tx->bullshit_spending], false, $decision);
                     $applied[] = ['transaction_id' => $tx->id, 'version' => $tx->version, 'mode' => 'category'];
                 } else {
                     $line = $attribution['lines'][0];

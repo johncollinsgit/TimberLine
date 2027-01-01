@@ -1,0 +1,43 @@
+.di-inbox{--seam:#dce7df;max-width:1140px;margin:auto;padding:clamp(14px,3vw,30px);border:1px solid var(--seam);background:white;border-radius:20px;color:#15392f;scroll-margin-top:100px}
+.di-header,.di-controls,.di-controls>div,.di-controls form,.di-pages,.di-actions,.di-group summary,.di-count{display:flex;align-items:center;flex-wrap:wrap;gap:10px;justify-content:space-between}
+.di-header>div{flex:1 1 360px}
+.di-inbox .di-header h2{font-size:clamp(22px,3vw,30px);letter-spacing:-.035em;line-height:1.2;margin:.22em 0}
+.di-inbox .di-header small{letter-spacing:.1em;font-size:11px;font-weight:700;color:#236046}
+.di-inbox p,.di-inbox small,.di-count,.di-choice small{font-size:13px;color:#4b665d;line-height:1.5;display:block;margin:3px 0 0}
+.di-controls{margin:22px 0 12px;gap:14px}
+.di-controls>div{gap:5px;justify-content:start}
+.di-controls button[data-section]{padding:9px 11px;border-radius:10px;min-height:40px;background:#f2f6f4;color:#28483e;border:1px solid transparent;font:inherit;font-size:13px;cursor:pointer}
+.di-controls button[aria-pressed=true]{background:#164a38;color:white}
+.di-controls button b{margin-left:4px;font-variant-numeric:tabular-nums}
+.di-controls form{flex:1 1 225px;max-width:350px;flex-wrap:nowrap}
+.di-inbox .di-controls input{flex:1;min-width:0;width:100%;height:40px;font:inherit;font-size:14px;border:1px solid #aabeb5;border-radius:9px;padding:6px 9px;background:#fff;color:inherit}
+.di-inbox .di-count{margin:15px 0 7px;font-weight:600;font-size:12px}
+.di-row,.di-group{border-top:1px solid var(--seam)}
+.di-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:16px;align-items:center;padding:15px 0}
+.di-main,.di-group span,.di-choice label{overflow-wrap:anywhere;min-width:0}
+.di-value,.di-group summary strong{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.di-actions{justify-content:flex-end;gap:5px}
+.di-inbox .di-group{border-radius:0;padding:0;background:#fff;margin:0}
+.di-inbox .di-group summary{cursor:pointer;flex-wrap:nowrap;padding:16px 0;list-style:none;font-weight:650}
+.di-group summary span{flex:1}
+.di-group summary::before{content:'+';display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e6f2ec;color:#174832}
+.di-group[open] summary::before{content:'−'}
+.di-group[open] .di-row,.di-together{margin-left:36px}
+.di-together{padding-bottom:12px}
+.di-inbox .di-message{padding:14px;background:#f0f7f3;border-radius:10px}
+.di-pages{margin-top:15px;justify-content:center;font-size:14px}
+.di-choice{max-height:42vh;overflow:auto;grid-column:1/-1}
+.di-choice label{display:flex;align-items:center;gap:10px;border-bottom:1px solid #dee9e2;padding:11px 2px;cursor:pointer}
+.di-choice label input[type=checkbox]{width:19px;height:19px;flex-shrink:0}
+@media(max-width:650px){
+ .di-inbox .di-row{grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;font-size:14px}
+ .di-actions{grid-column:1/-1;justify-content:flex-start}
+ .di-inbox .tr-btn{min-height:40px;white-space:normal}
+ .di-header,.di-controls{align-items:stretch}
+ .di-inbox .di-controls form{max-width:none}
+ .di-inbox .di-controls input{font-size:16px}
+ .di-group[open] .di-row,.di-together{margin-left:9px}
+ .di-inbox .di-group summary{gap:6px;font-size:14px}
+ .di-inbox .di-group summary::before{width:22px;height:22px}
+ .di-group summary strong{font-size:13px}
+}

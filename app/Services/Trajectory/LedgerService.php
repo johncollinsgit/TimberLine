@@ -18,6 +18,8 @@ class LedgerService
     {
         return DB::transaction(function () use ($account, $rows): int {
             $space = Space::findOrFail($account->space_id);
+            $smart = CategoryMemory::enabled($space);
+            $posted = [];
             $count = 0;
             foreach ($rows as $row) {
                 $key = $account->source_key.':'.$row['id'];
@@ -26,6 +28,7 @@ class LedgerService
                 if (! $tx && $pendingKey) {
                     $tx = Transaction::where('account_id', $account->id)->where('source_key', $pendingKey)->lockForUpdate()->first();
                 }
+                $isNewPosting = ! $tx || $tx->pending;
                 $classification = ($tx?->reviewed || $tx?->flow === EconomicActivityService::TAX_FLOW) ? [] : app(ClassificationService::class)->suggest($space, $row['merchant'], $row['amount_cents'], $row['category'] ?? null);
                 if (! $tx?->reviewed && $tx?->flow !== EconomicActivityService::TAX_FLOW && in_array($row['source_provider'] ?? null, ['monarch_csv', 'chase_csv', 'observed_statement'], true) && ! str_starts_with($classification['explanation'] ?? '', 'Your exact merchant rule:')) {
                     $classification = $row['import_classification'];
@@ -37,6 +40,18 @@ class LedgerService
                 }
                 if ($tx && array_key_exists('bullshit_spending', $classification) && ! str_starts_with($classification['explanation'] ?? '', 'Your exact merchant rule:')) {
                     $classification['bullshit_spending'] = $tx->bullshit_spending;
+                }
+                if ($smart && $classification) {
+                    // The final posted row, including its direction and any bank movement marker,
+                    // must be available before a saved preference can apply.
+                    if (! $isNewPosting) {
+                        $classification = [];
+                    } elseif (! isset($row['import_classification'])) {
+                        $classification['reviewed'] = false;
+                        if (empty($row['bank_card_payment'])) {
+                            $classification['explanation'] = 'Awaiting purchase or deposit evidence.';
+                        }
+                    }
                 }
                 $oldAmount = $tx?->amount_cents;
                 $oldPending = $tx?->pending ?? false;
@@ -79,6 +94,11 @@ class LedgerService
                     $tx->reviewed = false;
                     $tx->explanation = 'Sales-tax bank source changed; review its evidence and purpose again.';
                 }
+                if ($smart && $tx->exists && ! $isNewPosting && str_starts_with($tx->explanation ?? '', 'Automatic · ')
+                    && $tx->isDirty(['merchant', 'amount_cents', 'posted_on', 'pending', 'account_id', 'source_key'])) {
+                    $tx->reviewed = false;
+                    $tx->explanation = 'The bank changed a verified transaction. Check the updated details.';
+                }
                 if ($tx->isDirty()) {
                     $tx->version = ($tx->exists ? $tx->version : 0) + 1;
                     $tx->save();
@@ -95,18 +115,27 @@ class LedgerService
                 if ($allocations->count() <= 1) {
                     Allocation::updateOrCreate(['transaction_id' => $tx->id, 'space_id' => $allocations->first()?->space_id ?? $space->id], ['amount_cents' => $tx->amount_cents]);
                 }
+                if ($smart && $isNewPosting && ! $tx->pending && ! $tx->removed && ! $tx->reviewed) {
+                    $posted[$tx->id] = $tx->version;
+                }
+            }
+            if ($posted) {
+                $owner = User::find($space->owner_user_id);
+                if ($owner && app(FinanceAccess::class)->allows($owner, $space)) {
+                    app(HouseholdReviewService::class)->run($owner, $space, $posted, incoming: true);
+                }
             }
 
             return $count;
         });
     }
 
-    public function classify(User $user, Space $space, Transaction $tx, array $data, bool $learn = false): Transaction
+    public function classify(User $user, Space $space, Transaction $tx, array $data, bool $learn = false, ?string $decision = null, ?array $automatic = null): Transaction
     {
         app(FinanceAccess::class)->authorize($user, $space);
         abort_unless($tx->space_id === $space->id, 404);
 
-        return DB::transaction(function () use ($user, $space, $tx, $data, $learn) {
+        return DB::transaction(function () use ($user, $space, $tx, $data, $learn, $decision, $automatic) {
             Space::whereKey($space->id)->lockForUpdate()->firstOrFail();
             $tx = Transaction::where('space_id', $space->id)->whereKey($tx->id)->lockForUpdate()->firstOrFail();
             app(MedicalSharingService::class)->assertUnbound($tx);
@@ -115,7 +144,10 @@ class LedgerService
             $before = $tx->only(['category', 'flow', 'face_punched', 'bullshit_spending', 'reviewed', 'explanation', 'version']);
             app(SalesTaxService::class)->admitClassification($space, $tx, $data, $learn);
             $values = array_intersect_key($data, array_flip(['category', 'flow', 'face_punched', 'bullshit_spending']));
-            $tx->update([...$values, 'reviewed' => true, 'explanation' => 'Reviewed by you.', 'version' => $tx->version + 1]);
+            if ($automatic) {
+                abort_if($tx->reviewed || $tx->removed || $tx->pending || ! CategoryMemory::enabled($space), 409);
+            }
+            $tx->update([...$values, 'reviewed' => true, 'explanation' => $automatic ? 'Automatic · '.$automatic['reason'] : 'Reviewed by you.', 'version' => $tx->version + 1]);
             $rule = null;
             if ($learn) {
                 $rule = Record::create(['space_id' => $space->id, 'kind' => 'rule', 'name' => $tx->merchant, 'data' => ['merchant' => $tx->merchant,
@@ -123,6 +155,11 @@ class LedgerService
             }
 
             Event::create(['space_id' => $space->id, 'actor_id' => $user->id, 'action' => 'classify', 'record_id' => $tx->id, 'before' => $before, 'after' => [...$tx->only(array_keys($before)), 'created_rule_id' => $rule?->id]]);
+
+            if ($automatic || $decision) {
+                $kind = $automatic ? 'automatic' : (! empty($data['once']) ? 'skip' : 'choice');
+                app(CategoryMemory::class)->record($user, $space, $tx, $kind, $decision, $automatic ?? []);
+            }
 
             return $tx;
         });
@@ -142,17 +179,25 @@ class LedgerService
             abort_unless($rows->count() === count($ids), 404);
             $values = array_intersect_key($data, array_flip(['category', 'flow', 'face_punched', 'bullshit_spending']));
             $updated = [];
+            $group = CategoryMemory::group();
 
             foreach ($ids as $id) {
                 $tx = $rows[$id];
                 app(MedicalSharingService::class)->assertUnbound($tx);
                 abort_if($tx->flow === EconomicActivityService::TAX_FLOW, 422, 'Review this tax purpose individually.');
+                if (CategoryMemory::enabled($space)) {
+                    $parts = Allocation::where('transaction_id', $id)->lockForUpdate()->get();
+                    abort_unless($parts->count() === 1 && $parts->first()->space_id === $space->id && $parts->first()->amount_cents === $tx->amount_cents
+                        && ! app(AttributionService::class)->hasActiveDetails($tx) && ! in_array($tx->flow, ['transfer', 'card_payment'], true)
+                        && (bool) $data['face_punched'] === $tx->face_punched && (bool) $data['bullshit_spending'] === $tx->bullshit_spending, 422, 'Review this movement, split or flag individually.');
+                }
                 app(SalesTaxService::class)->admitClassification($space, $tx, $data, false);
                 abort_unless(! $tx->pending && ! $tx->removed && ! $tx->reviewed, 422, 'Only posted transactions still needing review can be bulk categorized.');
                 abort_unless($tx->version === (int) $versions[$id], 409, 'A transaction changed. Refresh before applying this suggestion.');
                 $before = $tx->only(['category', 'flow', 'face_punched', 'bullshit_spending', 'reviewed', 'explanation', 'version']);
                 $tx->update([...$values, 'reviewed' => true, 'explanation' => 'Reviewed in a bulk suggestion.', 'version' => $tx->version + 1]);
                 Event::create(['space_id' => $space->id, 'actor_id' => $user->id, 'action' => 'bulk_classify', 'record_id' => $tx->id, 'before' => $before, 'after' => $tx->only(array_keys($before))]);
+                app(CategoryMemory::class)->record($user, $space, $tx, ! empty($data['once']) ? 'skip' : 'choice', $group);
                 $updated[] = $tx->id;
             }
 
@@ -179,6 +224,7 @@ class LedgerService
             app(\App\Services\Trajectory\SalesTaxService::class)->admitClassification($space, $tx, $event->before, false);
             $before = $tx->only(array_keys($event->before));
             $tx->update([...$event->before, 'version' => $tx->version + 1]);
+            app(CategoryMemory::class)->record($user, $space, $tx, 'undo');
             Event::create(['space_id' => $space->id, 'actor_id' => $user->id, 'action' => 'undo_classify', 'record_id' => $tx->id, 'before' => $before, 'after' => $tx->only(array_keys($before))]);
         });
     }

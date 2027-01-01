@@ -95,6 +95,7 @@ return [
         'source' => ['label' => 'Receipt source', 'type' => 'text', 'required' => true],
         'source_reference' => ['label' => 'Source message or order reference', 'type' => 'text', 'required' => true],
         'summary' => ['label' => 'Items / fees / purpose', 'type' => 'text', 'required' => true],
+        'issuer_confirmed' => ['label' => 'Card issuer confirms this posted payment was processed', 'type' => 'boolean', 'required' => false],
         'transaction_id' => ['label' => 'Matching transaction ID (optional)', 'type' => 'integer', 'required' => false],
     ],
     'transaction_source_identity' => [

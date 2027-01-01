@@ -18,6 +18,7 @@ class LedgerChangeService
         return DB::transaction(function () use ($user, $current, $selection, $category, $pattern) {
             $spaces = $this->spaces($user, $current, $selection);
             $flow = $pattern ? $this->patternFlow($current, $selection, $category, $pattern) : null;
+            $decision = CategoryMemory::group();
             $changes = [];
             $catalogs = [];
             foreach (collect($selection)->sortBy('id') as $item) {
@@ -40,7 +41,7 @@ class LedgerChangeService
                 abort_unless(in_array($tx->flow, ['expense', 'refund', 'income'], true) && ($tx->reviewed || ! ClassificationService::possibleTransfer($tx->merchant)), 422, 'Review the purpose of this movement individually.');
                 $catalogs[$space->id] ??= app(WorkspaceService::class)->categories($space);
                 abort_unless(in_array($category, $catalogs[$space->id], true), 422, 'Choose an active category available in every selected space.');
-                $changes[] = $this->categorize($user, $space, $tx, $category, $flow);
+                $changes[] = $this->categorize($user, $space, $tx, $category, $flow, $decision);
             }
 
             return Event::create(['space_id' => $current->id, 'actor_id' => $user->id, 'action' => 'ledger_change', 'after' => ['changes' => $changes]]);
@@ -78,7 +79,7 @@ class LedgerChangeService
         return $spaces;
     }
 
-    private function categorize(User $user, Space $space, Transaction $tx, string $category, ?string $flow): array
+    private function categorize(User $user, Space $space, Transaction $tx, string $category, ?string $flow, string $decision): array
     {
         $attribution = app(AttributionService::class);
         $definitions = collect($attribution->categoryDefinitions($space))->where('active', true);
@@ -97,7 +98,7 @@ class LedgerChangeService
 
             return [...$receipt, 'kind' => 'attribution', 'version' => $saved['version'], 'event_id' => $saved['event_id']];
         }
-        $saved = app(LedgerService::class)->classify($user, $space, $tx, [...$tx->only(['version', 'flow', 'face_punched', 'bullshit_spending']), 'flow' => $flow ?? $tx->flow, 'category' => $category]);
+        $saved = app(LedgerService::class)->classify($user, $space, $tx, [...$tx->only(['version', 'flow', 'face_punched', 'bullshit_spending']), 'flow' => $flow ?? $tx->flow, 'category' => $category], decision: $decision);
 
         return [...$receipt, 'kind' => 'category', 'version' => $saved->version];
     }
