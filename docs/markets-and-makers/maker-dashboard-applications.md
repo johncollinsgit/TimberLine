@@ -10,6 +10,16 @@ Approved makers can open the Dashboard, choose shop views, net sales, pickups or
 
 Shops in review get one useful next action. Keep their saved setup intact and avoid implying they can publish or take orders prematurely.
 
+## Event directory beta
+
+The directory is available to approved shop owners with active planning access and an active catalog for that shop. The dashboard teaser and navigation use the same invitation. An invitation does not enroll a shop in paid billing. Existing temporary Plus grants expire without automatic renewal.
+
+Use an encrypted marketplace operation of kind `maker_directory_catalog` with the shop as subject and the key `directory-catalog/{makerId}` from CoordinatorAccess. Keep the catalog, editorial notes and sales estimates out of version control. The result holds the single approved teaser note. Pausing the operation removes the entry points, direct URLs and new directory handoffs without deleting saved drafts.
+
+Dashed boxes mark provisional weekends. Projected dates can be saved for consideration. They cannot create a confirmed plan or start an application. Prior editions with no reliable weekend appear under **Dates pending** in their previous month. Set confirmed dates in the catalog and remove obsolete projections when the organizer publishes a schedule.
+
+**Application wizard** opens the existing assistant. A dated handoff checks access and the current event again on the server. The owner reviews the organizer link and opts in to blank-form reading and question matching. No draft is sent to an organizer.
+
 ## Prepare an application
 
 From an approved shop, open **My applications**. Choose an external listing or enter a private market name and link or upload a blank PDF. Hosted market applications and their approval workflow stay separate.

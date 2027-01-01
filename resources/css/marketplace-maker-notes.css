@@ -18,6 +18,7 @@
 .mn-explore { width:100%; min-height:52px; padding:6px 13px; background:#eaf0e4; gap:12px; margin:0 0 12px; border-radius:14px; }
 .mn-explore > svg:first-child { width:32px; height:30px; }
 .mn-explore strong { flex:1; }
+.mn-explore.mn-directory { background:#faecd8; color:#583620; }
 .mn-shortcuts { flex-wrap:wrap; margin:-3px 0 12px; justify-content:flex-start; }
 .mn-shortcuts .mn-link:first-child { flex:1; }
 @media(min-width:720px) {

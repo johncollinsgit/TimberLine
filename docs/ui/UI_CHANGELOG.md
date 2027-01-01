@@ -1,3 +1,12 @@
+## Markets & Makers · Maker Plus event directory
+
+Invited makers can compare dates on a full calendar, map or alphabetical list.
+One event panel brings together the venue, costs, sales ranges, John’s
+note and anonymous maker tips. Saved dates and confirmed plans appear
+separately on My calendar. Dashed boxes show estimated dates and a monthly
+list collects shows waiting on dates. Eligible dates open the application wizard.
+The workspace includes a one-show preview for makers without Plus.
+
 ## Trajectory · Household transaction decisions
 
 The personal Transactions screen now offers an all-date review for enrolled

@@ -48,12 +48,212 @@ beforeEach(function () {
     $this->owner = $owner;
     $this->url = route('marketplace.public.plus.notes', $this->shop->id);
     $this->workspace = route('marketplace.public.plus.workspace', $this->shop->id);
+    $this->directory = route('marketplace.public.plus.directory', $this->shop->id);
+    $this->edition = \Tests\Support\MarketplaceDirectory::seed($this->shop->id);
     $this->access = fn () => DB::table('maker_plus_trials')->insert([
         'maker_id' => $this->shop->id, 'started_at' => now(), 'ends_at' => now()->addDay(),
     ]);
     $this->tips = fn ($event) => [
         'attended' => 'yes', 'tips' => ['carry', 'quiet', 'staff'], 'edition' => app(MakerMarketNotes::class)->edition($event),
     ];
+});
+
+it('gates directory reviews and resolves external application details from a reviewed date only', function () {
+    config(['marketplace.applications' => true]);
+    $desk = route('marketplace.public.assistant.index', $this->shop->id);
+    $apply = $desk.'?guide=saluda-arts&day=2027-05-15';
+    $this->get($this->directory)->assertRedirect($this->workspace)->assertDontSee('Saluda Arts Festival');
+    ($this->access)();
+    $this->get($this->workspace)->assertOk()->assertSee($this->directory);
+    $page = $this->get($this->directory)->assertOk()->assertSee('Saluda Arts Festival')->assertSee($apply)
+        ->assertSee('Note from John')->assertSee('$100 for 10 × 10')->assertDontSee('app.asana.com');
+    expect($page->getContent())->not->toMatch('~(?:facebook\.com/groups|docs\.google\.com/spreadsheets|(?:vendor|maker)s?\s+(?:talk|chat)\b)~i');
+    expect($page->headers->get('Cache-Control'))->toContain('no-store', 'private');
+    $this->get($apply.'&url=https://unrelated.test&name=Wrong')->assertOk()
+        ->assertSee('Application wizard')->assertSee('Beta')->assertSee('Review event details')
+        ->assertSee('value="Saluda Arts Festival"', false)->assertSee('value="2027-05-15"', false)
+        ->assertSee('value="2027-02-15"', false)->assertSee('https://www.eventeny.com/events/vendor/?id=52364')
+        ->assertDontSee('unrelated.test')->assertDontSee('Note from John');
+    foreach (['saluda-arts&day=2027-05-16', 'frosty-farmer&day=2027-01-09', 'swamp-holiday&day=2026-12-12'] as $invalid) {
+        $this->get($desk.'?guide='.$invalid)->assertNotFound();
+    }
+    $this->get($desk.'?guide[]=bad&day=2027-05-15')->assertNotFound();
+    expect(\App\Models\Marketplace\MarketDraft::count())->toBe(0);
+    config(['marketplace.applications' => false]);
+    $this->get($this->directory)->assertOk()->assertDontSee('guide=saluda-arts');
+    $this->travel(1)->day();
+    $this->getJson($this->directory)->assertRedirect($this->workspace)->assertDontSee('Note from John');
+    $this->withSession(['marketplace_identity' => null])->get($this->directory)->assertForbidden();
+});
+
+it('opens the existing assistant with a private draft and leaves final submission with the owner', function () {
+    ($this->access)();
+    config(['marketplace.applications' => true]);
+    $desk = route('marketplace.public.assistant.index', $this->shop->id);
+    $guide = $this->get($desk.'?guide=saluda-arts&day=2027-05-15')->assertOk()->viewData('guide');
+    $this->post($desk, ['name' => $guide['name'], 'url' => $guide['url'],
+        'event_date' => $guide['day'], 'deadline' => $guide['deadline']])->assertRedirect();
+    $draft = \App\Models\Marketplace\MarketDraft::forOwner($this->shop->id, $this->owner->id)->sole();
+    expect($draft->submitted_at)->toBeNull()
+        ->and($draft->details['answers']['name'])->toBe($this->shop->name)
+        ->and($draft->details['event_date'])->toBe('2027-05-15')
+        ->and($draft->details)->not->toHaveKeys(['review', 'net', 'voices']);
+    Http::assertNothingSent();
+});
+
+it('restricts even paying or invited Plus owners to their own active directory edition', function () {
+    ($this->access)();
+    config(['marketplace.applications' => true]);
+    $this->edition->update(['status' => 'paused']);
+    $this->get($this->directory)->assertNotFound();
+    $this->get($this->workspace)->assertOk()->assertDontSee($this->directory);
+    $this->putJson($this->directory.'/saluda-arts', ['saved' => true, 'day' => '2027-05-15'])->assertNotFound();
+    $this->putJson($this->directory.'/art-greene/rating', ['rating' => 3, 'attended' => 1])->assertNotFound();
+    $desk = route('marketplace.public.assistant.index', $this->shop->id);
+    $this->get($desk.'?guide=saluda-arts&day=2027-05-15')->assertNotFound();
+    $this->get($desk)->assertOk();
+    $this->edition->update(['status' => 'active', 'subject_id' => $this->shop->id + 1]);
+    $this->get($this->directory)->assertNotFound();
+});
+
+it('allows planning estimates without turning them into published, booked or application dates', function () {
+    ($this->access)();
+    config(['marketplace.applications' => true]);
+    $shows = $this->get($this->directory)->assertOk()->viewData('shows');
+    $first = collect($shows['tr-saturdays']['dates'])->firstWhere('start', '2027-05-01');
+    expect($first['tentative'])->toBeTrue()->and($first['estimate'])->toBeString()
+        ->and($first['apply'])->toBeNull()->and($first['setup'])->toBeNull()
+        ->and($shows['tr-saturdays']['dates'][0]['tentative'])->toBeFalse()
+        ->and($shows['trfm']['dates'][0]['tentative'])->toBeFalse();
+    $url = $this->directory.'/tr-saturdays';
+    $plan = ['saved' => true, 'day' => '2027-05-01'];
+    $this->putJson($url, $plan)->assertOk();
+    $this->putJson($url, $plan + ['list' => 'going'])->assertNotFound();
+    $this->get(route('marketplace.public.assistant.index', $this->shop->id).'?guide=tr-saturdays&day=2027-05-01')->assertNotFound();
+    expect($this->get($this->directory)->viewData('favorites'))->toBe(['tr-saturdays' => ['2027-05-01']]);
+    expect(Market::count())->toBe(0);
+});
+
+it('keeps directory favorites private per shop and owner, independent of applications and plans', function () {
+    $url = $this->directory.'/saluda-arts';
+    $this->putJson($url, ['saved' => true, 'day' => '2027-05-15'])->assertForbidden();
+    ($this->access)();
+    $this->putJson($this->directory.'/unknown', ['saved' => true, 'day' => '2027-05-15'])->assertNotFound();
+    $this->putJson($url, [])->assertUnprocessable();
+    $this->shop->update(['private_details' => ['other' => 'preserve']]);
+    $this->putJson($url, ['saved' => true, 'day' => '2027-05-15'])->assertExactJson(['saved' => true]);
+    $this->putJson($url, ['saved' => true, 'day' => '2027-05-15'])->assertExactJson(['saved' => true]);
+    expect($this->get($this->directory)->viewData('favorites'))->toBe(['saluda-arts' => ['2027-05-15']]);
+    $second = Identity::create(['email' => 'second@fixture.test', 'active' => true]);
+    $this->withSession(['marketplace_identity' => $second->id])->get($this->directory)->assertNotFound();
+    $this->putJson($url, ['saved' => false, 'day' => '2027-05-15'])->assertNotFound();
+    Membership::create(['maker_id' => $this->shop->id, 'identity_id' => $second->id, 'role' => 'owner', 'active' => true]);
+    expect($this->get($this->directory)->viewData('favorites'))->toBe([]);
+    $this->putJson($url, ['saved' => false, 'day' => '2027-05-15'])->assertOk();
+    expect($this->shop->fresh()->private_details)->toMatchArray(['other' => 'preserve', 'event_directory' => [$this->owner->id => ['saluda-arts' => ['2027-05-15']]]]);
+    $this->withSession(['marketplace_identity' => $this->owner->id])->putJson($url, ['saved' => false, 'day' => '2027-05-15'])->assertOk();
+    expect($this->get($this->directory)->viewData('favorites'))->toBe([]);
+    $this->travel(1)->day();
+    $this->putJson($url, ['saved' => true, 'day' => '2027-05-15'])->assertForbidden();
+});
+
+it('stores zero as a directory score, supports optional revenue bands and keeps reports private', function () {
+    $url = $this->directory.'/art-greene/rating';
+    $vote = ['attended' => 1, 'rating' => 0, 'gross' => '250'];
+    $this->putJson($url, $vote)->assertForbidden();
+    ($this->access)();
+    $this->putJson($url, ['rating' => 5])->assertUnprocessable();
+    $this->putJson($url, ['attended' => 1])->assertUnprocessable();
+    $this->putJson($url, ['rating' => 6] + $vote)->assertUnprocessable();
+    $this->putJson($url, ['gross' => '1234'] + $vote)->assertUnprocessable();
+    $this->putJson($this->directory.'/other/rating', $vote)->assertNotFound();
+    $this->putJson($url, $vote)->assertOk()->assertJsonPath('rating.average', 0)->assertJsonPath('rating.mine', 0)
+        ->assertJsonPath('rating.count', 1)->assertJsonPath('rating.gross', null);
+    $this->get($this->directory)->assertOk()->assertSee('0.0 / 5')->assertSee('Gross sales for this event')->assertSee('Est. $800–$1,400');
+    $this->putJson($url, ['rating' => 5] + $vote)->assertOk()->assertJsonPath('rating.count', 1);
+    $this->putJson($url, ['attended' => 1, 'gross' => '500'])->assertOk()->assertJsonPath('rating.average', null);
+    foreach ([1, 2] as $other) {
+        $owner = Identity::create(['email' => 'rater'.$other.'@fixture.test', 'active' => true]);
+        $shop = Maker::create(['name' => 'Other '.$other, 'slug' => 'other-'.$other, 'story' => 'Paper crafts', 'city' => 'Easley', 'status' => 'approved']);
+        Membership::create(['maker_id' => $shop->id, 'identity_id' => $owner->id, 'role' => 'owner', 'active' => true]);
+        app(\App\Services\Marketplace\MakerDirectoryRatings::class)->save($shop, $owner, 'art-greene', $other, '15000');
+    }
+    $this->putJson($url, $vote)->assertOk()->assertJsonPath('rating.average', 1)->assertJsonPath('rating.gross', '$250–$15,000+')
+        ->assertDontSee('Other 1')->assertDontSee('author');
+    $owner->update(['active' => false]);
+    $this->putJson($url, ['intent' => 'remove'])->assertOk()->assertJsonPath('rating.count', 1)
+        ->assertJsonPath('rating.gross', null)->assertJsonPath('rating.mine', null);
+});
+
+it('keeps closed calls out of the assistant and gives makers the last usable filing date', function () {
+    ($this->access)();
+    config(['marketplace.applications' => true]);
+    $desk = route('marketplace.public.assistant.index', $this->shop->id);
+    $shows = $this->get($this->directory)->assertOk()->assertSee('Opens Feb 1')
+        ->assertSee('Apply by Feb 27')->viewData('shows');
+    foreach (['azalea-street-fair', 'coon-dog', 'indie-craft', 'grand-bohemian', 'seneca-spring', 'td-saturday'] as $key) {
+        $date = $shows[$key]['dates'][0];
+        expect($date['apply'])->toBeNull();
+        $this->get($desk.'?guide='.$key.'&day='.$date['start'])->assertNotFound();
+    }
+    expect($shows['sorghum']['dates'])->toHaveCount(1)
+        ->and($shows['sorghum']['dates'][0]['start'])->toBe('2026-10-17')
+        ->and($shows['butternut-creek']['deadline'])->toBe('2027-02-28')
+        ->and($shows['td-saturday'])->not->toHaveKey('net')
+        ->and($shows['indie-craft'])->not->toHaveKey('net');
+    $this->get($desk.'?guide=butternut-creek&day=2027-07-17')->assertOk()
+        ->assertSee('value="2027-02-28"', false)->assertDontSee('value="2027-03-01"', false);
+});
+
+it('keeps self-reported plans private, separate from saved events and the public calendar', function () {
+    ($this->access)();
+    $url = $this->directory.'/art-greene';
+    $day = '2027-09-04';
+    $plan = ['list' => 'going', 'day' => $day, 'saved' => true];
+    $this->putJson($url, $plan)->assertOk();
+    $page = $this->get($this->directory)->assertOk();
+    expect($page->viewData('going'))->toBe(['art-greene' => [$day]]);
+    expect($page->viewData('favorites'))->toBe([]);
+    $this->putJson($url, ['day' => $day, 'saved' => true])->assertOk();
+    $this->putJson($url, ['saved' => false] + $plan)->assertOk();
+    $page = $this->get($this->directory)->assertOk();
+    expect($page->viewData('going'))->toBe([]);
+    expect($page->viewData('favorites'))->toBe(['art-greene' => [$day]]);
+    $this->putJson($url, ['day' => '2027-09-03'] + $plan)->assertNotFound();
+    $this->putJson($url, ['list' => 'public'] + $plan)->assertUnprocessable();
+});
+
+it('saves directory weekends separately and covers every event with trip and photo information', function () {
+    ($this->access)();
+    $url = $this->directory.'/art-greene';
+    $this->putJson($url, ['saved' => true, 'day' => '2027-05-30'])->assertNotFound();
+    foreach (['2027-05-29', '2027-07-03'] as $day) {
+        $this->putJson($url, ['saved' => true, 'day' => $day])->assertOk();
+    }
+    $page = $this->get($this->directory)->assertOk();
+    expect($page->viewData('favorites')['art-greene'])->toBe(['2027-05-29', '2027-07-03']);
+    foreach ($page->viewData('shows') as $key => $show) {
+        expect($show['trip']['miles'])->toBeGreaterThan(0);
+        expect($show['address'])->not->toBe($show['place'])
+            ->and($show['venueSource'])->toStartWith('https://');
+        if ($key === 'seneca-fall') {
+            expect($show['point'])->toBeNull()->and($show['locationKind'])->toBe('pending')
+                ->and($show['dates'][0]['apply'])->toBeNull();
+        } else {
+            expect($show['point'])->toHaveCount(2)
+                ->and($show['point'][0])->toBeBetween(26, 40)
+                ->and($show['point'][1])->toBeBetween(-90, -75);
+        }
+        if (isset($show['net'])) {
+            expect(array_keys($show['net']))->toBe(['unit', 'range']);
+        }
+        expect(file_exists(public_path(parse_url($show['photo']['src'], PHP_URL_PATH))))->toBeTrue();
+        if (isset($show['booth'])) {
+            expect($show['fee'])->toContain('$'.number_format(head($show['booth'])));
+        }
+    }
+    $this->putJson($url, ['saved' => false, 'day' => '2027-05-29'])->assertOk();
+    expect($this->get($this->directory)->viewData('favorites')['art-greene'])->toBe(['2027-07-03']);
 });
 
 it('keeps private event content out of the public calendar, the free dashboard, JSON requests and expired sessions', function () {

@@ -1,0 +1,417 @@
+{
+  "blue-ridge-spring": {
+    "name": "Spring Arts in the Park",
+    "place": "Blue Ridge, GA",
+    "dates": [
+      "2027-05-29/2027-05-30"
+    ],
+    "address": "Downtown City Park, 420 W Main St, Blue Ridge, GA 30513",
+    "deadline": "2027-02-28 00:00",
+    "point": [
+      34.863347,
+      -84.32735
+    ],
+    "locationKind": "area"
+  },
+  "azalea-street-fair": {
+    "name": "North Carolina Azalea Festival Street Fair",
+    "place": "Wilmington, NC",
+    "dates": [
+      "2027-04-09/2027-04-11"
+    ],
+    "hold": true,
+    "address": "Front Street & Market Street, Wilmington, NC 28401",
+    "point": [
+      34.235327,
+      -77.948717
+    ],
+    "locationKind": "area"
+  },
+  "saluda-arts": {
+    "name": "Saluda Arts Festival",
+    "place": "Saluda, NC",
+    "dates": [
+      "2027-05-15"
+    ],
+    "deadline": "2027-02-15 17:00",
+    "address": "McCreery Park, 64 Greenville Street, Saluda, NC 28773",
+    "point": [
+      35.235137,
+      -82.349031
+    ],
+    "locationKind": "area",
+    "url": "https://www.eventeny.com/events/vendor/?id=52364",
+    "fee": "$100 for 10 × 10",
+    "booth": [
+      100
+    ]
+  },
+  "art-greene": {
+    "name": "Art on the Greene",
+    "place": "Banner Elk, NC",
+    "dates": [
+      "2027-05-29/2027-05-30",
+      "2027-07-03/2027-07-04",
+      "2027-08-07/2027-08-08",
+      "2027-09-04/2027-09-05"
+    ],
+    "address": "Historic Banner Elk School, 185 Azalea Circle SE, Banner Elk, NC 28604",
+    "point": [
+      36.162607,
+      -81.870207
+    ],
+    "locationKind": "venue",
+    "url": "https://townofbannerelk.org/art-on-the-greene/",
+    "fee": "$200 per show",
+    "booth": [
+      200
+    ],
+    "review": "Sample weekend note.",
+    "verdict": "Sample show",
+    "net": {
+      "unit": "show",
+      "range": "$800–$1,400"
+    }
+  },
+  "coon-dog": {
+    "name": "Coon Dog Day",
+    "place": "Saluda, NC",
+    "dates": [
+      "2027-07-10"
+    ],
+    "hold": true,
+    "deadline": "2027-05-15",
+    "address": "Saluda Visitor Center, 20 West Main Street, Saluda, NC 28773",
+    "point": [
+      35.236352,
+      -82.349632
+    ],
+    "locationKind": "area"
+  },
+  "apple-festival": {
+    "name": "North Carolina Apple Festival",
+    "place": "Hendersonville, NC",
+    "dates": [
+      "2027-09-03/2027-09-06"
+    ],
+    "address": "Historic Courthouse, 1 Historic Courthouse Square, Hendersonville, NC 28792",
+    "point": [
+      35.314497,
+      -82.46032
+    ],
+    "locationKind": "area"
+  },
+  "woolly-worm": {
+    "name": "Woolly Worm Festival",
+    "place": "Banner Elk, NC",
+    "dates": [
+      "2027-10-16/2027-10-17"
+    ],
+    "address": "Historic Banner Elk School, 185 Azalea Circle SE, Banner Elk, NC 28604",
+    "point": [
+      36.162607,
+      -81.870207
+    ],
+    "locationKind": "venue"
+  },
+  "tr-christmas": {
+    "name": "Travelers Rest Very Merry Christmas Market",
+    "place": "Travelers Rest, SC",
+    "dates": [
+      "2026-12-12"
+    ],
+    "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+    "point": [
+      34.955196,
+      -82.442711
+    ],
+    "locationKind": "venue"
+  },
+  "tr-saturdays": {
+    "name": "Travelers Rest Farmers Market",
+    "place": "Travelers Rest, SC",
+    "dates": [
+      "2026-08-08"
+    ],
+    "address": "Trailblazer Park, 235 Trailblazer Drive, Travelers Rest, SC 29690",
+    "point": [
+      34.955196,
+      -82.442711
+    ],
+    "locationKind": "venue",
+    "estimates": [
+      "2027-05-01",
+      "2027-05-08",
+      "2027-09-04"
+    ],
+    "short": "TR Farmers Mkt",
+    "initials": "TR",
+    "aliases": "TR TRFM Saturday",
+    "dateBasis": "Saturdays in a prior season."
+  },
+  "holiday-fair-greenville": {
+    "name": "Greenville Holiday Fair",
+    "place": "Greenville, SC",
+    "dates": [
+      "2026-12-03/2026-12-05"
+    ],
+    "address": "Greenville Convention Center, 1 Exposition Drive, Greenville, SC 29607",
+    "point": [
+      34.850311,
+      -82.354685
+    ],
+    "locationKind": "venue"
+  },
+  "greer-arts": {
+    "name": "Greer Arts & Eats",
+    "place": "Greer, SC",
+    "dates": [
+      "2026-10-24"
+    ],
+    "address": "Downtown Greer, 111 Trade Street, Greer, SC 29651",
+    "point": [
+      34.938386,
+      -82.226581
+    ],
+    "locationKind": "area",
+    "pendingMonths": [
+      "2027-10"
+    ]
+  },
+  "maggie-summer": {
+    "verdict": "Sample event",
+    "review": "A second fixture with a maker note.",
+    "name": "Maggie Valley Labor Day Arts & Crafts Show",
+    "place": "Maggie Valley, NC",
+    "dates": [
+      "2025-08-30/2025-08-31",
+      "2027-09-04/2027-09-05"
+    ],
+    "address": "Maggie Valley Festival Grounds, 3374 Soco Road, Maggie Valley, NC 28751",
+    "point": [
+      35.515077,
+      -83.083479
+    ],
+    "locationKind": "venue"
+  },
+  "holly-jolly": {
+    "name": "Holly Jolly Holiday Fair",
+    "place": "Anderson, SC",
+    "dates": [
+      "2026-11-13/2026-11-15"
+    ],
+    "address": "Anderson Civic Center, 3027 Martin Luther King Jr Boulevard, Anderson, SC 29625",
+    "point": [
+      34.53762,
+      -82.67995
+    ],
+    "locationKind": "venue",
+    "review": "Sample winter note.",
+    "verdict": "Sample review",
+    "voices": [
+      "Sample tip A.",
+      "Sample tip B."
+    ],
+    "estimates": [
+      "2027-11-12/2027-11-14"
+    ],
+    "dateBasis": "Based on a previous edition."
+  },
+  "gca-fall": {
+    "name": "GCA Fall Festival & Holiday Market",
+    "place": "Greenville, SC",
+    "dates": [
+      "2026-11-07"
+    ],
+    "aliases": "Greenville Classical Academy",
+    "address": "Greenville Classical Academy, 400 Brookfield Parkway, Greenville, SC 29607",
+    "hold": true,
+    "point": [
+      34.812306,
+      -82.283462
+    ],
+    "locationKind": "venue"
+  },
+  "marietta-art": {
+    "name": "Marietta Art in the Park",
+    "place": "Marietta, GA",
+    "dates": [
+      "2027-09-04/2027-09-06"
+    ],
+    "address": "Glover Park, 50 N Park Square NE, Marietta, GA 30060",
+    "deadline": "2027-05-13",
+    "point": [
+      33.953186,
+      -84.549851
+    ],
+    "locationKind": "area",
+    "setup": {
+      "2027-09-04": {
+        "day": "2027-09-03",
+        "optional": true,
+        "note": "Example Friday setup."
+      }
+    }
+  },
+  "grand-bohemian": {
+    "name": "Greenville Christmas Market at Grand Bohemian Lodge",
+    "place": "Greenville, SC",
+    "dates": [
+      "2026-11-20/2026-12-27"
+    ],
+    "address": "Grand Bohemian Lodge, 44 E Camperdown Way, Greenville, SC 29601",
+    "aliases": "Grand Bohemian Christmas Market Grand Boho Falls Park",
+    "hold": true,
+    "point": [
+      34.844634,
+      -82.400279
+    ],
+    "locationKind": "venue"
+  },
+  "td-saturday": {
+    "name": "TD Saturday Market",
+    "place": "Greenville, SC",
+    "dates": [
+      "2027-09-04"
+    ],
+    "address": "E McBee Avenue & S Main Street, Greenville, SC 29601",
+    "opens": "2027-02-01",
+    "deadline": "2027-02-28",
+    "tentative": true,
+    "point": [
+      34.849618,
+      -82.399481
+    ],
+    "locationKind": "area"
+  },
+  "boutiques-bloom": {
+    "name": "Boutiques & Bloom Southern Market",
+    "place": "Greenville, SC",
+    "dates": [
+      "2027-05-15/2027-05-16"
+    ],
+    "address": "Greenville Convention Center, 1 Exposition Drive, Greenville, SC 29607",
+    "deadline": "2027-04-15 00:00",
+    "point": [
+      34.850311,
+      -82.354685
+    ],
+    "locationKind": "venue"
+  },
+  "indie-craft": {
+    "name": "Indie Craft Parade",
+    "place": "Greenville, SC",
+    "dates": [
+      "2026-09-11/2026-09-13"
+    ],
+    "address": "Judson Mill, 701 Easley Bridge Road, Greenville, SC 29611",
+    "hold": true,
+    "point": [
+      34.83681,
+      -82.42704
+    ],
+    "locationKind": "venue"
+  },
+  "hub-city-farmers": {
+    "name": "Hub City Farmers Market",
+    "place": "Spartanburg, SC",
+    "dates": [
+      "2027-09-04"
+    ],
+    "address": "Northside Harvest Park, 498 Howard Street, Spartanburg, SC 29303",
+    "tentative": true,
+    "hold": true,
+    "point": [
+      34.955502,
+      -81.940451
+    ],
+    "locationKind": "venue"
+  },
+  "small-vendor-sat": {
+    "name": "Small Vendor Saturdays",
+    "place": "Greenville, SC",
+    "dates": [
+      "2027-09-04"
+    ],
+    "address": "Greenville State Farmers Market, 1354 Rutherford Road, Greenville, SC 29609",
+    "tentative": true,
+    "hold": true,
+    "aliases": "Greenville State Farmers Market",
+    "point": [
+      34.892558,
+      -82.370054
+    ],
+    "locationKind": "venue"
+  },
+  "seneca-spring": {
+    "name": "Seneca Maker’s Market · Spring",
+    "place": "Seneca, SC",
+    "dates": [
+      "2027-03-27"
+    ],
+    "address": "Smucker Patio Living, 15540 Wells Highway, Seneca, SC 29678",
+    "tentative": true,
+    "hold": true,
+    "aliases": "Seneca Makers Market",
+    "point": [
+      34.666025,
+      -82.978895
+    ],
+    "locationKind": "venue"
+  },
+  "seneca-fall": {
+    "name": "Seneca Maker’s Market · Fall",
+    "place": "Seneca, SC",
+    "dates": [
+      "2027-10-02"
+    ],
+    "address": "Wells Highway, Seneca, SC 29678",
+    "tentative": true,
+    "hold": true,
+    "aliases": "Seneca Makers Market",
+    "locationKind": "pending",
+    "point": null
+  },
+  "north-asheville-main": {
+    "name": "North Asheville Tailgate Market · Main season",
+    "place": "Asheville, NC",
+    "dates": [
+      "2027-09-04"
+    ],
+    "address": "UNC Asheville Lot P28, 275 Edgewood Road, Asheville, NC 28804",
+    "point": [
+      35.620492,
+      -82.560004
+    ],
+    "locationKind": "area"
+  },
+  "butternut-creek": {
+    "name": "Butternut Creek Festival",
+    "place": "Blairsville, GA",
+    "dates": [
+      "2027-07-17/2027-07-18"
+    ],
+    "address": "Meeks Park, 100 Meeks Park Rd, Blairsville, GA 30512",
+    "deadline": "2027-03-01 00:00",
+    "point": [
+      34.836703,
+      -84.028482
+    ],
+    "locationKind": "entrance",
+    "url": "https://www.eventeny.com/events/vendor/?id=58707"
+  },
+  "sorghum": {
+    "name": "Sorghum in the Mountains",
+    "place": "Blairsville, GA",
+    "dates": [
+      "2026-10-17/2026-10-18"
+    ],
+    "address": "Meeks Park, 490 Meeks Park Rd, Blairsville, GA 30512",
+    "hold": true,
+    "point": [
+      34.868683,
+      -83.976982
+    ],
+    "locationKind": "venue"
+  }
+}

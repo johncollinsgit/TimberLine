@@ -36,6 +36,11 @@
         <span class="mb-maker-private">In review</span>
     @endif
 </header>
+@if($approved && $canPlanMarkets && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request()))
+    @if($directorySample = \App\Services\Marketplace\MakerEventDirectory::teaser($maker))
+        @include('marketplace.partials.maker-directory-entry')
+    @endif
+@endif
 @if($showWeek)
     @include('marketplace.partials.shop-activity')
 @endif

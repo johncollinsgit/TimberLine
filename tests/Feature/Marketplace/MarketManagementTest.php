@@ -450,6 +450,7 @@ test('export maker dashboard and private application browser fixtures', function
     $f = marketAdminFixture();
     $id = $f['maker']->id;
     $this->withSession(['marketplace_identity' => $f['identity']->id, 'marketplace_authenticated_at' => now()->timestamp]);
+    \Tests\Support\MarketplaceDirectory::seed($id);
     DB::table('maker_plus_trials')->insert(['maker_id' => $id, 'started_at' => now(), 'ends_at' => now()->addDays(5)]);
     $today = now(config('marketplace.timezone'));
     DB::table('marketplace_shop_views')->insert(['maker_id' => $id, 'source' => 'direct', 'day' => $today->toDateString(), 'views' => 12]);
@@ -461,6 +462,11 @@ test('export maker dashboard and private application browser fixtures', function
     file_put_contents($directory.'/maker-activity.json', $this->getJson($report)->assertOk()->assertJsonCount(60, 'days')->getContent());
     file_put_contents($directory.'/maker-home-dashboard.html', $this->get($home)->assertOk()->assertSee('data-shop-activity', false)->getContent());
     file_put_contents($directory.'/maker-private-draft.html', $this->get($drafts.'/'.$draft->id)->assertOk()->assertSee('data-answers', false)->getContent());
+    $this->travelTo(now()->setDate(2027, 1, 1)->setTime(16, 0));
+    DB::table('maker_plus_trials')->where('maker_id', $id)->update(['started_at' => now()->subDay(), 'ends_at' => now()->addDays(5)]);
+    file_put_contents($directory.'/maker-event-directory.html', $this->get($home.'/event-directory')->assertOk()->getContent());
+    DB::table('maker_plus_trials')->where('maker_id', $id)->update(['ends_at' => now()->subMinute()]);
+    file_put_contents($directory.'/maker-locked.html', $this->get($home)->assertOk()->getContent());
 });
 
 test('export the Markets and Makers guest film with early access for browser checks', function (): void {

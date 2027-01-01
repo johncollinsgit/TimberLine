@@ -9,6 +9,9 @@
             'orders' => ['bag', 'Orders', $base.'?tab=orders'],
             'pickups' => $isLiveShop ? ['pickups', 'Pickups', $base.'?tab=pickups'] : null,
             'markets' => ['markets', 'Find markets', $base.'?tab=markets'],
+            'directory' => $isLiveShop && app(\App\Services\Marketplace\MarketplaceAccess::class)->canPlanMarketDates(request(), $maker) && \App\Services\Marketplace\MakerPlusAccess::verifiedSession(request()) && \App\Services\Marketplace\MakerEventDirectory::inBeta($maker)
+                ? ['star', 'Event directory', app(\App\Services\Marketplace\MakerPlusAccess::class)->planningActive($maker)
+                    ? route('marketplace.public.plus.directory', $maker->id) : $base.'#event-directory'] : null,
             'applications' => $isLiveShop && config('marketplace.applications') && !request()->attributes->has('studio_maker')
                 ? ['fees', 'My applications', route('marketplace.public.assistant.index',$maker->id)] : null,
             'audience' => $isLiveShop ? ['audience', 'Inbox', route('marketplace.public.maker.audience', $maker->id)] : null,
