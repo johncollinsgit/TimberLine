@@ -17,6 +17,7 @@ return [
     [
         'handle' => 'trfarmersmarket', 'post' => 'DgfSzacMZgd', 'title' => 'Travelers Rest’s 2026 Christmas market vendor lineup',
         'events' => ['trfm:very-merry-2026', 'trfm:winter-2027-january', 'trfm:winter-2027-february', 'trfm:winter-2027-march'],
+        'profile_events' => ['trfm:very-merry-2026'],
     ],
     [
         'handle' => 'landrummarket', 'post' => 'DR2wLa2ET5Z', 'title' => 'From the 2025 Landrum Winter Market & Holiday Craft Fair',

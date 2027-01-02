@@ -56,6 +56,29 @@ final class MarketPages
         return $dates->first(fn (Market $date) => ! $date->hasCancellationNotice);
     }
 
+    /** Sibling public dates from the same named calendar, never a venue-only guess. */
+    public function otherDates(Market $market): Collection
+    {
+        $source = $market->source;
+        if (! $source?->external() || ! $market->ends_at->isFuture() || blank($market->address)) {
+            return collect();
+        }
+        $host = parse_url((string) $source->source_url, PHP_URL_HOST);
+        if (! $host) {
+            return collect();
+        }
+        $dates = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            ->where('name', $market->name)->where('address', $market->address)
+            ->whereKeyNot($market->id)->where('starts_at', '>', now())
+            ->whereHas('source', fn ($q) => $q->where('venue_slug', $source->venue_slug))
+            ->with('source')->orderBy('starts_at')->limit(30)->get();
+        app(MarketNotices::class)->attach($dates);
+
+        return $dates->filter(fn (Market $date) => ! $date->hasCancellationNotice
+            && $date->source?->external() && parse_url((string) $date->source->source_url, PHP_URL_HOST) === $host)
+            ->take(4);
+    }
+
     public function dateBrand(Market $market): array
     {
         $venue = $this->venue($market);

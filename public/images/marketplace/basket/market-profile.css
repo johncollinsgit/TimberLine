@@ -1,0 +1,147 @@
+/* Date profiles and the independent archive. Keep organizer colors on claimed guides. */
+.market-profile, .past-makers, .profile-pending {
+    --mp-green: var(--mb-olive, #304f3f);
+    --mp-ink: var(--mb-ink, #26372e);
+    --mp-line: var(--mb-line, #dedfd5);
+    --mp-paper: var(--mb-white, #fffefa);
+    --mp-serif: var(--mb-display, Georgia, serif);
+    --mp-sans: var(--mb-sans, system-ui, sans-serif);
+    --mp-rust: #92442b;
+}
+.market-profile .profile-trail, .market-profile .profile-dates, .market-profile .profile-community {
+    display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem;
+    position: static; background: none; border: 0; margin: 0; width: 100%; height: auto;
+}
+.profile-trail a, .profile-dates a, .profile-tips summary {
+    display: inline-flex; align-items: center; min-height: 44px; cursor: pointer;
+    font: 600 .9rem/1.35 var(--mp-sans); text-decoration: none; color: var(--mp-green);
+}
+.profile-trail a + a { margin-left: auto; }
+.market-profile .profile-lead {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .96fr);
+    background: var(--mp-paper); border: 1px solid var(--mp-line); border-radius: 1.35rem;
+    align-items: center; overflow: hidden; margin: .35rem 0 1.65rem;
+}
+.profile-intro { padding: clamp(1.25rem, 3vw, 2.5rem); }
+html .market-profile .profile-intro h1 {
+    font: 400 clamp(2.25rem, 4vw, 3.5rem)/1.03 var(--mp-serif);
+    color: var(--mp-green); letter-spacing: -.05em; margin: 0 0 .85rem; text-wrap: balance;
+}
+.profile-lead .event-photo { display: flex; flex-direction: column; align-self: stretch; min-width: 0; margin: 0; gap: 0; }
+.profile-lead .event-photo .market-cover {
+    flex: 1; min-height: 14rem; height: 0; width: 100%; border-radius: 0; object-fit: cover;
+}
+.market-profile .profile-lead figcaption { margin: 0; padding: .55rem .85rem; font: 500 .76rem/1.4 var(--mp-sans); color: #555b51; }
+.profile-lead .event-organizer-post { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .5rem; }
+.profile-lead .event-organizer-post a { min-height: 28px; }
+.market-profile .profile-intro .profile-when, .market-profile .profile-state {
+    color: var(--mp-rust); font: 650 .98rem/1.45 var(--mp-sans);
+    display: flex; align-items: center; flex-wrap: wrap; gap: .1rem 1rem;
+}
+.market-profile .profile-intro .profile-address {
+    margin: .25rem 0 0; color: var(--mp-ink); font: 500 .95rem/1.4 var(--mp-sans);
+}
+.profile-address a {
+    display: inline-flex; gap: .3rem; align-items: start; color: var(--mp-green);
+    text-decoration: underline; text-underline-offset: .2em; text-decoration-color: #aeb7a9;
+}
+.profile-address svg { flex: none; margin-top: .1em; }
+html .market-profile .profile-intro .mb-market-blurb, .profile-intro > .preserve-lines { margin: .9rem 0 0; }
+.profile-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1.15rem; }
+.profile-actions:empty { display: none; }
+html[data-basket-preview] .market-profile .profile-actions :is(a.market-going,form.market-going) { width: auto; }
+.market-profile #visit-title, .past-makers, .past-card { scroll-margin-top: 6rem; }
+html .market-profile .event-story .profile-pending, .profile-pending {
+    display: flex; align-items: center; gap: .5rem; margin: 0 0 1rem;
+    color: #655132; font: 550 .9rem/1.4 var(--mp-sans);
+}
+.profile-pending::before { content: ''; width: .55rem; height: .55rem; border-radius: 50%; background: #bd843b; }
+.market-profile .profile-dates { border-block: 1px solid var(--mp-line); padding: 1rem 0; margin: 1rem 0; }
+html .market-profile .profile-dates h2 { margin: 0 .6rem 0 0; font-size: 1.4rem; }
+.profile-dates a { padding: .5rem .9rem; border: 1px solid var(--mp-line); border-radius: .8rem; background: var(--mp-paper); }
+.profile-dates a:hover, .profile-trail a:hover { text-decoration: underline; }
+.market-profile .profile-community { margin-top: 1.2rem; }
+.market-profile .profile-community section.panel { display: contents; }
+.market-profile .profile-community section > p { flex-basis: 100%; margin: 0; }
+.profile-tips p { padding-bottom: .65rem; }
+.past-makers { min-width: 0; margin: 1.25rem 0 1.6rem; color: var(--mp-ink); font-family: var(--mp-sans); }
+.past-makers *, .past-makers { box-sizing: border-box; }
+.past-makers [hidden], body[data-directory] #directory[hidden] { display: none !important; }
+.past-heading { display: flex; gap: .4rem 1rem; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
+html .past-makers .past-heading h2 { font: 400 clamp(1.65rem, 2.5vw, 2.2rem)/1.12 var(--mp-serif); letter-spacing: -.04em; color: var(--mp-ink); margin: 0; }
+.past-heading span { font-size: .88rem; font-weight: 600; color: var(--mp-green); }
+html .past-makers .past-scope { margin: .35rem 0 .9rem; font: 400 .86rem/1.4 var(--mp-sans); color: #585d53; }
+.past-controls { display: grid; grid-template-columns: minmax(0,1fr) minmax(10rem, .48fr); align-items: center; gap: .6rem; margin-bottom: 1rem; }
+.past-controls label { position: relative; min-width: 0; display: block; margin: 0; }
+.past-controls label:only-child { grid-column: 1/-1; }
+.past-controls label svg { position: absolute; top: 50%; left: .85rem; transform: translateY(-50%); color: var(--mp-green); pointer-events: none; }
+.past-makers .past-controls :is(input, select), .past-links input {
+    box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid #b8bbae; background: var(--mp-paper);
+    border-radius: .85rem; color: var(--mp-ink); min-height: 46px; font: 450 1rem/1.35 var(--mp-sans); padding: .55rem .75rem; margin: 0;
+}
+.past-makers .past-controls input { padding-left: 2.5rem; }
+.past-makers :is(button, summary, select) { cursor: pointer; }
+.past-makers :focus-visible { outline: 3px solid var(--mp-rust); outline-offset: 2px; }
+.past-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,12.1rem),1fr)); align-items: start; }
+.past-makers .past-card { min-width: 0; max-width: 23rem; margin: 0; border-radius: 1rem; background: var(--mp-paper); padding: 0; border: 1px solid var(--mp-line); overflow-wrap: anywhere; }
+.past-card[open] { grid-column: 1/-1; max-width: none; }
+.past-card[open] summary { display: grid; grid-template-columns: min(30%,10rem) 1fr; align-items: center; }
+.past-card[open] summary > :first-child { border-radius: .95rem 0 .95rem 0; }
+.past-card summary { display: block; list-style: none; padding: 0; margin: 0; border-radius: inherit; text-align: left; }
+.past-card summary::-webkit-details-marker { display: none; }
+.past-card:is([open], :hover) { border-color: var(--mp-green); }
+.past-card summary > img, .past-initial {
+    display: block; width: 100%; height: auto; aspect-ratio: 1.64; object-fit: cover; border-radius: .95rem .95rem 0 0;
+}
+.past-initial { background: #eef0de; color: var(--mp-green); font: italic 3.15rem/1 var(--mp-serif); display: grid; place-items: center; }
+.past-card:nth-child(3n+1) .past-initial { background: #f3e5d5; color: var(--mp-rust); }
+.past-card:nth-child(3n+2) .past-initial { background: #e4eded; color: #305965; }
+.past-caption { display: grid; gap: .24rem; padding: .85rem .85rem .9rem; position: relative; }
+.past-caption strong { font: 400 1.26rem/1.15 var(--mp-serif); letter-spacing: -.025em; padding-right: 1.2rem; color: var(--mp-ink); }
+.past-caption::after { content: ''; position: absolute; right: 1rem; top: 1.2rem; width: 7px; height: 7px; transform: rotate(45deg); border: solid var(--mp-green); border-width: 0 1.5px 1.5px 0; }
+.past-card[open] .past-caption::after { transform: rotate(225deg); }
+.past-caption > span, .past-makers .past-detail p { font: 450 .88rem/1.4 var(--mp-sans); color: #515b51; margin: 0; }
+.past-caption small { color: var(--mp-rust); font: 600 .81rem/1.4 var(--mp-sans); margin-top: .2rem; }
+.past-detail { padding: .7rem .85rem .45rem; }
+.past-dates { font: 500 .82rem/1.5 var(--mp-sans); margin-top: .6rem; display: flex; flex-wrap: wrap; }
+.past-dates span { border-top: 1px solid var(--mp-line); flex: 1 1 9rem; padding: .32rem 0; }
+.past-dates span[data-selected] { order: -1; flex-basis: 100%; font-weight: 700; color: var(--mp-rust); }
+.past-makers .past-links, .past-none { display: flex; align-items: center; flex-wrap: wrap; gap: .2rem .8rem; }
+.past-makers :is(button, .past-links a) { display: inline-flex; align-items: center; justify-content: center; background: none; border: 0; padding: 0; color: var(--mp-green); min-height: 44px; font: 600 .85rem/1.35 var(--mp-sans); text-decoration: underline; text-underline-offset: .22em; }
+.past-makers .past-more { display: flex; margin: 1rem auto 0; padding: .6rem 1.3rem; border-radius: 2rem; border: 1px solid var(--mp-green); text-decoration: none; }
+.past-makers .past-more:hover { background: var(--mp-green); color: white; }
+@media(max-width: 940px) {
+    .market-profile .profile-lead { grid-template-columns: minmax(0,1fr) minmax(0, .8fr); }
+    .past-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+}
+@media(max-width: 780px) {
+    .market-profile .profile-lead { grid-template-columns: minmax(0,1fr); margin-bottom: 1rem; }
+    .profile-lead .event-photo { display: contents; }
+    .profile-lead .event-photo .market-cover { grid-row: 1; }
+    .market-profile .profile-lead figcaption { padding: .65rem 1.05rem; border-top: 1px solid var(--mp-line); background: #faf9f3; }
+    .profile-lead .event-photo .market-cover { height: clamp(8rem, 36vw, 14rem); min-height: 0; flex: auto; }
+    .profile-intro { padding: 1.05rem; }
+    html .market-profile .profile-intro h1 { font-size: clamp(1.9rem, 7vw, 2.45rem); margin-bottom: .6rem; }
+    .market-profile .profile-intro .profile-when { font-size: .91rem; }
+    html .market-profile .profile-intro .mb-market-blurb, .market-profile .profile-intro .profile-address { font-size: .91rem; line-height: 1.4; }
+    .profile-lead .event-organizer-post { font-size: .75rem; }
+    html .market-profile .event-guide-body { display: flex; flex-direction: column; align-items: stretch; }
+    html .market-profile .event-guide-body .event-story { display: block; order: -1; }
+    .market-profile .event-story .past-makers { margin-top: .9rem; }
+    .profile-trail a { font-size: .82rem; }
+    .market-profile .profile-trail { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 0 .5rem; }
+    .market-profile .profile-trail a + a { text-align: right; }
+    .market-profile .profile-actions { gap: .44rem; margin-top: .85rem; }
+    html[data-basket-preview] .market-profile .profile-actions :is(.button, a.market-going) { font-size: .84rem; padding-inline: .7rem; }
+}
+@media(max-width: 540px) {
+    .past-controls { grid-template-columns: minmax(0,1fr); gap: .48rem; }
+    .past-grid { gap: .6rem; }
+    .past-caption { padding: .7rem .65rem; gap: .17rem; }
+    .past-caption strong { font-size: 1.1rem; padding-right: .8rem; }
+    .past-caption::after { right: .75rem; top: 1rem; width: 6px; height: 6px; }
+    .past-caption small { font-size: .76rem; }
+    .past-card[open] summary > :first-child { aspect-ratio: 1; }
+    .past-heading { gap: .35rem; }
+    .past-heading span { font-size: .79rem; }
+}

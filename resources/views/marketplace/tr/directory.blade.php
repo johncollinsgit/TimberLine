@@ -27,6 +27,7 @@
 <link rel="stylesheet" href="/images/marketplace/tr/market.css?v=market-guide-11"><link rel="stylesheet" href="/images/marketplace/tr/chat.css?v=1">
 <link rel="stylesheet" href="/images/marketplace/tr/connect.css?v=2">
 @include('marketplace.tr.theme')
+@if(!empty($history['rows']))<link rel="stylesheet" href="/images/marketplace/basket/market-profile.css">@endif
 @if($event && $pickupOffers?->isNotEmpty())
     @vite('resources/js/marketplace-pickup-clock.js')
 @endif
@@ -102,6 +103,7 @@
         <a class="outline" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ rawurlencode($profile['address']) }}"><svg aria-hidden="true"><use href="#pin"/></svg>Directions</a>
     @endif
     @if($boothFinder)<a class="outline" href="#directory" data-find-booth><svg aria-hidden="true"><use href="#tenticon"/></svg>Find a booth</a>@endif
+    @if(!empty($history['rows']))<a class="outline" href="#past-makers">Past makers · {{ count($history['rows']) }}</a>@endif
 </div>
 </section>
 @if($basketEvent && (!$pastDate || filled($brand['about'] ?: $profile['about'])))
@@ -141,7 +143,10 @@
 @if($event) @include('marketplace.partials.event-discussion', ['event' => $event]) @endif
 @if($isTr && $brand['about'])<p class="market-about tr-mobile">{{ $brand['about'] }}</p>@endif
 @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
-<section id="directory" aria-label="Maker directory" tabindex="-1" @if($boothFinder) data-booth-roster @endif
+@if(!empty($history['rows']) && $makers->isEmpty() && !$pastDate && !$event?->hasCancellationNotice)
+    <p class="profile-pending">{{ $event ? 'Lineup pending · '.$event->starts_at->timezone($event->timezone)->format('M j') : 'Upcoming lineups pending' }}</p>
+@endif
+<section id="directory" aria-label="Maker directory" tabindex="-1" @if(!empty($history['rows']) && $makers->isEmpty()) hidden @endif @if($boothFinder) data-booth-roster @endif
     @if($marketDay) data-market-day @endif @if($pastDate && $makers->count() <= 3) data-small-roster @endif>
 <div class="tools">
 <h2 id="heading">Meet the makers</h2>
@@ -157,6 +162,7 @@
 </div>
 <button class="outline" id="more">Show more makers</button>
 </section>
+@include('marketplace.partials.past-makers')
 </div></main>
 <footer class="wrap">@if($isTr)<a href="https://www.travelersrestfarmersmarket.com/" target="_blank" rel="noopener">Travelers Rest Farmers Market</a><a href="https://travelersrestfarmersmarket.mymarket.org/profiles" target="_blank" rel="noopener">2026 vendor directory</a><span><a href="/Tr/admin">Market organizer</a></span>@else
     <a href="{{ route('marketplace.public.markets') }}">All markets</a>

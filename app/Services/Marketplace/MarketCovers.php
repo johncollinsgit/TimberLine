@@ -43,14 +43,16 @@ class MarketCovers
                 && parse_url($event->source->source_url, PHP_URL_HOST) === parse_url($other->source->source_url, PHP_URL_HOST));
     }
 
-    public function instagram(Market $market): ?array
+    public function instagram(Market $market, bool $profile = false): ?array
     {
         if (array_key_exists('instagram', $market->cover_photo ?? [])) {
             return $market->cover_photo['instagram'];
         }
         $key = $market->source?->source_key;
         foreach (config('marketplace_event_instagram') as $post) {
-            if (in_array($key, $post['events'], true)) {
+            // A prior season's post can be available in the feed without headlining a new date.
+            $events = $profile ? ($post['profile_events'] ?? $post['events']) : $post['events'];
+            if (in_array($key, $events, true)) {
                 return $post;
             }
         }
