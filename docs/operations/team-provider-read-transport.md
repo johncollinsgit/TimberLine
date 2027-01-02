@@ -32,9 +32,11 @@ each scan and the pending run. Unchanged pages can belong to both scans. The
 payload includes the project, ordered tasks, pagination flags, connection and
 generation. Rotating offsets and observation times do not create versions.
 
-Checkpoint and publish the manifest under the same connection lock and
-transaction as the cursor and sync status. A partial or failed run cannot
-replace either finished scan. A legacy checkpoint without its matching
+Save an Asana page and its checkpoint in the same transaction. Publish the
+manifest under the connection lock with the cursor and sync status. A
+partial or failed run cannot replace either finished scan. When an expired
+cursor forces a restart, release only the abandoned checkpoint's pages that
+neither finished scan nor the new start still uses. A legacy checkpoint without its matching
 manifest starts from the first page. After successful reconciliation, only
 unreferenced rows for the same tenant, connection and new Asana page key
 are removed. Event revisions, source records, Gmail, Sheets, financial

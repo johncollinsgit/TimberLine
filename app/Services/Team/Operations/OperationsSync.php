@@ -118,7 +118,9 @@ class OperationsSync
                     abort_if(isset($cursors[$digest]), 502, 'Source pagination repeated. Partial results retained.');
                     $cursors[$digest] = true;
                     $firstPage = $cursor === null;
-                    $pageId = $this->snapshotPage($c, $page)->id;
+                    if (! $history) {
+                        $this->snapshotPage($c, $page);
+                    }
                     if ($c->provider === 'sheets') {
                         foreach ($page['items'] as $i => $tab) {
                             $name = $c->settings['source']['tabs'][$i] ?? '';
@@ -178,10 +180,13 @@ class OperationsSync
                     $current = $c->fresh();
                     abort_unless($current?->generation === $c->generation && $current->status === 'connected', 409);
                     $checkpoint = ['run_id' => $this->runId, 'generation' => $c->generation, 'cursor' => $cursor, 'errors' => array_slice($errors, 0, 25), 'gmail_history_id' => $gmailHistory, 'gmail_reconciled' => $gmailReconciled];
-                    \Illuminate\Support\Facades\DB::transaction(function () use ($c, $prior, $checkpoint, $started, $history, $pageId, $firstPage) {
+                    \Illuminate\Support\Facades\DB::transaction(function () use ($c, $prior, $checkpoint, $started, $history, $page, $firstPage) {
+                        // A page that failed to reach its checkpoint must not leave a new
+                        // encrypted copy behind. Preserve the search lock order before the connection lock.
+                        $snapshot = $history ? $this->snapshotPage($c, $page) : null;
                         $current = TeamProviderConnection::whereKey($c->id)->lockForUpdate()->firstOrFail();
                         abort_unless($current->generation === $c->generation && $current->status === 'connected', 409);
-                        $history?->checkpoint($current, $checkpoint['run_id'], $pageId, $firstPage);
+                        $history?->checkpoint($current, $checkpoint['run_id'], $snapshot->id, $firstPage);
                         $current->update(['sync_state' => [...$prior, 'status' => 'partial', 'complete' => false, 'scan' => $checkpoint, 'last_attempt_at' => $started->toIso8601String()]]);
                     });
                 } while ($cursor && $pages < config('team_operations.sync_pages_per_run', 5));

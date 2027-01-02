@@ -28,6 +28,7 @@ final class AsanaPageHistory
     {
         $manifest = $this->manifest($connection);
         $state = $manifest->payload ?? ['complete' => []];
+        $abandoned = $first ? ($state['pending']['pages'] ?? []) : [];
         if ($first) {
             $state['pending'] = ['run_id' => $run, 'generation' => $connection->generation, 'pages' => []];
         }
@@ -35,6 +36,13 @@ final class AsanaPageHistory
             && $state['pending']['generation'] === $connection->generation, 409);
         $state['pending']['pages'][] = $page;
         $this->save($manifest, $state);
+
+        // An expired cursor can force repeated restarts without a successful finish.
+        // Only discard pages exclusive to the checkpoint that this transaction replaces.
+        if ($abandoned) {
+            $retained = collect($state['complete'])->pluck('pages')->flatten()->push($page);
+            $this->discard($connection, collect($abandoned)->diff($retained));
+        }
     }
 
     public function complete(TeamProviderConnection $connection, string $run): void
@@ -56,8 +64,14 @@ final class AsanaPageHistory
 
         // Never delete by age, provider, tenant or connection alone. A page can
         // belong to both complete scans even if it was first saved months ago.
-        foreach ($stored->diff($keep)->chunk(200) as $ids) {
-            (clone $pages)->whereIn('id', $ids)->delete();
+        $this->discard($connection, $stored->diff($keep));
+    }
+
+    private function discard(TeamProviderConnection $connection, \Illuminate\Support\Collection $obsolete): void
+    {
+        foreach ($obsolete->chunk(200) as $ids) {
+            TeamSourceSnapshot::where(['tenant_id' => $connection->tenant_id, 'connection_id' => $connection->id,
+                'resource_key' => hash('sha256', self::PAGES)])->whereIn('id', $ids)->delete();
         }
     }
 

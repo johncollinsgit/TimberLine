@@ -434,6 +434,54 @@ test('Asana retains two complete scans, shares identical pages across rotating o
         ->and(DB::table('team_operation_revisions')->count())->toBeGreaterThanOrEqual(4);
 });
 
+test('expired Asana runs and a failed checkpoint cannot accumulate pages or touch either complete copy', function () {
+    [$t, $owner] = teamWorkspace();
+    $c = opsConnection($t, $owner, opsArea($t));
+    $sync = app(OperationsSync::class);
+    $version = 1;
+    Http::fake(function ($request) use (&$version) {
+        if (! str_contains($request->url(), '/tasks?')) {
+            return Http::response(['data' => ['gid' => '200', 'workspace' => ['gid' => '100']]]);
+        }
+        if (! str_contains($request->url(), 'offset=')) {
+            return Http::response(['data' => [['gid' => '311', 'name' => 'Event '.$version]], 'next_page' => ['offset' => 'next']]);
+        }
+
+        return Http::response(['data' => [['gid' => '312', 'name' => 'Shared page']]]);
+    });
+    $state = fn () => TeamSourceSnapshot::where('connection_id', $c->id)
+        ->where('resource_key', hash('sha256', AsanaPageHistory::MANIFEST))->sole()->payload;
+    $pages = fn () => TeamSourceSnapshot::where('connection_id', $c->id)
+        ->where('resource_key', hash('sha256', AsanaPageHistory::PAGES))->pluck('id')->sort()->values()->all();
+    $refresh = fn () => $sync->refresh($c->fresh());
+    expect($refresh()['complete'])->toBeTrue();
+    $version = 2;
+    expect($refresh()['complete'])->toBeTrue();
+    $completed = $state()['complete'];
+    $protected = $pages();
+    expect($protected)->toHaveCount(3);
+
+    config(['team_operations.sync_pages_per_run' => 1]);
+    foreach ([2, 3, 4, 4, 5] as $version) {
+        expect($refresh()['complete'])->toBeFalse();
+        $pending = $state()['pending'];
+        expect($state()['complete'])->toBe($completed)
+            ->and($pages())->toBe(collect([...$protected, ...$pending['pages']])->unique()->sort()->values()->all());
+        $prior = $c->fresh()->sync_state;
+        $prior['scan']['cursor'] = 'expired';
+        $c->update(['sync_state' => $prior]);
+    }
+    $before = $pages();
+    $version = 6;
+    \Illuminate\Support\Facades\Event::listen('eloquent.updating: '.TeamProviderConnection::class, function ($record) use ($c) {
+        if ($record->id === $c->id && ($record->sync_state['status'] ?? null) === 'partial') {
+            throw new RuntimeException('Interrupted checkpoint');
+        }
+    });
+    expect($refresh)->toThrow(RuntimeException::class, 'Interrupted checkpoint');
+    expect($pages())->toBe($before)->and($state())->toBe(['complete' => $completed, 'pending' => $pending]);
+});
+
 test('Asana starts from page one for an untracked checkpoint and refuses to retire a missing recovery page', function () {
     [$t, $owner] = teamWorkspace();
     $c = opsConnection($t, $owner, opsArea($t));
