@@ -81,6 +81,11 @@ class OperationsSync
             $prior = $c->sync_state ?? [];
             $scan = $prior['scan'] ?? null;
             $resumeScan = is_array($scan) && ($scan['generation'] ?? null) === $c->generation && ! empty($scan['cursor']);
+            $history = $c->provider === 'asana' ? new AsanaPageHistory : null;
+            if ($history && $resumeScan && ! $history->canResume($c, $scan)) {
+                // A checkpoint from before the manifest rollout cannot certify a full scan.
+                $resumeScan = false;
+            }
             $this->runId = $resumeScan ? $scan['run_id'] : (string) Str::uuid();
             $cursor = $resumeScan ? $scan['cursor'] : null;
             $errors = $resumeScan ? ($scan['errors'] ?? []) : [];
@@ -112,7 +117,8 @@ class OperationsSync
                     $digest = $page['page_identity'];
                     abort_if(isset($cursors[$digest]), 502, 'Source pagination repeated. Partial results retained.');
                     $cursors[$digest] = true;
-                    $this->snapshot($c, 'page:'.$digest, array_diff_key($page, ['next_cursor' => true, 'observed_at' => true]));
+                    $firstPage = $cursor === null;
+                    $pageId = $this->snapshotPage($c, $page)->id;
                     if ($c->provider === 'sheets') {
                         foreach ($page['items'] as $i => $tab) {
                             $name = $c->settings['source']['tabs'][$i] ?? '';
@@ -172,19 +178,21 @@ class OperationsSync
                     $current = $c->fresh();
                     abort_unless($current?->generation === $c->generation && $current->status === 'connected', 409);
                     $checkpoint = ['run_id' => $this->runId, 'generation' => $c->generation, 'cursor' => $cursor, 'errors' => array_slice($errors, 0, 25), 'gmail_history_id' => $gmailHistory, 'gmail_reconciled' => $gmailReconciled];
-                    \Illuminate\Support\Facades\DB::transaction(function () use ($c, $prior, $checkpoint, $started) {
+                    \Illuminate\Support\Facades\DB::transaction(function () use ($c, $prior, $checkpoint, $started, $history, $pageId, $firstPage) {
                         $current = TeamProviderConnection::whereKey($c->id)->lockForUpdate()->firstOrFail();
                         abort_unless($current->generation === $c->generation && $current->status === 'connected', 409);
+                        $history?->checkpoint($current, $checkpoint['run_id'], $pageId, $firstPage);
                         $current->update(['sync_state' => [...$prior, 'status' => 'partial', 'complete' => false, 'scan' => $checkpoint, 'last_attempt_at' => $started->toIso8601String()]]);
                     });
                 } while ($cursor && $pages < config('team_operations.sync_pages_per_run', 5));
                 $complete = ! $cursor && ! $errors;
 
-                return \Illuminate\Support\Facades\DB::transaction(function () use ($c, $complete, $cursor, $checkpoint, $pages, $seen, $errors, $started, $gmailHistory, $gmailReconciled) {
+                return \Illuminate\Support\Facades\DB::transaction(function () use ($c, $complete, $cursor, $checkpoint, $pages, $seen, $errors, $started, $gmailHistory, $gmailReconciled, $history) {
                     $current = TeamProviderConnection::whereKey($c->id)->lockForUpdate()->firstOrFail();
                     abort_unless($current->generation === $c->generation && $current->status === 'connected', 409);
                     // Withdrawal only follows a complete source enumeration, never a transient failure.
                     if ($complete && $c->provider !== 'gmail') {
+                        $history?->complete($current, $checkpoint['run_id']);
                         foreach (TeamOperationRecord::query()->where(['tenant_id' => $c->tenant_id, 'connection_id' => $c->id])->where('status', '!=', 'withdrawn')->cursor() as $old) {
                             if (($old->data['_source_run'] ?? null) === $this->runId) {
                                 continue;
@@ -214,6 +222,20 @@ class OperationsSync
                 throw $e;
             }
         });
+    }
+
+    private function snapshotPage(TeamProviderConnection $c, array $page): TeamSourceSnapshot
+    {
+        unset($page['next_cursor'], $page['observed_at']);
+        $key = 'page:'.$page['page_identity'];
+        if ($c->provider === 'asana') {
+            // Offsets rotate across reads. Keep them in the scan checkpoint and loop
+            // guard only. The checksum still covers the full project, tasks and source.
+            unset($page['page_identity']);
+            $key = AsanaPageHistory::PAGES;
+        }
+
+        return $this->snapshot($c, $key, $page);
     }
 
     public function snapshot(TeamProviderConnection $c, string $key, array $payload): TeamSourceSnapshot

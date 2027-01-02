@@ -3,7 +3,9 @@
 use App\Models\TeamArea;
 use App\Models\TeamOperationRecord;
 use App\Models\TeamProviderConnection;
+use App\Models\TeamSourceSnapshot;
 use App\Models\TenantModuleEntitlement;
+use App\Services\Team\Operations\AsanaPageHistory;
 use App\Services\Team\Operations\OperationsAccess;
 use App\Services\Team\Operations\OperationsActions;
 use App\Services\Team\Operations\OperationsProviders;
@@ -373,6 +375,89 @@ test('area cursor pagination has no gaps across dated and undated records and re
     $this->getJson($url.'&cursor='.urlencode($first['next_cursor']))->assertConflict();
 });
 
+test('Asana retains two complete scans, shares identical pages across rotating offsets and preserves other sources', function () {
+    [$t, $owner] = teamWorkspace();
+    $a = opsArea($t);
+    $c = opsConnection($t, $owner, $a);
+    $sync = app(OperationsSync::class);
+    $legacy = $sync->snapshot($c, 'page:legacy', ['notes' => 'Old evidence']);
+    $sheet = $sync->snapshot(opsConnection($t, $owner, $a, 'sheets'), 'identity-preview', ['rows' => []]);
+    $other = $sync->snapshot(opsConnection($t, $owner, $a), AsanaPageHistory::PAGES, ['items' => []]);
+    $before = TeamSourceSnapshot::pluck('payload', 'id')->all();
+    $pages = fn () => TeamSourceSnapshot::where('connection_id', $c->id)->where('resource_key', hash('sha256', AsanaPageHistory::PAGES))->get();
+    $state = fn () => TeamSourceSnapshot::where('connection_id', $c->id)->where('resource_key', hash('sha256', AsanaPageHistory::MANIFEST))->sole()->payload;
+    $revision = 1;
+    $broken = false;
+    $offset = 0;
+    Http::fake(function ($request) use (&$offset, &$revision, &$broken) {
+        if (! str_contains($request->url(), '/tasks?')) {
+            return Http::response(['data' => ['gid' => '200', 'workspace' => ['gid' => '100']]]);
+        }
+        if (! str_contains($request->url(), 'offset=')) {
+            return Http::response(['data' => [['gid' => '300', 'name' => 'Fixed event']], 'next_page' => ['offset' => 'temporary-'.(++$offset)]]);
+        }
+        if ($broken) {
+            return Http::response([], 502);
+        }
+
+        return Http::response(['data' => [['gid' => '301', 'name' => 'Show', 'notes' => 'Version '.$revision]]]);
+    });
+
+    $refresh = fn () => $sync->refresh($c->fresh());
+    expect($refresh()['complete'])->toBeTrue();
+    $original = $state()['complete'][0];
+    expect($refresh()['complete'])->toBeTrue()->and($pages())->toHaveCount(2)
+        ->and($state()['complete'][0]['pages'])->toBe($original['pages'])
+        ->and($state()['complete'][1])->toBe($original);
+    foreach ($pages() as $page) {
+        expect($page->payload)->not->toHaveKeys(['next_cursor', 'page_identity', 'observed_at']);
+        expect($page->getRawOriginal('payload'))->not->toContain('Version 1');
+    }
+    $revision = 2;
+    $refresh();
+    $lastGood = $state()['complete'];
+    expect($pages())->toHaveCount(3)->and($lastGood)->toHaveCount(2);
+
+    config(['team_operations.sync_pages_per_run' => 1]);
+    $revision = 3;
+    expect($refresh()['complete'])->toBeFalse()->and($state()['complete'])->toBe($lastGood);
+    $broken = true;
+    expect($refresh)->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($state()['complete'])->toBe($lastGood)->and($pages())->toHaveCount(3);
+    $broken = false;
+    expect($refresh()['complete'])->toBeTrue()->and($state()['complete'][1])->toBe($lastGood[0])
+        ->and($state())->not->toHaveKey('pending')
+        ->and($pages())->toHaveCount(3)
+        ->and($pages()->pluck('payload.items.0.notes')->filter()->sort()->values()->all())->toBe(['Version 2', 'Version 3']);
+    expect(TeamSourceSnapshot::whereIn('id', [$legacy->id, $sheet->id, $other->id])->pluck('payload', 'id')->all())->toEqual($before);
+    expect(TeamOperationRecord::where('title', 'Show')->sole()->data['original_notes'])->toBe('Version 3')
+        ->and(DB::table('team_operation_revisions')->count())->toBeGreaterThanOrEqual(4);
+});
+
+test('Asana starts from page one for an untracked checkpoint and refuses to retire a missing recovery page', function () {
+    [$t, $owner] = teamWorkspace();
+    $c = opsConnection($t, $owner, opsArea($t));
+    $c->update(['sync_state' => ['scan' => ['generation' => 1, 'run_id' => 'legacy', 'cursor' => 'legacy-cursor']]]);
+    $revision = 1;
+    Http::fake(function ($request) use (&$revision) {
+        if (! str_contains($request->url(), '/tasks?')) {
+            return Http::response(['data' => ['gid' => '200', 'workspace' => ['gid' => '100']]]);
+        }
+
+        return Http::response(['data' => [['gid' => '300', 'name' => 'Show '.$revision]]]);
+    });
+    $sync = app(OperationsSync::class);
+    expect($sync->refresh($c)['complete'])->toBeTrue();
+    $manifest = TeamSourceSnapshot::where('connection_id', $c->id)->where('resource_key', hash('sha256', AsanaPageHistory::MANIFEST))->sole();
+    $first = $manifest->payload['complete'][0];
+    expect($first['run_id'])->not->toBe('legacy');
+    $page = TeamSourceSnapshot::findOrFail($first['pages'][0]);
+    $page->delete();
+    $revision++;
+    expect(fn () => $sync->refresh($c->fresh()))->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+    expect($manifest->fresh()->payload['complete'])->toBe([$first])->and($c->fresh()->sync_state['complete'])->toBeFalse();
+});
+
 test('resumable multi-project imports retain task identity and withdraw only after the final page', function () {
     [$t, $owner] = teamWorkspace();
     $a = opsArea($t);
@@ -392,6 +477,8 @@ test('resumable multi-project imports retain task identity and withdraw only aft
     expect($first['complete'])->toBeFalse()->and($old->fresh()->status)->toBe('source');
     $second = app(OperationsSync::class)->refresh($c->fresh());
     expect($second['complete'])->toBeTrue()->and($old->fresh()->status)->toBe('withdrawn');
+    $manifest = TeamSourceSnapshot::where('connection_id', $c->id)->where('resource_key', hash('sha256', AsanaPageHistory::MANIFEST))->sole();
+    expect($manifest->payload['complete'][0]['pages'])->toHaveCount(2);
     expect(TeamOperationRecord::where('title', 'Multi-project event')->count())->toBe(1);
     $source = TeamOperationRecord::where('title', 'Multi-project event')->first();
     expect($source->data['source_projects'])->toBe(['201', '200']);

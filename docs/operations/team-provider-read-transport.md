@@ -23,3 +23,31 @@ measure the deployed reporting views before claiming their responsiveness target
 Regression coverage includes actual loopback connection reuse, independent
 credentials and cookie isolation, scoped lifecycle reset, Laravel fake interception,
 credential rotation, source revocation, rate limits and existing actor/tenant gates.
+
+## Asana page storage
+
+Teams keeps the last two complete Asana scans for each connected source. An
+encrypted manifest in `team_source_snapshots` records the ordered page IDs in
+each scan and the pending run. Unchanged pages can belong to both scans. The
+payload includes the project, ordered tasks, pagination flags, connection and
+generation. Rotating offsets and observation times do not create versions.
+
+Checkpoint and publish the manifest under the same connection lock and
+transaction as the cursor and sync status. A partial or failed run cannot
+replace either finished scan. A legacy checkpoint without its matching
+manifest starts from the first page. After successful reconciliation, only
+unreferenced rows for the same tenant, connection and new Asana page key
+are removed. Event revisions, source records, Gmail, Sheets, financial
+backups and legacy raw pages are outside this automatic cleanup.
+
+For rollout, verify that two distinct runs completed with the current
+generation, all referenced pages are present and readable, and repeated
+reads of unchanged tasks reuse IDs. Never prune old rows by timestamp.
+Historical reclamation is separate, operator-approved maintenance. Protect
+other sources byte-for-byte and verify the complete replacement before
+retiring the old storage. Check free disk space and a subsequent scheduled
+sync. The standard release must restart workers.
+
+Run `php vendor/bin/pest tests/Feature/Team/TeamOperationsTest.php` with a
+disposable test database to exercise cursor rotation, retries, multi-project
+scans and retention.
