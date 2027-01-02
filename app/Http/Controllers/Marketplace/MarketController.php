@@ -74,6 +74,12 @@ class MarketController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
+    public function pastMakers(PastMarketMakers $history)
+    {
+        return response()->view('marketplace.past-markets', ['groups' => $history->archive()])
+            ->header('Cache-Control', 'private, no-store');
+    }
+
     public function show(Request $request, string $slug)
     {
         $focus = $request->query('maker');

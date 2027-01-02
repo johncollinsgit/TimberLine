@@ -58,6 +58,10 @@
         @endif
     </div>
     @include('marketplace.partials.market-stops')
+    <a class="market-past-link" href="{{ route('marketplace.public.markets.past-makers') }}">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4v5h5M3.6 9a9 9 0 1 1 .5 7M12 7v5l3 2"/></svg>
+        Find a past maker <span aria-hidden="true">→</span>
+    </a>
     </div>
     @if($basketPreview ?? false)
         </div>

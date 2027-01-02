@@ -16,6 +16,39 @@ Event profiles show **Find a past maker** when there are past listings. A booth 
 the published plan. It cannot confirm attendance. Search by business, product or booth and choose a date.
 Copy link opens that maker on the same event page. The archive never adds a participant, booking or checkout item.
 
+From Markets, choose **Find a past maker**. The [directory](https://marketsandmakers.com/markets/past-makers)
+accepts a town, market, product or business name. A search such as “Holiday Fair pottery” opens the matching
+business on that event profile. Counts refer to listings. A maker may appear at more than one market.
+
+### Reviewing an edition
+
+- Add a dated program to `resources/data/marketplace/past-event-listings.json` only after checking the year,
+  organizer, town and local dates against the published event. Associate any returning dates individually
+  through `related`. A changed, withdrawn, cancelled or superseded original date hides its program everywhere.
+- Use only business names from private layouts. A booth number is optional. Skip personal names, unchecked
+  or unclear labels, contacts, URLs, notes, sponsor-only entries and administrative spaces. Use product
+  categories only from public listings. Use `Other` when a category is unclear. Multi-day programs show the
+  event range and do not assert individual attendance days. List each business once per edition.
+- The 2026 Holly Jolly program uses the dated organizer layout. The public programs include
+  [Holiday Fair](https://meetgcc.com/holidayfairvendorlist2026/),
+  [Greer artisans](https://www.greerartsandeats.com/artisan-vendors) and [food](https://www.greerartsandeats.com/food-vendors)
+  linked from [Greer's October 2026 guide](https://greer150.cityofgreersc.gov/article/3154773),
+  [Anderson Soirée](https://www.cityofandersonsc.com/soiree-visual-arts/),
+  [Steppin’ Out](https://www.blacksburgsteppinout.com/index.php/guide/festival-map),
+  [Pickens Azalea](https://www.eventeny.com/events/map/?id=20566&mid=17316),
+  [Yellow Daisy, all four booth loops](https://www.eventeny.com/events/2026-yellow-daisy-festival-23482/),
+  [Charlotte artists](https://festivalinthepark.org/festival-in-the-park/artists/) and
+  [food vendors](https://festivalinthepark.org/festival-in-the-park/concessionaires/), plus Brevard's
+  [White Squirrel Weekend](https://brevardnc.org/event/2026-white-squirrel-weekend-sun/),
+  [Plein Air](https://brevardnc.org/event/2026-brevard-plein-air/) and
+  [Halloweenfest](https://brevardnc.org/event/halloweenfest/). Organizers can replace a schedule at the same URL.
+  Check the edition on the page before reusing a name. No live website requests run in the directory.
+- After building Vite, set `BASKET_PREVIEW_FIXTURES=1` for the PHP test below. Run
+  `node scripts/qa/marketplace-past-makers.mjs` against its local HTML fixtures to check search, phone layouts,
+  deep links and date selection. No private attachments belong in the repository or on the public server.
+
+### Dated booth listings
+
 - Add only reviewed business names, dates and booth numbers to `resources/data/marketplace/past-booth-listings.json`.
   The 2026 Frosty Farmer and Travelers Rest winter maps cover only part of each event. Omit cancelled dates.
   Correct or remove an assignment in this file and check each affected date. Keep original maps, task links,
