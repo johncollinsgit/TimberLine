@@ -92,7 +92,7 @@ final class MarketNotices
     }
 
     /** Look up only a venue and its published dates, without loading any logo or photo bytes. */
-    private function active(array $keys): array
+    private function active(array $keys, bool $includePastCancellations = false): array
     {
         $scope = [];
         foreach ($keys as $key) {
@@ -103,7 +103,8 @@ final class MarketNotices
             $rows = Operation::where('kind', self::KIND)->where('status', 'active')->whereIn('uuid', $ids)->get(['uuid', 'payload']);
             foreach ($rows as $row) {
                 $data = $row->payload;
-                $keepClosed = ($data['type'] ?? null) === 'cancelled' && ($data['keep_closed'] ?? false) === true;
+                $keepClosed = ($data['type'] ?? null) === 'cancelled'
+                    && ($includePastCancellations || ($data['keep_closed'] ?? false) === true);
                 if (($data['key'] ?? null) === $scope[$row->uuid] && ($keepClosed || ($data['expires'] ?? 0) > now()->timestamp)) {
                     $output[$data['key']] = $data + ['label' => self::TYPES[$data['type']]];
                 }
@@ -128,7 +129,7 @@ final class MarketNotices
     }
 
     /** Load date and venue notices once for a mixed set of public cards. */
-    public function attach(Markets $dates): void
+    public function attach(Markets $dates, bool $includePastCancellations = false): void
     {
         $dates->loadMissing('source');
         $keys = $dates->map(fn ($date) => 'market:'.$date->id)->all();
@@ -137,7 +138,7 @@ final class MarketNotices
                 $keys[] = 'venue:'.$slug;
             }
         }
-        $notices = $this->active($keys);
+        $notices = $this->active($keys, $includePastCancellations);
         foreach ($dates as $date) {
             $main = $notices['venue:'.$date->source?->venue_slug] ?? null;
             $notice = $this->forDate($date, $notices, $main);

@@ -20,6 +20,7 @@ use App\Services\Marketplace\MarketNotices;
 use App\Services\Marketplace\MarketPages;
 use App\Services\Marketplace\MarketplaceAccess;
 use App\Services\Marketplace\MarketVenueSearch;
+use App\Services\Marketplace\PastMarketMakers;
 use App\Services\Marketplace\PickupDisruptions;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -110,8 +111,10 @@ class MarketController extends Controller
 
         $roster = $focusedMaker ? $market->makers->sortByDesc(fn (Maker $maker) => $maker->is($focusedMaker)) : $market->makers;
         $nextDate = $pages->nextDate($market);
+        $history = app(PastMarketMakers::class)->build($market, $pages->venue($market));
+        $otherDates = $pages->otherDates($market);
 
-        return response()->view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'roster', 'focusedMaker', 'nextDate'))
+        return response()->view('marketplace.market-event', compact('market', 'venue', 'pickupOffers', 'roster', 'focusedMaker', 'nextDate', 'history', 'otherDates'))
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -167,7 +170,7 @@ class MarketController extends Controller
         $canFollow = $claimed || isset(config('marketplace_venues')[$venue]);
         $following = $canFollow && $planner && app(MarketFollows::class)->following($planner, $venue);
         $cover = $pages->cover($dates->first(), $profile['address']);
-        $post = $dates->first() ? app(MarketCovers::class)->instagram($dates->first()) : null;
+        $post = $dates->first() ? app(MarketCovers::class)->instagram($dates->first(), profile: true) : null;
         $makers = $pages->makers($dates, $event !== null && $event->ends_at->isFuture() && ! $event->hasCancellationNotice, $focusedMaker?->id);
         $dates = $dates->filter(fn ($date) => $date->ends_at->isFuture())->values();
         $attending = $planner ? DB::table('marketplace_market_rsvps')->where('identity_id', $planner->id)
@@ -177,8 +180,9 @@ class MarketController extends Controller
         $nextDate = $event ? $pages->nextDate($event) : null;
         $organizers = $event && $claimed ? app(MakerCommunity::class)->affiliatedPeople($event, $planner) : collect();
         $isTr = false;
+        $history = app(PastMarketMakers::class)->build($event, $venue);
 
-        return response()->view('marketplace.tr.directory', compact('profile', 'venue', 'planner', 'following', 'organizers',
+        return response()->view('marketplace.tr.directory', compact('profile', 'venue', 'planner', 'following', 'organizers', 'history',
             'makers', 'dates', 'attending', 'brand', 'cover', 'event', 'pickupOffers', 'claimed', 'canFollow', 'isTr', 'media', 'post', 'nextDate'))
             ->header('Cache-Control', 'private, no-store');
     }

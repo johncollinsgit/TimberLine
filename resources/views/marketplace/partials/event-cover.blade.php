@@ -1,7 +1,7 @@
 @php
     $covers = app(\App\Services\Marketplace\MarketCovers::class);
     $cover = $market ? $covers->display($market, $size) : $cover;
-    $post = $market && !($hidePost ?? false) ? $covers->instagram($market) : null;
+    $post = $market && !($hidePost ?? false) ? $covers->instagram($market, profile: $profileCover ?? false) : null;
 @endphp
 <figure class="event-photo event-photo-{{ $size }} event-photo-{{ $cover['scope'] }}">
     @if($discovery ?? false)
@@ -9,7 +9,7 @@
     @endif
     @if($cover['scope'] === 'artwork' && ($discovery ?? false))
         <img class="market-cover" src="/images/marketplace/welcome/{{ ['market', 'makers-meadow', 'maker', 'blue-ridge'][$market->id % 4] }}.webp" alt="" width="680" height="425" loading="lazy">
-    @elseif($cover['scope'] === 'artwork' && $market)
+    @elseif($cover['scope'] === 'artwork' && $market && !($profileCover ?? false))
         @include('marketplace.partials.event-bill')
     @else
     <img class="market-cover" src="{{ $cover['src'] }}" alt="{{ $cover['alt'] }}" width="{{ $size === 'hero' ? 1280 : 680 }}" height="{{ $size === 'hero' ? 600 : 425 }}" loading="{{ $size === 'hero' ? 'eager' : 'lazy' }}">

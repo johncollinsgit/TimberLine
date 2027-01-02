@@ -1,3 +1,10 @@
+## Markets & Makers · Event profiles and past makers
+
+Event pages put the date, venue, visit details and lineup beside the market photo.
+Travelers Rest and Frosty Farmer have searchable past listings. Choose a date,
+look up a booth or product and share the result on Markets & Makers.
+Past listings stay separate from the current lineup and pickup offers.
+
 ## Markets & Makers · Maker Plus event directory
 
 Invited makers can compare dates on a full calendar, map or alphabetical list.

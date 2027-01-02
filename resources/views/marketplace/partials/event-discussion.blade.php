@@ -1,6 +1,6 @@
 @php
     $datePolicy = app(\App\Services\Marketplace\MarketSeries::class)->settings($event);
-    $update = app(\App\Services\Marketplace\MarketWeather::class)->latest($event);
+    $update = ($weatherInHeader ?? false) ? null : app(\App\Services\Marketplace\MarketWeather::class)->latest($event);
 @endphp
 <section class="panel stack" aria-label="Market questions and weather">
     @if($update && !$event->hasCancellationNotice)

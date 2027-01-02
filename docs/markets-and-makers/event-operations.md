@@ -10,6 +10,26 @@ Set the weather policy, public and vendor FAQs, setup details, application quest
 A date override stays in effect across later changes to the defaults. Reset it to return to the series settings.
 Read the booth terms with the maker before payment. The agreed snapshot controls any later credit or refund.
 
+## Past maker listings
+
+Event profiles show **Find a past maker** when there are past listings. A booth assignment records
+the published plan. It cannot confirm attendance. Search by business, product or booth and choose a date.
+Copy link opens that maker on the same event page. The archive never adds a participant, booking or checkout item.
+
+- Add only reviewed business names, dates and booth numbers to `resources/data/marketplace/past-booth-listings.json`.
+  The 2026 Frosty Farmer and Travelers Rest winter maps cover only part of each event. Omit cancelled dates.
+  Correct or remove an assignment in this file and check each affected date. Keep original maps, task links,
+  contact information and notes private.
+- Match a business to an existing directory entry only after reviewing its identity in
+  `PastMarketMakers::DIRECTORY_IDS`. Photos and product descriptions come from listed public directory entries.
+  Withdrawn entries are suppressed. Season-only listings appear under All past dates.
+  Approved makers link to their Markets & Makers profile. Unclaimed directory entries use the existing claim flow.
+- Other series use up to 100 completed, published dates linked to the same series. Only approved makers
+  with approved participation appear. Replaced and cancelled dates are excluded.
+- Verify changes with `php vendor/bin/pest tests/Feature/Marketplace/PastMarketMakersTest.php` and
+  `node --test tests/js/marketplace-past-makers.test.mjs`. Check the phone layout with a date and a booth
+  that changed hands. The copied link should reopen the same maker and date.
+
 ## Questions and weather
 
 Public questions and vendor questions have separate readers. Check the current approved roster and active membership
