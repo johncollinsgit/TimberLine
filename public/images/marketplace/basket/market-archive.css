@@ -1,0 +1,45 @@
+html .maker-archive.past-makers {
+    width: min(64rem, 100% - 2rem); margin: clamp(1.1rem, 4vw, 3rem) auto 4rem;
+}
+html .maker-archive .archive-back {
+    color: var(--mp-green); display: inline-flex; align-items: center; gap: .5rem; min-height: 44px;
+    text-decoration: none; font-weight: 600; font-size: .96rem;
+}
+html .maker-archive h1 {
+    margin: .6rem 0 .2rem; font: 400 clamp(2.1rem, 6vw, 3.7rem)/1.04 var(--mp-serif);
+    color: var(--mp-ink); letter-spacing: -.045em;
+}
+html .maker-archive .past-scope { margin-bottom: 1.35rem; }
+.maker-archive .past-controls { margin: 0 0 .6rem; }
+.maker-archive .archive-picks { display: flex; gap: .45rem; flex-wrap: wrap; }
+.maker-archive .archive-picks button {
+    text-decoration: none;
+    font: 500 .91rem/1.2 var(--mp-sans); border-radius: 2rem; padding: .5rem .95rem;
+    min-height: 42px; border: 1px solid var(--mp-line); color: var(--mp-green); background: var(--mp-paper);
+}
+.maker-archive .archive-picks button:is(:hover, [aria-pressed=true]) { background: var(--mp-green); color: white; }
+html .maker-archive .archive-status { margin: 1.5rem 0 .7rem; color: var(--mp-green); font: 600 .94rem/1.3 var(--mp-sans); }
+.archive-events { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,25rem),1fr)); align-items: start; }
+.archive-event { margin: 0; border: 1px solid var(--mp-line); border-radius: 1rem; background: var(--mp-paper); min-width: 0; }
+.maker-archive .archive-header {
+    display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: .85rem;
+    font: 400 1.3rem/1.13 var(--mp-serif); padding: 1.2rem; color: var(--mp-ink);
+    border-radius: 1rem; text-decoration: none;
+}
+.maker-archive .archive-header strong { font-weight: 400; letter-spacing: -.025em; }
+.maker-archive .archive-tally, .maker-archive .archive-header small, .maker-archive .archive-matches small {
+    display: block; font: 400 .87rem/1.3 var(--mp-sans); color: #575e52; margin-top: .36rem;
+}
+.maker-archive .archive-tally { font-weight: 600; color: var(--mp-green); margin: 0; }
+.archive-matches { padding: 0 1rem .55rem; }
+.maker-archive .archive-matches a {
+    display: block; color: var(--mp-green); text-decoration: none; padding: .8rem .25rem;
+    border-top: 1px solid var(--mp-line); font: 600 1rem/1.3 var(--mp-sans); overflow-wrap: anywhere;
+}
+.maker-archive .archive-matches a:hover, .maker-archive .archive-header:hover strong { text-decoration: underline; text-underline-offset: .17em; }
+@media (max-width: 550px) {
+    .maker-archive .archive-picks { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .maker-archive .archive-picks button { font-size: .875rem; padding: .48rem .15rem; }
+    .maker-archive .archive-header { padding: 1rem; font-size: 1.21rem; gap: .55rem; }
+    .maker-archive .archive-tally { font-size: .8rem; }
+}

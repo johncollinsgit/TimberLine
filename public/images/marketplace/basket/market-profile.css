@@ -96,6 +96,23 @@ html .past-makers .past-scope { margin: .35rem 0 .9rem; font: 400 .86rem/1.4 var
 .past-initial { background: #eef0de; color: var(--mp-green); font: italic 3.15rem/1 var(--mp-serif); display: grid; place-items: center; }
 .past-card:nth-child(3n+1) .past-initial { background: #f3e5d5; color: var(--mp-rust); }
 .past-card:nth-child(3n+2) .past-initial { background: #e4eded; color: #305965; }
+.past-makers .past-all {
+    display: inline-flex; align-items: center; min-height: 44px; gap: .5rem; color: var(--mp-green);
+    font: 600 .94rem/1.3 var(--mp-sans); margin: .65rem 0 0;
+}
+html .past-makers .past-event-name { font: 600 .95rem/1.38 var(--mp-sans); margin: .65rem 0 0; color: var(--mp-green); }
+.past-edition .past-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem),1fr)); gap: .65rem; }
+.past-edition .past-card { max-width: none; }
+.past-edition .past-card :is(.past-caption small,.past-dates:not(:has([data-booths]))) { display: none; }
+.past-edition .past-card:not(.past-compact) summary { display: grid; grid-template-columns: 4.3rem 1fr; align-items: center; padding: .45rem .35rem .45rem .5rem; }
+.past-edition .past-card:not(.past-compact) summary > img { aspect-ratio: 1; border-radius: .65rem; }
+.past-edition .past-card .past-detail { padding-top: 0; }
+.past-makers .past-compact { max-width: none; }
+.past-makers .past-compact summary { display: grid; grid-template-columns: 2.5rem 1fr; padding-left: .75rem; align-items: center; }
+.past-makers .past-compact summary .past-initial { aspect-ratio: 1; border-radius: 50%; font-size: 1.55rem; }
+@media (max-width: 599px) {
+    .past-makers .past-compact { grid-column: 1/-1; }
+}
 .past-caption { display: grid; gap: .24rem; padding: .85rem .85rem .9rem; position: relative; }
 .past-caption strong { font: 400 1.26rem/1.15 var(--mp-serif); letter-spacing: -.025em; padding-right: 1.2rem; color: var(--mp-ink); }
 .past-caption::after { content: ''; position: absolute; right: 1rem; top: 1.2rem; width: 7px; height: 7px; transform: rotate(45deg); border: solid var(--mp-green); border-width: 0 1.5px 1.5px 0; }

@@ -69,6 +69,16 @@ html[data-basket-preview] .market-finder .mb-finder-tools {
     margin: 12px 0 14px;
 }
 html[data-basket-preview] .market-finder .directory-tools { display: contents; }
+html[data-basket-preview] .market-finder .market-past-link {
+    color: var(--mb-olive, #304f3f); font-weight: 600; display: inline-flex; align-items: center;
+    min-height: 44px; gap: .52rem; background: #e7ebdf; padding: .45rem .95rem;
+    border-radius: 1.5rem; text-decoration: none; font-size: .91rem;
+}
+html[data-basket-preview] .market-finder .market-past-link:hover { background: #dbe2cd; }
+html[data-basket-preview] .market-finder .market-past-link span { margin-left: auto; }
+@media (max-width: 660px) {
+    html[data-basket-preview] .market-finder .market-past-link { width: 100%; order: 3; }
+}
 html[data-basket-preview] .market-finder .mb-locations {
     margin: 0;
     padding: 0;

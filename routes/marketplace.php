@@ -123,6 +123,7 @@ if (config('marketplace.host')) {
         Route::view('/seller-fees', 'marketplace.seller-fees')->name('fees');
         Route::view('/our-story', 'marketplace.our-story')->name('our-story');
         Route::get('/markets', [\App\Http\Controllers\Marketplace\MarketController::class, 'index'])->name('markets');
+        Route::get('/markets/past-makers', [\App\Http\Controllers\Marketplace\MarketController::class, 'pastMakers'])->name('markets.past-makers');
         Route::get('/markets/venues/{venue}', [\App\Http\Controllers\Marketplace\MarketController::class, 'venue'])
             ->where('venue', '[a-z0-9-]+')->name('markets.venue');
         Route::get('/markets/{slug}/shop', \App\Http\Controllers\Marketplace\MarketShopController::class)->name('markets.shop');
