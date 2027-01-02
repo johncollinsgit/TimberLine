@@ -1,5 +1,14 @@
-const clean = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '')
+export const clean = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’]/g, '')
+    .replaceAll('&', ' and ')
     .replace(/[^a-z0-9]+/g, ' ').trim()
+
+export function makerWord(text, word) {
+    if (/^(pottery|potter|ceramics?)$/.test(word)) return /potter|ceramic|clayworks/.test(text)
+    if (/^jewell?e?ry$/.test(word)) return /jewel/.test(text)
+    if (word === 'woodwork') return /wood\s*work|woodcraft|woodturn/.test(text)
+    if (word === 'honey') return /honey|bee farm/.test(text)
+    return text.includes(word) || (word.length > 4 && word.endsWith('s') && text.includes(word.slice(0, -1)))
+}
 
 // Each term must match the maker or the same dated listing. Never mix booths across dates.
 export function pastSearch(query, day) {
@@ -9,8 +18,7 @@ export function pastSearch(query, day) {
         const matches = word => {
             if (/^booth\d+$/.test(word)) return false
             if (/^\d+$/.test(word)) return words.length > 1 && text.replaceAll(' ', '').includes(words.join(''))
-            if (/^(pottery|potter|ceramics?)$/.test(word)) return /potter|ceramic/.test(text)
-            return text.includes(word) || (word.length > 4 && word.endsWith('s') && text.includes(word.slice(0, -1)))
+            return makerWord(text, word)
         }
         const missing = words.filter(word => !matches(word))
         if (!entries.length) return !day && !missing.length ? {} : null
@@ -28,6 +36,10 @@ function mount(root) {
     const empty = root.querySelector('.past-none')
     const more = root.querySelector('.past-more')
     const labels = new Map(Array.from(select?.options || [], item => [item.value, item.text]))
+    if (!select) {
+        const single = root.querySelector('[data-day]')
+        if (single) labels.set(single.dataset.day, single.textContent.split(' · ')[0])
+    }
     const months = new Intl.DateTimeFormat('en-US', {month: 'long', timeZone: 'UTC'})
     const dates = new Map([...labels].filter(([key]) => key).map(([key, label]) =>
         [key, clean(label + ' ' + months.format(new Date(key)) + ' ' + key)]))
@@ -61,9 +73,10 @@ function mount(root) {
         })
         return {node, name, text, days, match}
     })
-    let limit = 6
+    const initial = root.querySelector('.past-compact') && !select ? 12 : 6
+    let limit = initial
     function draw(reset = true) {
-        if (reset) limit = 6
+        if (reset) limit = initial
         const filter = pastSearch(search.value, select?.value)
         let found = 0
         for (const {node, text, days, match} of rows) {
@@ -73,7 +86,7 @@ function mount(root) {
             if (reset) node.open = false
             if (listing?.when && !node.hidden) {
                 const {when, numbers} = listing
-                match.dataset.date = select?.value || (/\d/.test(search.value) ? when : '')
+                match.dataset.date = select?.value || (!select || /\d/.test(search.value) ? when : '')
                 match.textContent = labels.get(when) + (numbers.length ? ' · #' + numbers.join(', #') : '')
                 for (const entry of days) entry.span.toggleAttribute('data-selected', entry.when === match.dataset.date)
             }

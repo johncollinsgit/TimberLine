@@ -36,7 +36,11 @@ beforeEach(function () {
         $this->withoutVite();
     }
     $this->date = function (string $key) {
-        $file = Str::startsWith($key, ['trfm:', 'asana:']) ? 'modern-forestry-2026' : 'southeast-2027-spring';
+        $file = match (true) {
+            Str::startsWith($key, ['trfm:', 'asana:']) => 'modern-forestry-2026',
+            Str::startsWith($key, 'white-squirrel:') => 'southeast-2026-12',
+            default => 'southeast-2027-spring',
+        };
         $source = collect(File::json(resource_path('data/marketplace/'.$file.'.json'))['events'])->firstWhere('source_key', $key);
         $event = Market::create([
             ...Arr::only($source, ['name', 'address', 'kind', 'timezone', 'description']),
@@ -115,6 +119,68 @@ it('keeps each reviewed booth on its own date and suppresses withdrawn reference
     ($this->date)('fretwell:2027-02-06');
     ($this->capture)('plain', $this->get(route('marketplace.public.markets.show', $plain->slug))->assertOk()
         ->assertSee('More dates')->assertDontSee('Find a past maker')->assertDontSee('The Pickle Jar'));
+});
+
+it('opens each reviewed edition from search without publishing private sources, contacts or current participants', function () {
+    app(TravelersRest::class)->seed($this->staff);
+    $programs = File::json(resource_path('data/marketplace/past-event-listings.json'));
+    $url = route('marketplace.public.markets.past-makers');
+    $this->get($url)->assertOk()->assertSee('No past listings available');
+    ($this->date)('trfm:winter-2027-january');
+    ($this->date)('frosty-farmer:2027-01-02');
+    foreach ($programs as $program) {
+        $date = ($this->date)($program['event']);
+        $response = $this->get(route('marketplace.public.markets.show', $date->slug))
+            ->assertOk()->assertSee('Find a past maker')->assertSee('attendance unverified')
+            ->assertDontSee('asana.com')->assertDontSee($program['event'])->assertDontSee('Lineup pending');
+        $history = $response->viewData('history');
+        $names = collect($program['listings'])->flatten();
+        expect($history['rows'])->toHaveCount($names->count())
+            ->and($names->map(fn ($n) => Str::slug($n))->unique())->toHaveCount($names->count())
+            ->and($history['selected'])->toBe($program['from'])
+            ->and($history['dates'])->toHaveCount(1)
+            ->and($response->viewData('roster'))->toBeEmpty()
+            ->and($names->contains(fn ($name) => preg_match('~https?:|@|www\.|\.(?:com|net|org)\b|\d{7}|[<>]~i', $name)))->toBeFalse();
+        if ($date->name === 'Holiday Fair') {
+            $response->assertSee('Dec 3–5, 2026')->assertSee('Moorecraft Gifts')
+                ->assertDontSee('aria-label="Past market date"', false);
+            expect($history['rows']['listing-moorecraft-gifts']['sub'])->toBe('Pottery');
+            ($this->capture)('holiday', $response);
+        }
+        if ($date->name === 'Holly Jolly') {
+            expect($history['rows']['listing-temunah-pottery']['days'])->toBe(['2026-11-13' => []]);
+            ($this->capture)('holly', $response);
+        }
+    }
+    $page = $this->get($url)->assertOk()->assertViewIs('marketplace.past-markets')
+        ->assertSee('Moorecraft Gifts')->assertSee('Temunah Pottery')->assertSee('Travelers Rest Farmers Market')
+        ->assertSee('Frosty Farmer Winter Market')->assertDontSee('asana:')->assertDontSee('asana.com')
+        ->assertDontSee('https://meetgcc.com')->assertDontSee('theforestrystudio.com/collections');
+    expect($page->viewData('groups'))->toHaveCount(count($programs) + 2);
+    ($this->capture)('archive', $page);
+    ($this->capture)('finder', $this->get(route('marketplace.public.markets'))->assertOk()->assertSee($url));
+    Http::assertNothingSent();
+});
+
+it('gates a returning market on the exact previous edition, including withdrawal and date changes', function () {
+    $upcoming = ($this->date)('white-squirrel:2027-05-28');
+    $url = route('marketplace.public.markets.show', $upcoming->slug);
+    $this->get($url)->assertDontSee('Plottware Pottery');
+    $program = collect(File::json(resource_path('data/marketplace/past-event-listings.json')))
+        ->first(fn ($row) => in_array($upcoming->source->source_key, $row['related'] ?? [], true));
+    $prior = ($this->date)($program['event']);
+    $page = $this->get($url)->assertOk()->assertSee('Plottware Pottery')->assertSee('May 23–24, 2026')
+        ->assertSee('Lineup pending')->assertDontSee('Shop this market');
+    expect($page->viewData('history')['selected'])->toBeNull()->and($page->viewData('roster'))->toBeEmpty();
+    $prior->update(['status' => 'draft']);
+    $this->get($url)->assertDontSee('Plottware Pottery');
+    $prior->update(['status' => 'published', 'ends_at' => $prior->ends_at->addDay()]);
+    $this->get($url)->assertDontSee('Plottware Pottery');
+    $prior->update(['ends_at' => $prior->ends_at->subDay()]);
+    $this->get($url)->assertSee('Plottware Pottery');
+    $prior->update(['superseded_by_market_id' => $upcoming->id]);
+    $this->get($url)->assertDontSee('Plottware Pottery');
+    $this->get(route('marketplace.public.markets.past-makers'))->assertDontSee('Plottware Pottery');
 });
 
 it('requires an explicit series with approved past participation and excludes hidden or cancelled dates', function () {

@@ -29,6 +29,15 @@ final class PastMarketMakers
         $tr = $venue === TravelersRest::VENUE;
         $program = $tr ? TravelersRest::VENUE : ($this->isFrosty($event) ? 'frosty-farmer' : null);
         $rows = [];
+        $ranges = [];
+        $editionName = null;
+        if (! $program && $event?->source) {
+            foreach ($this->editions($event->source->source_key) as [$date, $edition]) {
+                $rows = $this->editionRows($edition, $this->directory->roster()->keyBy('i'));
+                $ranges[$edition['from']] = $this->editionLabel($date);
+                $editionName = $date->name;
+            }
+        }
         if ($program) {
             $directory = $this->directory->roster()->keyBy('i');
             $programs = File::json(resource_path('data/marketplace/past-booth-listings.json'));
@@ -94,7 +103,7 @@ final class PastMarketMakers
         foreach ($rows as &$row) {
             krsort($row['days']);
             foreach ($row['days'] as $day => $numbers) {
-                $dates[$day] ??= CarbonImmutable::parse($day)->format('M j, Y');
+                $dates[$day] ??= $ranges[$day] ?? CarbonImmutable::parse($day)->format('M j, Y');
             }
         }
         unset($row);
@@ -107,8 +116,104 @@ final class PastMarketMakers
 
         return [
             'rows' => $rows, 'dates' => $dates, 'place' => $tr ? 'Travelers Rest Farmers Market' : null,
+            'edition' => count($dates) === 1 ? $editionName : null,
             'selected' => isset($dates[$selected]) ? $selected : null,
         ];
+    }
+
+    /** A single published edition can also be featured on an explicitly reviewed return date. */
+    private function editions(?string $source = null): array
+    {
+        $editions = collect(File::json(resource_path('data/marketplace/past-event-listings.json')))
+            ->filter(fn ($edition) => $source === null || $edition['event'] === $source
+                || in_array($source, $edition['related'] ?? [], true))
+            ->keyBy('event');
+        if ($editions->isEmpty()) {
+            return [];
+        }
+
+        $events = Market::where('status', 'published')->whereNull('superseded_by_market_id')
+            ->where('ends_at', '<', now())->with('source')
+            ->whereHas('source', fn ($q) => $q->whereIn('source_key', $editions->keys()))
+            ->latest('starts_at')->get();
+        $this->notices->attach($events, includePastCancellations: true);
+        $available = [];
+        foreach ($events as $event) {
+            $edition = $editions->get($event->source->source_key);
+            if (! $event->hasCancellationNotice && $edition
+                && $event->starts_at->tz($event->timezone)->toDateString() === $edition['from']
+                && $event->ends_at->tz($event->timezone)->toDateString() === $edition['through']) {
+                $available[] = [$event, $edition];
+            }
+        }
+
+        return $available;
+    }
+
+    private function editionLabel(Market $date): string
+    {
+        $start = $date->starts_at->tz($date->timezone);
+
+        return $start->isSameDay($date->ends_at->tz($date->timezone)) ? $start->format('M j, Y') : $date->dateLabel();
+    }
+
+    private function editionRows(array $edition, $directory): array
+    {
+        $rows = [];
+        $days = [$edition['from'] => []];
+        foreach ($edition['listings'] as $category => $names) {
+            foreach ($names as $name) {
+                $ref = self::DIRECTORY_IDS[$name] ?? null;
+                if ($ref !== null) {
+                    if ($entry = $directory->get($ref)) {
+                        $rows['maker-'.$entry['id']] = $this->listing($entry, $days);
+                    }
+                } else {
+                    $rows['listing-'.Str::slug($name)] = [
+                        'name' => $name, 'days' => $days, 'sub' => $category === 'Other' ? null : $category,
+                    ];
+                }
+            }
+        }
+        uasort($rows, fn ($a, $b) => strnatcasecmp($a['name'], $b['name']));
+
+        return $rows;
+    }
+
+    /** Only the fields needed to search and open an on-site listing reach the index. */
+    public function archive(): array
+    {
+        $directory = $this->directory->roster()->keyBy('i');
+        $groups = [];
+        $add = function (Market $event, string $name, string $when, array $rows) use (&$groups) {
+            if (! $rows) {
+                return;
+            }
+            $url = route('marketplace.public.markets.show', $event->slug);
+            $makers = [];
+            foreach ($rows as $key => $row) {
+                $makers[] = [$key, $row['name'], $row['sub'] ?? '', $row['detail'] ?? ''];
+            }
+            $groups[] = compact('name', 'when', 'url', 'makers') + ['address' => $event->address];
+        };
+        foreach ($this->editions() as [$event, $edition]) {
+            $add($event, $event->name, $this->editionLabel($event), $this->editionRows($edition, $directory));
+        }
+
+        // These two existing profiles cover multiple 2026 dates, including winter markets.
+        $series = Market::where('status', 'published')->whereNull('superseded_by_market_id')->with('source')
+            ->whereHas('source', fn ($q) => $q->whereIn('source_key', ['trfm:winter-2027-january', 'frosty-farmer:2027-01-02']))
+            ->orderBy('starts_at')->get();
+        $this->notices->attach($series, includePastCancellations: true);
+        foreach ($series as $event) {
+            $tr = $event->source->venue_slug === TravelersRest::VENUE;
+            if (! $event->hasCancellationNotice && ($tr || $this->isFrosty($event))) {
+                $history = $this->build($event, $event->source->venue_slug);
+                $add($event, $history['place'] ?: $event->name, '2026 season', $history['rows']);
+            }
+        }
+
+        return $groups;
     }
 
     private function isFrosty(?Market $event): bool
