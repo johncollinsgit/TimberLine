@@ -19,6 +19,10 @@
             @php($policy = data_get($site->settings, 'shipping', []))
             @php($editingRule = $editingPackage ? data_get($policy, 'packages.'.$editingPackage->id, []) : [])
             @include('managed-website.commerce.shipping-guide')
+            @php($launch = app(\App\Services\ManagedWebsite\StoreReadiness::class))
+            @if($shippingEnabled && $canManageShipping && in_array($policy['mode'] ?? '', ['test', 'production'], true) && $launch->canVerifyRates($site, auth()->user()))
+                @include('managed-website.commerce.verify-shipping-rates', ['rateVariants' => $launch->stockedVariants($site)->get()])
+            @endif
             @include('managed-website.commerce.shipping-health')
             @if($canManageShipping && app(\App\Services\Tenancy\TenantFinancialAccess::class)->allows(auth()->user(), $tenant))<a class="block rounded-xl border bg-white p-5 font-semibold text-emerald-800 underline" href="{{ route('managed-website.commerce.freight') }}">Set up pallet freight · account, quotes and booking</a>@endif
             @if($canManageShipping)<section class="rounded-2xl border bg-white p-6">

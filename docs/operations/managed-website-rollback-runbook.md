@@ -83,6 +83,23 @@ Keep the gates conservative until root cause, impact, and remediation are
 reviewed. Billing refunds, entitlement revocation, and customer communication
 are separate explicit, audited operator decisions; rollback itself does not
 automatically perform them.
+# One-workspace storefront pilot
+
+Keep `MANAGED_WEBSITE_COMMERCE_ENABLED=false` during setup. Before enabling any sales, set
+`MANAGED_WEBSITE_COMMERCE_PILOT_TENANT_ID` to a single approved decimal workspace ID,
+also allow that workspace in commerce operations and verify the effective configuration.
+A scoped release restricts new storefront checkout to that workspace, keeps invoice
+collection and Website Branch purchases closed and preserves independent preview access.
+An empty or malformed value closes checkout. Omitting the setting or using `all` restores
+the previous general scope, so turn the master switch off before changing the scope.
+Verify the merchant, connected callback, tax, public site, notification delivery, stock and
+approved fulfillment method before release. A Store plan still requires payment and owner rehearsal.
+
+For a private carrier check use Website shipping settings with an in-stock product and
+an authorized US destination. This requests rates and discards the temporary cart and
+quotes. No postage is purchased. The signed carrier callback and label require separate proof.
+Use the mobile review action to inspect the saved homepage before confirming a guided launch.
+
 # Website Commerce rollback
 
 Disable `MANAGED_WEBSITE_COMMERCE_ENABLED` first to stop new Website checkout

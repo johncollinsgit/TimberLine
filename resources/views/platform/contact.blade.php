@@ -27,7 +27,7 @@
     <main class="fb-public-shell fb-contact-shell eb-studio-support-shell">
 
 
-        <section class="fb-contact-panel fb-contact-panel--page" aria-label="Contact Everbranch" data-reveal data-premium-surface>
+        <section class="fb-contact-panel fb-contact-panel--page" aria-label="Contact Everbranch">
             <div>
                 @if($enterprise)
                     <p class="fb-section-kicker">Everbranch Enterprise</p>

@@ -6,16 +6,21 @@ use App\Models\IntegrationConnection;
 use App\Models\Tenant;
 use App\Models\TenantSite;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
+use App\Services\ManagedWebsite\StoreReadiness;
 use App\Services\ManagedWebsite\WebsiteCatalogService;
+use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsiteCommerceShippingService;
 use App\Services\ManagedWebsite\WebsiteEasyPostService;
 use App\Services\ManagedWebsite\WebsiteShippingAccessService;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class WebsiteCarrierSetupController extends Controller
 {
@@ -46,6 +51,59 @@ class WebsiteCarrierSetupController extends Controller
         app(WebsiteCatalogService::class)->assertEditor($site, $request->user());
 
         return $this->saveCredentials($request, $tenant);
+    }
+
+    public function verifyRates(Request $request, StoreReadiness $launch, WebsiteCommerceService $commerce, WebsiteCommerceShippingService $shipping): RedirectResponse
+    {
+        $tenant = $this->workspaceTenant($request);
+        $site = TenantSite::query()->forTenant($tenant)->firstOrFail();
+        app(WebsiteCatalogService::class)->assertEditor($site, $request->user());
+        abort_unless($launch->canVerifyRates($site, $request->user()), 403);
+        $return = fn () => redirect()->route('managed-website.commerce.shipping', ['tenant' => $tenant->slug]);
+        $validator = Validator::make($request->all(), [
+            'variant_id' => 'required|integer|min:1',
+            'expected_mode' => 'required|in:test,production',
+            'destination' => 'required|array:name,street1,street2,city,state,zip,phone,residential',
+            'destination.name' => 'required|string|max:190',
+            'destination.street1' => 'required|string|max:190',
+            'destination.street2' => 'nullable|string|max:190',
+            'destination.city' => 'required|string|max:120',
+            'destination.state' => 'required|string|size:2',
+            'destination.zip' => 'required|string|max:10',
+            'destination.phone' => 'nullable|string|max:40',
+            'destination.residential' => 'required|boolean',
+        ]);
+        if ($validator->fails()) {
+            return $return()->withErrors($validator);
+        }
+        $data = $validator->validated();
+        if ($data['expected_mode'] !== data_get($site->settings, 'shipping.mode')) {
+            return $return()->withErrors(['rates' => 'Your carrier mode changed. Review it before checking rates.']);
+        }
+        $variant = $launch->stockedVariants($site)->findOrFail($data['variant_id']);
+
+        // Never attach a rehearsal to a shopper session. The private cart owns the
+        // temporary items and address-bearing quotes, both deleted by FK cascade.
+        $cart = $commerce->cartFor($site, null);
+        try {
+            $itemCart = $commerce->addToCart($cart, $variant, 1);
+            $rate = $shipping->quote($itemCart, $data['destination'] + ['country' => 'US'], $data['expected_mode'])[0];
+        } catch (ValidationException $e) {
+            return $return()->withErrors($e->errors());
+        } catch (ConnectionException) {
+            return $return()->withErrors(['rates' => 'The carrier did not respond. Try again.']);
+        } catch (HttpException $e) {
+            if (! in_array($e->getStatusCode(), [422, 423, 502], true)) {
+                throw $e;
+            }
+
+            return $return()->withErrors(['rates' => $e->getMessage()]);
+        } finally {
+            $cart->delete();
+        }
+
+        return $return()->with('status', sprintf('%s rate verified. %s %s $%s. No postage purchased.',
+            ucfirst(data_get($rate->parcel, '_shipping_plan.mode')), $rate->carrier, $rate->service, number_format($rate->amount_cents / 100, 2)));
     }
 
     private function workspaceTenant(Request $request): Tenant

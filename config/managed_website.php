@@ -24,6 +24,8 @@ return [
     'invoice_bank_payments_enabled' => $bool('MANAGED_WEBSITE_INVOICE_BANK_PAYMENTS_ENABLED'),
     // Every gate defaults to false. Empty allowlists never mean "everyone".
     'commerce_enabled' => $bool('MANAGED_WEBSITE_COMMERCE_ENABLED'),
+    // Restrict the existing checkout switch to one storefront without enabling invoices or Branch purchases.
+    'commerce_pilot_tenant_id' => env('MANAGED_WEBSITE_COMMERCE_PILOT_TENANT_ID', 'all'),
     // A tenant-specific catalog/cart preview without live payment checkout.
     'commerce_preview_tenant_ids' => $tenantIds('MANAGED_WEBSITE_COMMERCE_PREVIEW_TENANT_IDS'),
     // Native retail operations, shipping, and connected-store imports each have

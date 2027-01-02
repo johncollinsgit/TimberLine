@@ -37,7 +37,7 @@ function websitePilotUser(Tenant $tenant, string $membershipRole = 'admin'): Use
     return $user;
 }
 
-function completedWebsitePilot(Tenant $tenant, User $actor): array
+function completedWebsitePilot(Tenant $tenant, User $actor, bool $reviewed = true): array
 {
     config()->set('managed_website.editor_tenant_ids', [$tenant->id]);
     $websites = app(ManagedWebsiteService::class);
@@ -45,7 +45,9 @@ function completedWebsitePilot(Tenant $tenant, User $actor): array
     $websites->applyTheme($site, 'collins-electric', $actor);
     app(WebsitePilotService::class)->saveSetup($tenant, $site, ['contact_name' => 'Pilot Electric', 'contact_email' => 'hello@pilot.test', 'contact_phone' => '555-0100', 'hours' => 'Mon–Fri, 8am–5pm', 'service_area' => 'Albany and nearby towns'], $actor);
     $product = app(WebsiteCommerceService::class)->saveProduct($site, ['title' => 'Panel upgrade', 'product_type' => 'quote', 'status' => 'active', 'price' => '0', 'description' => 'A clear quote for a panel upgrade.', 'track_inventory' => false, 'is_available' => true]);
-    app(WebsitePilotService::class)->markMobilePreviewed($tenant, $actor);
+    if ($reviewed) {
+        app(WebsitePilotService::class)->markMobilePreviewed($tenant, $actor);
+    }
 
     return [$site->fresh('setup'), $product];
 }
@@ -85,6 +87,64 @@ test('website admin leads with the live preview and keeps domain details seconda
 
     expect(strpos($html, 'eb-site-theme-card'))
         ->toBeLessThan(strpos($html, 'id="website-domains"'));
+});
+
+test('the legacy publishing checklist offers a mobile preview and waits for explicit review', function (): void {
+    $tenant = websitePilotTenant('mobile-pilot');
+    $actor = websitePilotUser($tenant);
+    [$site] = completedWebsitePilot($tenant, $actor, reviewed: false);
+    $home = $site->pages()->where('slug', '/')->firstOrFail();
+    $url = 'https://mobile-pilot.theeverbranch.com/website';
+    $preview = $url.'/editor/'.$home->id.'/preview';
+
+    $this->actingAs($actor)->get($url)->assertOk()
+        ->assertSeeText('Check mobile preview')->assertSee('mobile_review=1', false)
+        ->assertSee('name="reviewed" value="1" disabled', false)
+        ->assertDontSeeText('Publish all drafts');
+    $this->get($preview.'?overview=1')->assertOk()->assertDontSee('mobile-review-token');
+    $this->postJson($url.'/mobile-previewed', ['reviewed' => 1])->assertUnprocessable();
+    $response = $this->get($preview.'?mobile_review=1')->assertOk()
+        ->assertHeader('X-Frame-Options', 'SAMEORIGIN')->assertSee('data-preview-mode="mobile"', false);
+    $token = $response->viewData('mobileReviewToken');
+    $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
+    $response->assertSee('name="mobile-review-token" content="'.$token.'"', false);
+    $this->postJson($url.'/mobile-previewed', ['preview_token' => $token])->assertUnprocessable();
+    $this->post($url.'/publish')->assertUnprocessable();
+    expect($site->setup->fresh()->completed_steps)->not->toContain('mobile_preview');
+
+    $this->from($url)->post($url.'/mobile-previewed', ['reviewed' => 1, 'preview_token' => $token])
+        ->assertRedirect($url)->assertSessionHasNoErrors();
+    expect($site->setup->fresh()->completed_steps)->toContain('mobile_preview')
+        ->and($site->fresh()->public_enabled)->toBeFalse();
+    $this->get($url)->assertOk()->assertSeeText('Publish all drafts')->assertDontSeeText('Check mobile preview');
+    $this->post($url.'/publish')->assertRedirect();
+    expect($site->fresh()->public_enabled)->toBeTrue();
+});
+
+test('mobile review cannot confirm a different editor, workspace or changed homepage', function (): void {
+    $tenant = websitePilotTenant('review-home');
+    $other = websitePilotTenant('review-other');
+    $actor = websitePilotUser($tenant);
+    $actor->tenants()->attach($other->id, ['role' => 'admin', 'membership_active' => true]);
+    $manager = websitePilotUser($tenant, 'manager');
+    [$site] = completedWebsitePilot($tenant, $actor, reviewed: false);
+    [$otherSite] = completedWebsitePilot($other, $actor, reviewed: false);
+    config()->set('managed_website.editor_tenant_ids', [$tenant->id, $other->id]);
+    $home = $site->pages()->where('slug', '/')->firstOrFail();
+    $url = 'https://app.theeverbranch.com/website';
+    $token = $this->actingAs($actor)->get($url.'/editor/'.$home->id.'/preview?tenant=review-home&mobile_review=1')
+        ->assertOk()->viewData('mobileReviewToken');
+    $this->withCredentials()->withCookie(config('session.cookie'), session()->getId());
+    $payload = ['reviewed' => 1, 'preview_token' => $token];
+
+    $this->postJson($url.'/mobile-previewed?tenant=review-other', $payload)->assertUnprocessable();
+    $this->actingAs($manager)->postJson($url.'/mobile-previewed?tenant=review-home', $payload)->assertUnprocessable();
+    app(ManagedWebsiteService::class)->saveDraft($site, $home, [
+        'title' => 'Revised homepage', 'blocks' => [['type' => 'hero', 'heading' => 'Revised copy']],
+    ], $actor);
+    $this->actingAs($actor)->postJson($url.'/mobile-previewed?tenant=review-home', $payload)->assertUnprocessable();
+    expect($site->setup->fresh()->completed_steps)->not->toContain('mobile_preview')
+        ->and($otherSite->setup->fresh()->completed_steps)->not->toContain('mobile_preview');
 });
 
 test('an allowlisted workspace can open first-time website setup before a draft exists', function (): void {

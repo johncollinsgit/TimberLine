@@ -3,6 +3,7 @@
 use App\Jobs\ProcessWebsiteShippingEvent;
 use App\Models\IntegrationConnection;
 use App\Models\Tenant;
+use App\Models\TenantAccessProfile;
 use App\Models\TenantModuleEntitlement;
 use App\Models\TenantPaymentAccount;
 use App\Models\TenantSite;
@@ -14,7 +15,9 @@ use App\Models\WebsiteOrderNotification;
 use App\Models\WebsiteProduct;
 use App\Models\WebsiteShippingPackage;
 use App\Models\WebsiteShippingRateQuote;
+use App\Services\Billing\SelfServicePurchaseEligibility;
 use App\Services\ManagedWebsite\ManagedWebsiteService;
+use App\Services\ManagedWebsite\StoreReadiness;
 use App\Services\ManagedWebsite\WebsiteCatalogService;
 use App\Services\ManagedWebsite\WebsiteCommerceService;
 use App\Services\ManagedWebsite\WebsiteCommerceShippingService;
@@ -87,6 +90,142 @@ function shippingPlanResponse(array $rates = []): array
 {
     return ['id' => 'shp_pilot', 'mode' => 'test', 'rates' => $rates ?: [['id' => 'rate_pilot', 'carrier' => 'USPS', 'service' => 'GroundAdvantage', 'rate' => '5.25000', 'currency' => 'USD']]];
 }
+
+function merchantRateCheck($test, bool $store = false): array
+{
+    config()->set([
+        'managed_website.commerce_operations_enabled' => true,
+        'managed_website.commerce_operations_tenant_ids' => [$test->tenant->id],
+        'managed_website.store_sales_enabled' => false,
+        'managed_website.public_render_enabled' => true,
+    ]);
+    $test->setup->savePolicy($test->site, ['mode' => 'production', 'services' => ['USPS:GroundAdvantage']], $test->actor);
+    $test->connection->update(['metadata' => ['native_shipping' => ['mode' => 'production']]]);
+    $test->carrierResponse['mode'] = 'production';
+    if ($store) {
+        $websites = app(ManagedWebsiteService::class);
+        $websites->applyTheme($test->site->refresh(), 'outdoor-elements', $test->actor);
+        $websites->publish($test->site->fresh(), $test->actor);
+        $test->site->refresh();
+        $proof = Mockery::mock(SelfServicePurchaseEligibility::class);
+        $proof->shouldReceive('paidForTenant')->andReturn(true);
+        $proof->shouldReceive('hasVerifiedPurchase')->andReturn(true);
+        app()->instance(SelfServicePurchaseEligibility::class, $proof);
+    }
+    TenantAccessProfile::updateOrCreate(['tenant_id' => $test->tenant->id], [
+        'plan_key' => 'base', 'operating_mode' => 'direct', 'metadata' => $store ? [
+            'self_service_registration' => true, 'self_service_offer' => 'store',
+            'store_launch' => ['site_id' => $test->site->id, 'method' => 'ship'],
+        ] : [],
+    ]);
+    $test->rateUrl = route('managed-website.commerce.shipping.verify-rates', ['tenant' => $test->tenant->slug]);
+
+    return ['variant_id' => $test->variant->id, 'expected_mode' => 'production',
+        'destination' => collect($test->destination)->except('country')->all() + ['residential' => '1']];
+}
+
+test('a merchant can verify a production rate before sales without changing a shopper cart or buying postage', function (bool $store): void {
+    $data = merchantRateCheck($this, $store);
+    $launch = app(StoreReadiness::class);
+    if ($store) {
+        expect($launch->forTenant($this->tenant)['services'])->toBeFalse();
+        $this->postJson('https://'.$this->site->subdomain.'.theeverbranch.com/cart/shipping-rates', ['shipping_address' => $this->destination])
+            ->assertStatus(423);
+    } else {
+        config()->set(['managed_website.commerce_enabled' => false, 'managed_website.commerce_preview_tenant_ids' => [$this->tenant->id]]);
+    }
+    $view = route('managed-website.commerce.shipping', ['tenant' => $this->tenant->slug]);
+    $url = route('managed-website.commerce.shipping.verify-rates', ['tenant' => $this->tenant->slug]);
+    $this->actingAs($this->actor)->get($view)->assertOk()->assertSeeText('Check production shipping rates')->assertSee($url);
+    Http::assertNothingSent();
+    $this->post($url, $data)->assertRedirect($view)->assertSessionHasNoErrors()
+        ->assertSessionHas('status', 'Production rate verified. USPS GroundAdvantage $5.25. No postage purchased.');
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($request) => $request->method() === 'POST' && $request->url() === 'https://api.easypost.com/v2/shipments'
+        && $request['shipment']['to_address']['zip'] === '78702' && $request['shipment']['parcel']['weight'] === 15);
+    expect(data_get($this->connection->fresh()->metadata, 'native_shipping.verified_mode'))->toBe('production')
+        ->and($this->commerce->checkoutReadiness($this->tenant)['ready'])->toBeFalse()
+        ->and($this->cart->fresh()->items->sole()->quantity)->toBe(1);
+    if ($store) {
+        expect($launch->forTenant($this->tenant))->toMatchArray(['services' => true, 'accepting' => false, 'opened' => false]);
+    }
+    $this->assertDatabaseCount('website_carts', 1)->assertDatabaseCount('website_cart_items', 1);
+    foreach (['website_shipping_rate_quotes', 'website_orders', 'website_payments', 'website_shipments', 'website_inventory_reservations'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+})->with(['existing base workspace' => false, 'paid Store' => true]);
+
+test('prelaunch rate checks enforce merchant access and both rollout lists', function (string $denial): void {
+    $data = merchantRateCheck($this);
+    match ($denial) {
+        'membership' => $this->actor->tenants()->updateExistingPivot($this->tenant->id, ['role' => 'marketing_manager']),
+        'operations' => config()->set('managed_website.commerce_operations_tenant_ids', []),
+        'carrier' => config()->set('managed_website.commerce_shipping_tenant_ids', []),
+        'other workspace' => $data['tenant_id'] = $this->tenant->id + 1,
+        'paused' => $this->connection->update(['status' => 'disconnected']),
+    };
+    $this->actingAs($this->actor)->post($this->rateUrl, $data)->assertForbidden();
+    Http::assertNothingSent();
+})->with(['membership', 'operations', 'carrier', 'other workspace', 'paused']);
+
+test('a Store rate check is limited to closed shipping launches', function (string $restriction): void {
+    $data = merchantRateCheck($this, true);
+    $profile = TenantAccessProfile::where('tenant_id', $this->tenant->id)->firstOrFail();
+    $metadata = $profile->metadata;
+    if ($restriction === 'pickup') {
+        $metadata['store_launch']['method'] = 'pickup';
+    } else {
+        $metadata['store_launch']['opened_at'] = now()->toIso8601String();
+    }
+    $profile->update(['metadata' => $metadata]);
+    $this->actingAs($this->actor)->post($this->rateUrl, $data)->assertForbidden();
+    Http::assertNothingSent();
+})->with(['pickup', 'open']);
+
+test('rate checks throttle repeated merchant requests', function (): void {
+    $data = merchantRateCheck($this);
+    $this->actingAs($this->actor);
+    foreach (range(1, 10) as $attempt) {
+        $this->post($this->rateUrl, ['expected_mode' => 'test'] + $data)->assertSessionHasErrors('rates');
+    }
+    $this->post($this->rateUrl, $data)->assertStatus(429);
+    Http::assertNothingSent();
+});
+
+test('the public rate endpoint stays closed during an existing workspace pilot rehearsal', function (): void {
+    merchantRateCheck($this);
+    $websites = app(ManagedWebsiteService::class);
+    $websites->applyTheme($this->site->refresh(), 'outdoor-elements', $this->actor);
+    $websites->publish($this->site->fresh(), $this->actor);
+    config()->set([
+        'managed_website.commerce_pilot_tenant_id' => (string) $this->tenant->id,
+        'managed_website.commerce_enabled' => false,
+        'managed_website.commerce_preview_tenant_ids' => [$this->tenant->id],
+    ]);
+    $this->postJson('https://'.$this->site->subdomain.'.theeverbranch.com/cart/shipping-rates', ['shipping_address' => $this->destination])
+        ->assertStatus(423);
+    Http::assertNothingSent();
+});
+
+test('a carrier mode change during setup cannot send a test address to production', function (): void {
+    merchantRateCheck($this);
+    expect(fn () => $this->shipping->quote($this->cart, $this->destination, 'test'))
+        ->toThrow(\Symfony\Component\HttpKernel\Exception\HttpException::class, 'Your carrier mode changed');
+    Http::assertNothingSent();
+    expect(data_get($this->connection->fresh()->metadata, 'native_shipping.verified_mode'))->toBeNull();
+});
+
+test('a merchant cannot verify stale or mismatched rates or keep temporary addresses', function (): void {
+    $data = merchantRateCheck($this);
+    $this->actingAs($this->actor)->post($this->rateUrl, ['expected_mode' => 'test'] + $data)->assertSessionHasErrors('rates');
+    $this->post($this->rateUrl, ['variant_id' => $this->variant->id + 1] + $data)->assertNotFound();
+    Http::assertNothingSent();
+    $this->carrierResponse['mode'] = 'test';
+    $this->post($this->rateUrl, $data)->assertSessionHasErrors('rates')->assertSessionMissing('_old_input.destination');
+    Http::assertSentCount(1);
+    expect(data_get($this->connection->fresh()->metadata, 'native_shipping.verified_mode'))->toBeNull();
+    $this->assertDatabaseCount('website_carts', 1)->assertDatabaseCount('website_shipping_rate_quotes', 0);
+});
 
 test('free customer shipping retains the carrier cost in the accepted order plan', function (): void {
     $this->setup->savePolicy($this->site, ['mode' => 'test', 'services' => ['USPS:GroundAdvantage'], 'charge_mode' => 'free', 'states' => ['TX']], $this->actor);
